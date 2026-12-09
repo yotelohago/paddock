@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hello.schema.json",
+  "title": "hello (agent -> hub)",
+  "type": "object",
+  "required": [
+    "agentVersion",
+    "hostname",
+    "osVersion",
+    "osBuild",
+    "bootTime",
+    "os",
+    "lastSeq",
+    "epoch"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "agentVersion": {
+      "type": "string"
+    },
+    "hostname": {
+      "type": "string"
+    },
+    "osVersion": {
+      "type": "string"
+    },
+    "osBuild": {
+      "type": "string"
+    },
+    "bootTime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "os": {
+      "enum": [
+        "macos",
+        "linux"
+      ]
+    },
+    "lastSeq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "highest record seq the agent has produced (0 = none)"
+    },
+    "epoch": {
+      "type": "string",
+      "minLength": 1,
+      "description": "random id of the agent's local state; a new epoch means seq restarted"
+    }
+  }
+}

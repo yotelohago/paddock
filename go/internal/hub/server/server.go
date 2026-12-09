@@ -1,0 +1,229 @@
+// Package server wires and runs the hub (`paddock hub run`).
+package server
+
+import (
+	"cmp"
+	"context"
+	"crypto"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"github.com/yotelohago/paddock/go/internal/hub/public"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/yotelohago/paddock/go/internal/clock"
+	"github.com/yotelohago/paddock/go/internal/hub/agentws"
+	"github.com/yotelohago/paddock/go/internal/hub/api"
+	"github.com/yotelohago/paddock/go/internal/hub/auth"
+	"github.com/yotelohago/paddock/go/internal/hub/commands"
+	"github.com/yotelohago/paddock/go/internal/hub/config"
+	"github.com/yotelohago/paddock/go/internal/hub/discovery"
+	"github.com/yotelohago/paddock/go/internal/hub/events"
+	"github.com/yotelohago/paddock/go/internal/hub/settings"
+	"github.com/yotelohago/paddock/go/internal/hub/status"
+	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/hub/tailnet"
+	"github.com/yotelohago/paddock/go/internal/hub/views"
+	"github.com/yotelohago/paddock/go/internal/protocol"
+	"github.com/yotelohago/paddock/go/internal/tlspin"
+	"path/filepath"
+)
+
+// statusConfig maps UI-editable hub settings onto the status engine.
+func statusConfig(h protocol.HubSettings) status.Config {
+	c := status.DefaultConfig()
+	c.UnresponsiveAfter = time.Duration(h.UnresponsiveAfterSec) * time.Second
+	c.OfflineAfter = time.Duration(h.OfflineAfterSec) * time.Second
+	c.DisconnectGrace = time.Duration(h.DisconnectGraceSec) * time.Second
+	return c
+}
+
+// Run serves the hub until ctx is cancelled.
+func Run(ctx context.Context, cfg config.Config) error {
+	st, err := store.OpenSQLite(ctx, cfg.DBPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	clk := clock.Real{}
+	now := clk.Now()
+
+	// Sockets from a previous process are gone.
+	if err := st.MarkAllDisconnected(ctx, now); err != nil {
+		return err
+	}
+	sessionID, prevAlive, err := st.StartHubSession(ctx, now)
+	if err != nil {
+		return err
+	}
+
+	dataDir := filepath.Dir(cfg.DBPath)
+	hubID, err := settings.HubID(dataDir)
+	if err != nil {
+		return err
+	}
+	defaults := protocol.DefaultHubSettings()
+	defaults.UnresponsiveAfterSec, defaults.OfflineAfterSec = int(cfg.UnresponsiveAfter.Seconds()), int(cfg.OfflineAfter.Seconds())
+	var engine *status.Engine
+	hubSettings, err := settings.Open(dataDir, defaults, func(h protocol.HubSettings) { engine.SetConfig(ctx, statusConfig(h)) })
+	if err != nil {
+		return err
+	}
+
+	bus := events.NewBus()
+	vl := views.Loader{Store: st}
+	engine = &status.Engine{Store: st, Clock: clk, Config: statusConfig(hubSettings.Get())}
+	if prevAlive != nil {
+		slog.Info("hub was offline", "since", prevAlive.Format(time.RFC3339), "for", now.Sub(*prevAlive).Round(time.Second).String())
+		if err := engine.HubStarted(ctx, *prevAlive); err != nil {
+			return err
+		}
+	}
+	cmds := &commands.Service{Store: st, Clock: clk, Bus: bus, HubID: hubID}
+	agents := &agentws.Handler{Store: st, Clock: clk, Engine: engine, Bus: bus, Views: vl, Commands: cmds}
+	cmds.Deliver = agents.Send
+	admin := &auth.Tokens{Store: st}
+	if cfg.AdminToken != "" {
+		admin.Static = auth.NewStaticAdmin(cfg.AdminToken)
+	}
+	srv := &api.Server{Store: st, Clock: clk, Admin: admin, Bus: bus, Engine: engine, Agents: agents, Views: vl, Commands: cmds, Settings: hubSettings}
+	engine.OnTransition = srv.OnTransition
+
+	go engine.Run(ctx, 5*time.Second)
+	go cmds.Run(ctx, 10*time.Second)
+	go func() { // hub liveness, used to find hub-offline windows after a crash
+		t := time.NewTicker(30 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := st.TouchHubSession(ctx, sessionID, clk.Now()); err != nil && ctx.Err() == nil {
+					slog.Error("hub session tick", "err", err)
+				}
+			}
+		}
+	}()
+
+	// Request contexts derive from ctx so shutdown also ends hijacked WebSockets,
+	// which http.Server.Shutdown does not close.
+	httpSrv := &http.Server{Addr: cfg.Listen, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return ctx }}
+	fingerprint := ""
+	if cfg.TLS {
+		cert, fp, err := tlspin.LoadOrCreate(dataDir)
+		if err != nil {
+			return err
+		}
+		fingerprint = fp
+		httpSrv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	}
+	srv.Fingerprint = fingerprint
+
+	// Tailscale: the hub as a node on the user's own tailnet, same API, same
+	// pinned key. Off until the user signs in from the admin app (or
+	// PADDOCK_TAILSCALE=on); TS_AUTHKEY skips the browser sign-in.
+	_, port, _ := net.SplitHostPort(cfg.Listen)
+	tsHost := os.Getenv("PADDOCK_TS_HOSTNAME")
+	if tsHost == "" {
+		tsHost = "paddock-hub"
+	}
+	// Its own http.Server and a copy of the TLS config: sharing one config
+	// between two listeners lets net/http's HTTP/2 setup on one break the other.
+	tsSrv := &http.Server{Handler: httpSrv.Handler, ReadHeaderTimeout: httpSrv.ReadHeaderTimeout, BaseContext: httpSrv.BaseContext}
+	var tsTLS *tls.Config
+	if httpSrv.TLSConfig != nil {
+		tsTLS = httpSrv.TLSConfig.Clone()
+		tsTLS.NextProtos = []string{"http/1.1"} // WebSockets need HTTP/1.1
+	}
+	ts := &tailnet.Node{Dir: filepath.Join(dataDir, "tailscale"), Hostname: tsHost, Port: port, TLS: tsTLS, Serve: tsSrv.Serve}
+	srv.Tailnet = ts
+	if ts.WantEnabled() {
+		if err := ts.Start(ctx); err != nil {
+			slog.Error("tailscale did not start (the hub keeps running without it)", "err", err)
+		}
+	}
+	defer ts.Close()
+
+	// Public mode (SPEC §8.4): a Let's Encrypt certificate for the hub's own
+	// key on PADDOCK_PUBLIC_LISTEN (:443), behind per-IP rate limits and with
+	// the static admin token refused. Agents and the app keep the same pin.
+	if cfg.PublicDomain != "" {
+		hubCert := httpSrv.TLSConfig.Certificates[0]
+		signer, ok := hubCert.PrivateKey.(crypto.Signer)
+		if !ok {
+			return errors.New("public mode: hub key cannot sign")
+		}
+		certs := &public.Certs{Domain: cfg.PublicDomain, Email: cfg.ACMEEmail, DirectoryURL: cfg.ACMEDirectory,
+			Dir: filepath.Join(dataDir, "acme"), Key: signer, Fallback: hubCert}
+		if err := certs.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("public certificate: ignoring the stored one", "err", err)
+		}
+		pubSrv := &http.Server{Addr: cfg.PublicListen, Handler: public.NewGuard().Wrap(httpSrv.Handler),
+			ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10,
+			BaseContext: httpSrv.BaseContext, TLSConfig: certs.TLSConfig()}
+		ln, err := net.Listen("tcp", cfg.PublicListen)
+		if err != nil {
+			return fmt.Errorf("public mode: listen on %s: %w (Linux: grant CAP_NET_BIND_SERVICE for port 443)", cfg.PublicListen, err)
+		}
+		go func() {
+			if err := pubSrv.ServeTLS(ln, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("public listener stopped", "err", err)
+			}
+		}()
+		go func() {
+			<-ctx.Done()
+			sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			pubSrv.Shutdown(sctx)
+		}()
+		go certs.Run(ctx)
+		srv.PublicURL = cfg.PublicURL
+		slog.Info("public mode on", "url", cfg.PublicURL, "listen", cfg.PublicListen, "acme", cmp.Or(cfg.ACMEDirectory, "Let's Encrypt"),
+			"note", "the static admin token is refused on this address; enrollment needs an admin-created token")
+	} else if cfg.PublicURL != "" {
+		srv.PublicURL = cfg.PublicURL // e.g. behind the user's own reverse proxy
+	}
+
+	// Bonjour/mDNS announcement (hint only; trust comes from the pinned key).
+	if config.BonjourEnabled() {
+		host, _ := os.Hostname()
+		if svc, ok := discovery.FromListen(cfg.Listen, hubID, fingerprint, host); ok {
+			go func() {
+				if err := discovery.Announce(ctx, svc); err != nil {
+					slog.Info("not announcing the hub via Bonjour/mDNS", "reason", err)
+				}
+			}()
+		}
+	}
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		httpSrv.Shutdown(sctx)
+	}()
+	hs := hubSettings.Get()
+	slog.Info("paddock hub listening", "addr", cfg.Listen, "tls", cfg.TLS, "fingerprint", fingerprint, "db", cfg.DBPath, "hubId", hubID,
+		"unresponsiveAfterSec", hs.UnresponsiveAfterSec, "offlineAfterSec", hs.OfflineAfterSec, "staticAdminToken", cfg.AdminToken != "")
+	if keys := cmds.ApprovedKeys(ctx); len(keys) == 0 {
+		slog.Info("no admin Mac is paired yet: run `paddock hub pairing-code` and pair from the admin app")
+	}
+	if cfg.TLS {
+		err = httpSrv.ListenAndServeTLS("", "")
+	} else {
+		err = httpSrv.ListenAndServe()
+	}
+	agents.Wait(10 * time.Second)
+	if stopErr := st.StopHubSession(context.Background(), sessionID, clk.Now()); stopErr != nil {
+		slog.Error("hub session stop", "err", stopErr)
+	}
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}

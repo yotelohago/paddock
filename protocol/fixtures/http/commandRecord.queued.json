@@ -1,0 +1,22 @@
+{
+  "id": "01JEKZ00000000000000000C02",
+  "batchId": "01JEKZ00000000000000000B01",
+  "machineId": "01JEKY000000000000000MAC02",
+  "kind": "shell",
+  "args": {
+    "script": "sw_vers",
+    "shell": "/bin/zsh"
+  },
+  "runAs": "root",
+  "timeoutSec": 300,
+  "status": "queued",
+  "exitCode": null,
+  "error": null,
+  "actor": "Alex's MacBook Air (417f2c30)",
+  "createdAt": "2026-12-07T22:00:00.120Z",
+  "acceptedAt": null,
+  "finishedAt": null,
+  "durationMs": null,
+  "stdoutTruncated": false,
+  "stderrTruncated": false
+}

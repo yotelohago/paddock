@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enrollResponse.schema.json",
+  "title": "POST /api/v1/enroll response (201)",
+  "type": "object",
+  "required": [
+    "agentId",
+    "agentToken",
+    "hubId",
+    "adminKeys"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "agentId": {
+      "type": "string"
+    },
+    "agentToken": {
+      "type": "string"
+    },
+    "hubId": {
+      "type": "string"
+    },
+    "adminKeys": {
+      "type": "array",
+      "items": {
+        "$ref": "adminKey.schema.json"
+      }
+    }
+  }
+}

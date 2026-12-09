@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "commandRecord.schema.json",
+  "title": "Command as returned by the admin API",
+  "type": "object",
+  "required": [
+    "id",
+    "batchId",
+    "machineId",
+    "kind",
+    "args",
+    "runAs",
+    "timeoutSec",
+    "status",
+    "actor",
+    "createdAt",
+    "stdoutTruncated",
+    "stderrTruncated"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "batchId": {
+      "type": "string"
+    },
+    "machineId": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "args": {
+      "type": "object"
+    },
+    "runAs": {
+      "type": "string"
+    },
+    "timeoutSec": {
+      "type": "integer"
+    },
+    "status": {
+      "enum": [
+        "queued",
+        "sent",
+        "running",
+        "succeeded",
+        "failed",
+        "timedOut",
+        "cancelled",
+        "rejected",
+        "expired"
+      ]
+    },
+    "exitCode": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "actor": {
+      "type": "string",
+      "description": "admin device name (key id)"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "acceptedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "finishedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "durationMs": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "stdoutTruncated": {
+      "type": "boolean"
+    },
+    "stderrTruncated": {
+      "type": "boolean"
+    }
+  }
+}

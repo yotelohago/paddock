@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "commandAccepted.schema.json", "title": "commandAccepted (agent -> hub)",
+  "type": "object", "required": ["commandId", "startedAt"], "additionalProperties": false,
+  "properties": {
+    "commandId": { "type": "string" },
+    "startedAt": { "type": "string", "format": "date-time" }
+  }
+}

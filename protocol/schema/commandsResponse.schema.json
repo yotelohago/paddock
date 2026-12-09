@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "commandsResponse.schema.json",
+  "title": "POST /api/v1/commands response (201)",
+  "type": "object",
+  "required": [
+    "batchId",
+    "commands"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "batchId": {
+      "type": "string"
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "$ref": "commandRecord.schema.json"
+      }
+    }
+  }
+}

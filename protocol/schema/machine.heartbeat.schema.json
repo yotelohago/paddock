@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "machine.heartbeat.schema.json", "title": "machine.heartbeat event (hub -> admin); also sent on hello/power/inventory updates",
+  "type": "object", "required": ["machine"], "additionalProperties": false,
+  "properties": { "machine": { "$ref": "machine.schema.json" } }
+}

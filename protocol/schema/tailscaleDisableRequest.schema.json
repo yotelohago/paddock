@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tailscaleDisableRequest.schema.json",
+  "title": "Turn the hub's Tailscale node off (POST /api/v1/tailscale/disable)",
+  "type": "object",
+  "required": ["signOut"],
+  "additionalProperties": false,
+  "properties": {
+    "signOut": { "type": "boolean", "description": "Also log out: the hub leaves the tailnet and must sign in again." }
+  }
+}

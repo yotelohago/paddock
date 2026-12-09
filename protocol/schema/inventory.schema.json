@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "inventory.schema.json",
+  "title": "inventory (agent -> hub), SPEC §5",
+  "type": "object",
+  "required": [
+    "agentVersion",
+    "collectedAt",
+    "errors"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "os": {
+      "enum": [
+        "macos",
+        "linux"
+      ]
+    },
+    "hostname": {
+      "type": "string"
+    },
+    "computerName": {
+      "type": "string"
+    },
+    "localHostName": {
+      "type": "string"
+    },
+    "serial": {
+      "type": "string"
+    },
+    "hardwareUUID": {
+      "type": "string"
+    },
+    "modelIdentifier": {
+      "type": "string"
+    },
+    "chip": {
+      "type": "string"
+    },
+    "memoryBytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cpuCores": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "arch": {
+      "type": "string",
+      "description": "arm64 | x86_64 | …"
+    },
+    "virtualization": {
+      "$ref": "virtualization.schema.json"
+    },
+    "osVersion": {
+      "type": "string"
+    },
+    "osBuild": {
+      "type": "string"
+    },
+    "uptimeSec": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "bootTime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "disks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "mount",
+          "totalBytes",
+          "freeBytes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "mount": {
+            "type": "string"
+          },
+          "totalBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "freeBytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "interfaces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "ipv4",
+          "ipv6"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ipv4": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ipv6": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mac": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isTailscale": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "softwareUpdates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "label",
+          "title"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restartRequired": {
+            "type": "boolean"
+          },
+          "recommended": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "softwareUpdatesCheckedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "fileVault": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "sip": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "screenSharingEnabled": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "remoteLoginEnabled": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "autoLoginUser": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "limaVMs": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "description": "null when Lima is not installed",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "cpus": {
+            "type": "integer"
+          },
+          "memory": {
+            "type": "integer",
+            "description": "bytes"
+          },
+          "disk": {
+            "type": "integer",
+            "description": "bytes"
+          },
+          "arch": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "homebrew": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "installed",
+        "outdatedCount"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "installed": {
+          "type": "boolean"
+        },
+        "outdatedCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "agentVersion": {
+      "type": "string"
+    },
+    "collectedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "errors": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "collectorName -> error message"
+    },
+    "agentConfig": {
+      "$ref": "agentConfig.schema.json"
+    }
+  }
+}

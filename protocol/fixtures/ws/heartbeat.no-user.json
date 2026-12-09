@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "type": "heartbeat",
+  "id": "01JEKZ0000000000000000HB02",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "seq": 1,
+    "sampledAt": "2026-12-07T22:00:00Z",
+    "uptimeSec": 30,
+    "idleSeconds": 0,
+    "consoleUser": null,
+    "load1": 0,
+    "memoryPressure": "critical",
+    "diskFreeBytes": 0
+  }
+}

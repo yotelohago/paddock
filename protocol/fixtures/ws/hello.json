@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "type": "hello",
+  "id": "01JEKZ0000000000000000HE01",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "agentVersion": "0.1.0",
+    "hostname": "mini-01",
+    "osVersion": "26.1",
+    "osBuild": "25B78",
+    "bootTime": "2026-12-01T08:15:30Z",
+    "os": "macos",
+    "lastSeq": 1042,
+    "epoch": "7f3c9a1e2b4d4e6f"
+  }
+}

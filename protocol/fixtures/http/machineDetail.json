@@ -1,0 +1,158 @@
+{
+  "machine": {
+    "id": "01JEKY000000000000000MAC01",
+    "hardwareUUID": "6B29FC40-CA47-1067-B31D-00DD010662DA",
+    "serial": "H2WXK0Q1PY",
+    "hostname": "mini-01",
+    "displayName": "mini-01",
+    "tags": [
+      "lab",
+      "ci"
+    ],
+    "notes": "",
+    "screenSharingHost": null,
+    "kind": "mac",
+    "status": "online",
+    "statusChangedAt": "2026-12-07T21:59:45Z",
+    "activity": "active",
+    "consoleUser": "alex",
+    "idleSeconds": 12,
+    "osVersion": "26.1",
+    "osBuild": "25B78",
+    "agentVersion": "0.1.0",
+    "uptimeSec": 567870,
+    "load1": 1.37,
+    "memoryPressure": "normal",
+    "diskFreeBytes": 312456789012,
+    "lastPowerEvent": "didWake",
+    "firstSeenAt": "2026-11-01T10:00:00Z",
+    "lastSeenAt": "2026-12-07T22:00:00.123456789Z",
+    "lastHeartbeatAt": "2026-12-07T22:00:00Z",
+    "connectedAt": "2026-12-07T21:59:40Z",
+    "disconnectedAt": "2026-12-07T21:30:00Z",
+    "lastBootAt": "2026-12-01T08:15:30Z",
+    "lastUserActivityAt": "2026-12-07T21:59:48Z",
+    "lastInventoryAt": "2026-12-07T21:59:41Z",
+    "summary": {
+      "pendingUpdates": 2,
+      "limaRunning": 1,
+      "limaTotal": 2,
+      "screenSharingEnabled": true,
+      "remoteLoginEnabled": true,
+      "primaryIPv4": "192.0.2.21",
+      "chip": "Apple M4",
+      "modelIdentifier": "Mac16,10",
+      "arch": "arm64",
+      "virtualization": {
+        "type": "physical"
+      }
+    },
+    "os": "macos"
+  },
+  "inventory": {
+    "hostname": "mini-01",
+    "computerName": "Mini 01",
+    "localHostName": "mini-01",
+    "serial": "H2WXK0Q1PY",
+    "hardwareUUID": "6B29FC40-CA47-1067-B31D-00DD010662DA",
+    "modelIdentifier": "Mac16,10",
+    "chip": "Apple M4",
+    "memoryBytes": 17179869184,
+    "cpuCores": 10,
+    "arch": "arm64",
+    "virtualization": {
+      "type": "physical"
+    },
+    "osVersion": "26.1",
+    "osBuild": "25B78",
+    "uptimeSec": 567870,
+    "bootTime": "2026-12-01T08:15:30Z",
+    "disks": [
+      {
+        "mount": "/",
+        "totalBytes": 494384795648,
+        "freeBytes": 312456789012
+      }
+    ],
+    "interfaces": [
+      {
+        "name": "en0",
+        "ipv4": [
+          "192.0.2.21"
+        ],
+        "ipv6": [
+          "fe80::1c2b:3d4e:5f60:7182"
+        ],
+        "mac": "a4:fc:14:00:00:01",
+        "isTailscale": false
+      },
+      {
+        "name": "utun4",
+        "ipv4": [
+          "100.101.102.103"
+        ],
+        "ipv6": [],
+        "mac": null,
+        "isTailscale": true
+      }
+    ],
+    "softwareUpdates": [
+      {
+        "label": "macOS Tahoe 26.1.1-25B90",
+        "title": "macOS Tahoe 26.1.1",
+        "version": "26.1.1",
+        "restartRequired": true,
+        "recommended": true
+      },
+      {
+        "label": "Safari26.2-26.2",
+        "title": "Safari",
+        "version": "26.2",
+        "restartRequired": false,
+        "recommended": true
+      }
+    ],
+    "softwareUpdatesCheckedAt": "2026-12-07T18:00:00Z",
+    "fileVault": true,
+    "sip": true,
+    "screenSharingEnabled": true,
+    "remoteLoginEnabled": true,
+    "autoLoginUser": null,
+    "limaVMs": [
+      {
+        "name": "default",
+        "status": "Running",
+        "cpus": 4,
+        "memory": 4294967296,
+        "disk": 107374182400,
+        "arch": "aarch64"
+      },
+      {
+        "name": "k3s",
+        "status": "Stopped",
+        "cpus": 2,
+        "memory": 2147483648,
+        "disk": 107374182400,
+        "arch": "aarch64"
+      }
+    ],
+    "homebrew": {
+      "installed": true,
+      "outdatedCount": 7
+    },
+    "agentVersion": "0.1.0",
+    "collectedAt": "2026-12-07T21:59:41Z",
+    "errors": {},
+    "os": "macos",
+    "agentConfig": {
+      "hubURL": "https://paddock-hub.tailnet.ts.net",
+      "limaUser": "admin",
+      "brewUser": "",
+      "heartbeatIntervalSec": 15,
+      "inventoryIntervalSec": 21600,
+      "bufferMaxHours": 24,
+      "bufferMaxMB": 10,
+      "reconnectMaxSec": 60
+    }
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "requestInventory.schema.json", "title": "requestInventory (hub -> agent)",
+  "type": "object", "additionalProperties": false, "properties": {}
+}

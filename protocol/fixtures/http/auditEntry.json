@@ -1,0 +1,16 @@
+{
+  "id": 17,
+  "at": "2026-12-07T22:00:00.120Z",
+  "actor": "Alex's MacBook Air (417f2c30)",
+  "action": "commands.create",
+  "targets": [
+    "01JEKY000000000000000MAC01",
+    "01JEKY000000000000000MAC02"
+  ],
+  "kind": "shell",
+  "args": {
+    "script": "sw_vers",
+    "shell": "/bin/zsh"
+  },
+  "summary": "2 targets, 1 queued"
+}

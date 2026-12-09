@@ -1,0 +1,214 @@
+#!/bin/zsh
+# Real-systems lab: tiny Lima VMs (and containers inside them) running the real
+# Paddock agent against the local dev hub (scripts/dev.sh).
+#
+#   scripts/lab.sh up [name…]       create/start VMs (all by default)
+#   scripts/lab.sh enroll [name…]   build the Linux agent, install it and enroll against the dev hub
+#   scripts/lab.sh status           VMs and their agent service state
+#   scripts/lab.sh stop [name…]     stop VMs (keeps them)
+#   scripts/lab.sh destroy [name…]  delete VMs (asks first)
+#
+# Needs: the dev hub running (scripts/dev.sh) and PADDOCK_ADMIN_TOKEN exported.
+# Agents pin the hub key and the admin keys of the paired admin Mac(s).
+set -euo pipefail
+root=${0:A:h:h}
+
+# name | lima template | cpus | memory GiB | kind (systemd | openrc | docker | podman)
+LAB=(
+  "paddock-debian|debian-13|1|1|systemd"
+  "paddock-fedora|fedora|1|1|systemd"
+  "paddock-ubuntu|ubuntu-lts|1|0.75|systemd"
+  "paddock-alpine|alpine|1|0.5|openrc"
+  "paddock-opensuse|opensuse-leap|1|1|systemd"
+  "paddock-rocky|rocky|1|0.75|systemd"
+  "paddock-docker|docker-rootful|1|1|docker"
+  "paddock-podman|podman-rootful|1|1|podman"
+)
+# Arch Linux is x86_64-only (its ARM image doesn't boot under Apple Virtualization);
+# it needs an emulated x86_64 VM (brew install qemu), not part of the default lab.
+# Bind mounts use ",z" so SELinux hosts (Fedora/podman) let containers read them.
+# Containers started inside the docker/podman VMs: kind | container name | image
+CONTAINERS=(
+  "docker|pdk-docker-debian|docker.io/library/debian:stable-slim"
+  "docker|pdk-docker-alpine|docker.io/library/alpine:3.21"
+  "podman|pdk-podman-ubuntu|docker.io/library/ubuntu:24.04"
+  "podman|pdk-podman-fedora|registry.fedoraproject.org/fedora-minimal:41"
+)
+
+# VMs get a second NIC (lima0, vzNAT) with an address the Mac can reach, like a LAN machine.
+# From inside a Lima VM the host's loopback is the user-mode gateway.
+HUB_FROM_VM=${PADDOCK_LAB_HUB:-https://192.168.5.2:8080}
+HUB_LOCAL=${PADDOCK_LAB_HUB_LOCAL:-https://127.0.0.1:8080}
+export PADDOCK_DB_PATH=${PADDOCK_DB_PATH:-$root/go/paddock.db}
+
+field() { echo "$1" | cut -d'|' -f$2; }
+selected() {
+  local names=("$@") e
+  for e in $LAB; do
+    if (( ${#names} == 0 )) || (( ${names[(Ie)$(field $e 1)]} )); then echo $e; fi
+  done
+}
+vm_status() { limactl list --format '{{.Status}}' "$1" 2>/dev/null || echo "Missing"; }
+
+up() {
+  for e in $(selected "$@"); do
+    local n=$(field $e 1) t=$(field $e 2) c=$(field $e 3) m=$(field $e 4)
+    # One VM failing must not stop the others.
+    case $(vm_status $n) in
+      Missing)
+        echo "== creating $n ($t, ${c} CPU, ${m} GiB)"
+        { limactl create --name=$n --cpus=$c --memory=$m --disk=12 --network=vzNAT --plain --tty=false template:$t >/dev/null &&
+          limactl start --tty=false $n >/dev/null; } || echo "!! $n failed to start (see ~/.lima/$n/ha.stderr.log)" ;;
+      Stopped) echo "== starting $n"; limactl start --tty=false $n >/dev/null || echo "!! $n failed to start" ;;
+      *) echo "== $n already running" ;;
+    esac
+  done
+}
+
+build_agent() {
+  (cd "$root/go" && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o .bin/linux-arm64/paddock ./cmd/paddock)
+  echo "$root/go/.bin/linux-arm64/paddock"
+}
+
+hub_info() {
+  : "${PADDOCK_ADMIN_TOKEN:?export PADDOCK_ADMIN_TOKEN (the static dev token) first}"
+  curl -skf "$HUB_LOCAL/healthz" >/dev/null || { echo "dev hub not reachable at $HUB_LOCAL (run scripts/dev.sh)"; exit 1; }
+  FP=$("$root/go/.bin/paddock" hub fingerprint --raw)
+  # -k only for this local admin call; the agents pin the hub key ($FP).
+  KEYS=$(curl -sk -H "Authorization: Bearer $PADDOCK_ADMIN_TOKEN" "$HUB_LOCAL/api/v1/admin-keys" |
+         python3 -c 'import json,sys; print(",".join(k["keyId"] for k in json.load(sys.stdin)))')
+  TOKEN=$(curl -sk -X POST -H "Authorization: Bearer $PADDOCK_ADMIN_TOKEN" -d '{"uses":50,"expiresInHours":2}' \
+          "$HUB_LOCAL/api/v1/enrollment-tokens" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+  if [[ -z $KEYS ]]; then echo "note: no admin Mac paired yet; agents will trust the first key the hub announces"; fi
+}
+
+enroll_args() {
+  local a="--hub $HUB_FROM_VM --token $TOKEN --hub-fingerprint $FP"
+  [[ -n $KEYS ]] && a="$a --admin-keys $KEYS"
+  echo $a
+}
+
+# Your SSH public keys, so `ssh <vm address>` (and Paddock's Terminal) works like on a real machine.
+ssh_pubkeys() { setopt local_options null_glob; local f=(~/.ssh/*.pub); (( ${#f} )) && cat $f || true; }
+
+install_ssh_key() { # name
+  local keys=$(ssh_pubkeys)
+  [[ -n $keys ]] || { echo "   (no ~/.ssh/*.pub to install)"; return; }
+  print -r -- "$keys" | limactl shell $1 sh -c 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys &&
+    while IFS= read -r k; do grep -qxF "$k" ~/.ssh/authorized_keys || echo "$k" >> ~/.ssh/authorized_keys; done && chmod 600 ~/.ssh/authorized_keys'
+}
+
+vm_lan_ip() { limactl shell $1 sh -c "ip -4 -o addr show lima0 2>/dev/null | awk '{print \$4}' | cut -d/ -f1" 2>/dev/null; }
+
+# Tell the hub how to reach the machine (Remote host = its vzNAT address).
+set_remote_host() { # agentId host
+  curl -sk -o /dev/null -X PATCH -H "Authorization: Bearer $PADDOCK_ADMIN_TOKEN" \
+    -d "{\"screenSharingHost\":\"$2\"}" "$HUB_LOCAL/api/v1/machines/$1"
+}
+
+install_vm() { # name kind binary
+  local n=$1 kind=$2 bin=$3 out id ip
+  limactl copy "$bin" $n:/tmp/paddock
+  if [[ $kind == openrc ]]; then
+    limactl shell $n sudo sh -eu -c "
+      rc-service paddock-agent stop 2>/dev/null || true
+      install -m 0755 /tmp/paddock /usr/bin/paddock
+      cat > /etc/init.d/paddock-agent <<'RC'
+#!/sbin/openrc-run
+name=paddock-agent
+command=/usr/bin/paddock
+command_args='agent run'
+supervisor=supervise-daemon
+respawn_delay=2
+output_log=/var/log/paddock-agent.log
+error_log=/var/log/paddock-agent.log
+depend() { need net; }
+RC
+      chmod 0755 /etc/init.d/paddock-agent
+      paddock agent enroll $(enroll_args) 2>&1
+      rc-update add paddock-agent default >/dev/null
+      rc-service paddock-agent start >/dev/null" | tee /dev/stderr | sed -n 's/^enrolled as \([^;]*\);.*/\1/p' > /tmp/paddock-lab-id.$$
+  else
+    limactl shell $n sudo sh -eu -c "
+      systemctl stop paddock-agent 2>/dev/null || true
+      install -m 0755 /tmp/paddock /usr/bin/paddock
+      printf '[Unit]\nDescription=Paddock agent\nAfter=network-online.target\nWants=network-online.target\n[Service]\nExecStart=/usr/bin/paddock agent run\nRestart=always\nRestartSec=2\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/paddock-agent.service
+      paddock agent enroll $(enroll_args) 2>&1
+      systemctl daemon-reload
+      systemctl enable --now paddock-agent >/dev/null 2>&1" | tee /dev/stderr | sed -n 's/^enrolled as \([^;]*\);.*/\1/p' > /tmp/paddock-lab-id.$$
+  fi
+  id=$(cat /tmp/paddock-lab-id.$$ 2>/dev/null); rm -f /tmp/paddock-lab-id.$$
+  install_ssh_key $n
+  ip=$(vm_lan_ip $n)
+  if [[ -n $id && -n $ip ]]; then set_remote_host $id $ip && echo "   remote host $ip (ssh $USER@$ip)"; fi
+}
+
+install_containers() { # vm engine binary
+  local vm=$1 engine=$2 bin=$3 c name image sudo=""
+  sudo="sudo" # rootful engines: --plain skips the rootless setup (subuid/subgid)
+  if [[ $engine == docker ]]; then
+    # Lima's docker templates may mask the system service (rootless setup that --plain skips).
+    limactl shell $vm sudo sh -c 'systemctl unmask docker.service docker.socket containerd.service containerd.socket >/dev/null 2>&1; systemctl enable --now containerd docker >/dev/null 2>&1' || true
+  fi
+  limactl copy "$bin" $vm:/tmp/paddock
+  for c in $CONTAINERS; do
+    [[ $(field $c 1) == $engine ]] || continue
+    name=$(field $c 2) image=$(field $c 3)
+    echo "   container $name ($image)"
+    # Each container gets its own machine-id, state and config volumes.
+    limactl shell $vm sh -eu -c "
+      $sudo $engine rm -f $name >/dev/null 2>&1 || true
+      mkdir -p \$HOME/paddock-lab/$name && cp /tmp/paddock \$HOME/paddock-lab/paddock && chmod 0755 \$HOME/paddock-lab/paddock
+      # Keep the container's identity across re-enrolls (no duplicate records).
+      [ -s \$HOME/paddock-lab/$name/machine-id ] || cat /proc/sys/kernel/random/uuid | tr -d - > \$HOME/paddock-lab/$name/machine-id
+      run() { $sudo $engine run --hostname $name \
+        -v \$HOME/paddock-lab/paddock:/usr/bin/paddock:ro,z -v \$HOME/paddock-lab/$name/machine-id:/etc/machine-id:ro,z \
+        -v $name-state:/var/lib/paddock -v $name-etc:/etc/paddock \"\$@\"; }
+      run --rm $image /usr/bin/paddock agent enroll $(enroll_args) >/dev/null
+      run -d --name $name --restart unless-stopped $image /usr/bin/paddock agent run >/dev/null" ||
+      echo "!! container $name failed (SELinux? image pull?)"
+  done
+}
+
+enroll() {
+  local bin=$(build_agent)
+  hub_info
+  echo "hub fingerprint ${FP[1,16]}…, admin keys: ${KEYS:-none}"
+  for e in $(selected "$@"); do
+    local n=$(field $e 1) kind=$(field $e 5)
+    [[ $(vm_status $n) == Running ]] || { echo "== $n is not running (scripts/lab.sh up $n)"; continue; }
+    echo "== enrolling $n ($kind)"
+    case $kind in
+      systemd|openrc) install_vm $n $kind $bin ;;
+      docker|podman) install_containers $n $kind $bin ;;
+    esac
+  done
+}
+
+status() {
+  limactl list | grep -E '^NAME|^paddock-' || true
+  for e in $LAB; do
+    local n=$(field $e 1) kind=$(field $e 5)
+    [[ $(vm_status $n) == Running ]] || continue
+    case $kind in
+      systemd) echo "$n agent: $(limactl shell $n systemctl is-active paddock-agent 2>/dev/null || true)" ;;
+      openrc) echo "$n agent: $(limactl shell $n sudo rc-service paddock-agent status 2>/dev/null | tail -1 || true)" ;;
+      docker) limactl shell $n sudo docker ps --format '{{.Names}}: {{.Status}}' 2>/dev/null | sed "s/^/$n: /" ;;
+      podman) limactl shell $n sudo podman ps --format '{{.Names}}: {{.Status}}' 2>/dev/null | sed "s/^/$n: /" ;;
+    esac
+  done
+}
+
+stop() { for e in $(selected "$@"); do limactl stop $(field $e 1) 2>/dev/null || true; done; }
+
+destroy() {
+  local names=($(for e in $(selected "$@"); do field $e 1; done))
+  read -q "?Delete ${names[*]}? [y/N] " || { echo; exit 0; }
+  echo; for n in $names; do limactl delete -f $n; done
+}
+
+cmd=${1:-}; shift || true
+case $cmd in
+  up|enroll|status|stop|destroy) $cmd "$@" ;;
+  *) sed -n '2,13p' "$0"; exit 2 ;;
+esac

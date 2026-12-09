@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "commandRejected.schema.json",
+  "title": "commandRejected (agent -> hub)",
+  "type": "object",
+  "required": [
+    "commandId",
+    "reason"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "commandId": {
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "badSignature",
+        "unknownKey",
+        "notTargeted",
+        "wrongHub",
+        "expired",
+        "notYetValid",
+        "replay",
+        "malformed",
+        "unsupportedKind"
+      ]
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

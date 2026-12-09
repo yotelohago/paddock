@@ -1,0 +1,12 @@
+{
+  "agentId": "01JEKY000000000000000MAC01",
+  "agentToken": "at_0123456789ab.c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldA",
+  "hubId": "hub_7f3c9a1e2b4d4e6f",
+  "adminKeys": [
+    {
+      "keyId": "417f2c30990867ca1839e5b6ae927999",
+      "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+      "deviceName": "Alex's MacBook Air"
+    }
+  ]
+}

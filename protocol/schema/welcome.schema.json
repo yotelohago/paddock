@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "welcome.schema.json",
+  "title": "welcome (hub -> agent), reply to hello",
+  "type": "object",
+  "required": [
+    "ackSeq",
+    "serverTime",
+    "hubId",
+    "adminKeys"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "ackSeq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "highest record seq the hub has stored for this agent epoch"
+    },
+    "serverTime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "hubId": {
+      "type": "string"
+    },
+    "adminKeys": {
+      "type": "array",
+      "items": {
+        "$ref": "adminKey.schema.json"
+      }
+    }
+  }
+}

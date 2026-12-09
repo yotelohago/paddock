@@ -1,0 +1,5 @@
+{ "machine": {
+    "id": "01JEKY000000000000000MAC02", "hardwareUUID": "AAAA-BBBB", "serial": "", "hostname": "mini-02", "displayName": "Build box",
+    "tags": [], "notes": "rack 2", "kind": "mac", "status": "neverSeen", "activity": "unknown",
+    "firstSeenAt": "2026-12-07T21:00:00Z", "summary": { "pendingUpdates": 0, "limaRunning": 0, "limaTotal": 0 }
+  }, "inventory": null }

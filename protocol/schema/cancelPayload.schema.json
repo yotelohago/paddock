@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cancelPayload.schema.json",
+  "title": "Decoded payload of a signed cancel",
+  "type": "object",
+  "required": [
+    "t",
+    "hubId",
+    "commandId",
+    "issuedAt",
+    "expiresAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "t": {
+      "const": "paddock.cancel.v1"
+    },
+    "hubId": {
+      "type": "string"
+    },
+    "commandId": {
+      "type": "string"
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

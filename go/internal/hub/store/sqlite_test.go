@@ -1,0 +1,189 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func openTest(t *testing.T) *SQLite {
+	t.Helper()
+	s, err := OpenSQLite(context.Background(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+var t0 = time.Date(2026, 12, 7, 22, 0, 0, 0, time.UTC)
+
+func TestMigrateIsIdempotent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "m.db")
+	for i := 0; i < 2; i++ {
+		s, err := OpenSQLite(context.Background(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+	}
+}
+
+func TestEnrollmentTokenUses(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	if err := s.CreateEnrollmentToken(ctx, EnrollmentToken{TokenRecord: TokenRecord{ID: "e1", Salt: []byte("s"), Hash: []byte("h"), CreatedAt: t0}, UsesRemaining: 2, ExpiresAt: t0.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	ok := func(TokenRecord) bool { return true }
+	for i := 0; i < 2; i++ {
+		if _, err := s.ConsumeEnrollmentToken(ctx, "e1", t0, ok); err != nil {
+			t.Fatalf("use %d: %v", i, err)
+		}
+	}
+	if _, err := s.ConsumeEnrollmentToken(ctx, "e1", t0, ok); !errors.Is(err, ErrTokenInvalid) {
+		t.Fatalf("third use: %v", err)
+	}
+	if err := s.CreateEnrollmentToken(ctx, EnrollmentToken{TokenRecord: TokenRecord{ID: "e2", CreatedAt: t0, Salt: []byte{}, Hash: []byte{}}, UsesRemaining: 5, ExpiresAt: t0.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConsumeEnrollmentToken(ctx, "e2", t0.Add(time.Hour), ok); !errors.Is(err, ErrTokenInvalid) {
+		t.Fatalf("expired: %v", err)
+	}
+	if _, err := s.ConsumeEnrollmentToken(ctx, "e2", t0, func(TokenRecord) bool { return false }); !errors.Is(err, ErrTokenInvalid) {
+		t.Fatalf("bad secret: %v", err)
+	}
+}
+
+func TestReenrollKeepsMachineAndRevokesOldToken(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	p := EnrollParams{NewMachineID: "m1", HardwareUUID: "HW-1", Serial: "S1", Hostname: "mini-01",
+		AgentToken: TokenRecord{ID: "a1", Salt: []byte("s"), Hash: []byte("h")}, Now: t0}
+	id, err := s.EnrollMachine(ctx, p)
+	if err != nil || id != "m1" {
+		t.Fatalf("enroll: %s %v", id, err)
+	}
+	if err := s.AddStatusEvent(ctx, StatusEvent{MachineID: "m1", From: "neverSeen", To: "online", At: t0, Reason: "connected"}); err != nil {
+		t.Fatal(err)
+	}
+	p.NewMachineID, p.AgentToken.ID, p.Hostname = "m2", "a2", "mini-01-renamed"
+	id, err = s.EnrollMachine(ctx, p)
+	if err != nil || id != "m1" {
+		t.Fatalf("re-enroll: %s %v", id, err)
+	}
+	old, _ := s.GetAgentToken(ctx, "a1")
+	if old.RevokedAt == nil {
+		t.Fatal("old token not revoked")
+	}
+	if nw, _ := s.GetAgentToken(ctx, "a2"); nw.RevokedAt != nil || nw.MachineID != "m1" {
+		t.Fatalf("new token: %+v", nw)
+	}
+	m, _ := s.GetMachine(ctx, "m1")
+	if m.Hostname != "mini-01-renamed" || m.DisplayName != "mini-01" {
+		t.Fatalf("machine: %+v", m)
+	}
+	ev, _ := s.ListStatusEvents(ctx, "m1", t0.Add(-time.Hour))
+	if len(ev) != 1 {
+		t.Fatalf("history lost: %v", ev)
+	}
+}
+
+func TestUpdateMachineRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	if _, err := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1", HardwareUUID: "HW", AgentToken: TokenRecord{ID: "a", Salt: []byte{}, Hash: []byte{}}, Now: t0}); err != nil {
+		t.Fatal(err)
+	}
+	user := "alex"
+	idle := int64(42)
+	load := 1.5
+	hb := t0.Add(time.Minute)
+	_, err := s.UpdateMachine(ctx, "m1", func(m *Machine) error {
+		m.ConsoleUser, m.IdleSeconds, m.Load1, m.LastHeartbeatAt = &user, &idle, &load, &hb
+		m.Tags = []string{"lab"}
+		m.ConnectedAt = &t0
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := s.GetMachine(ctx, "m1")
+	if *m.ConsoleUser != "alex" || *m.IdleSeconds != 42 || *m.Load1 != 1.5 || !m.LastHeartbeatAt.Equal(hb) || m.Tags[0] != "lab" || m.MemoryPressure != nil {
+		t.Fatalf("round trip: %+v", m)
+	}
+	if !m.Connected() {
+		t.Fatal("should be connected")
+	}
+	if err := s.MarkAllDisconnected(ctx, t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = s.GetMachine(ctx, "m1")
+	if m.Connected() {
+		t.Fatal("should be disconnected")
+	}
+	if err := s.DeleteMachine(ctx, "m1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetMachine(ctx, "m1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("after delete: %v", err)
+	}
+	if _, err := s.GetAgentToken(ctx, "a"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("token should cascade-delete: %v", err)
+	}
+}
+
+func TestIdentityMatchingReplaceAndMerge(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	tok := func(id string) TokenRecord { return TokenRecord{ID: id, Salt: []byte{}, Hash: []byte{}} }
+	// A Linux box enrolled with machine-id as its primary identity (agents before v3).
+	id1, _ := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1", HardwareUUID: "MID-1", MachineID: "mid-1", Hostname: "box", AgentToken: tok("a1"), Now: t0})
+	// OS reinstalled: new machine-id, same firmware UUID → same record.
+	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1b", HardwareUUID: "FW-1", FirmwareUUID: "fw-1", MachineID: "mid-1", Hostname: "box", AgentToken: tok("a2"), Now: t0})
+	id3, err := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1c", HardwareUUID: "FW-1", FirmwareUUID: "fw-1", MachineID: "mid-NEW", Hostname: "box", AgentToken: tok("a3"), Now: t0})
+	if err != nil || id1 != "m1" || id3 != "m1" {
+		t.Fatalf("reinstall should keep the record: %s %s %v", id1, id3, err)
+	}
+	// Junk firmware UUIDs never match different machines.
+	j1, _ := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "j1", HardwareUUID: "MID-J1", FirmwareUUID: "03000200-0400-0500-0006-000700080009", Hostname: "cheap1", AgentToken: tok("j1"), Now: t0})
+	j2, _ := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "j2", HardwareUUID: "MID-J2", FirmwareUUID: "03000200-0400-0500-0006-000700080009", Hostname: "cheap2", AgentToken: tok("j2"), Now: t0})
+	if j1 == j2 {
+		t.Fatal("junk firmware UUID merged two machines")
+	}
+	// Replacement: a recreated VM (all-new identity) takes over m1 via a bound token.
+	s.AddStatusEvent(ctx, StatusEvent{MachineID: "m1", From: "neverSeen", To: "online", At: t0, Reason: "connected"})
+	s.UpdateMachine(ctx, "m1", func(m *Machine) error { m.Notes = "rack 2"; m.Tags = []string{"lab"}; return nil })
+	rid, err := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "new", HardwareUUID: "FW-2", FirmwareUUID: "fw-2", MachineID: "mid-2", ReplaceMachineID: "m1", Hostname: "box", AgentToken: tok("a4"), Now: t0})
+	if err != nil || rid != "m1" {
+		t.Fatalf("replace: %s %v", rid, err)
+	}
+	if old, _ := s.GetAgentToken(ctx, "a3"); old.RevokedAt == nil {
+		t.Fatal("old token not revoked on replace")
+	}
+	// Replacing a record with an identity already enrolled elsewhere → ErrIdentityInUse.
+	if _, err := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "x", HardwareUUID: "MID-J1", ReplaceMachineID: "m1", AgentToken: tok("a5"), Now: t0}); !errors.Is(err, ErrIdentityInUse) {
+		t.Fatalf("want ErrIdentityInUse, got %v", err)
+	}
+	// Merge: an offline predecessor's history, notes and tags fold into the new record.
+	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "n2", HardwareUUID: "NEW-2", Hostname: "box2", AgentToken: tok("b1"), Now: t0.Add(time.Hour)})
+	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "o2", HardwareUUID: "OLD-2", Hostname: "box2", AgentToken: tok("b2"), Now: t0})
+	s.UpdateMachine(ctx, "o2", func(m *Machine) error { m.Notes = "keep me"; m.DisplayName = "Build box"; return nil })
+	s.AddStatusEvent(ctx, StatusEvent{MachineID: "o2", From: "online", To: "offline", At: t0, Reason: "socketClosed"})
+	if err := s.MergeMachines(ctx, "n2", "o2"); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := s.GetMachine(ctx, "n2")
+	ev, _ := s.ListStatusEvents(ctx, "n2", t0.Add(-time.Hour))
+	if m.Notes != "keep me" || m.DisplayName != "Build box" || !m.FirstSeenAt.Equal(t0) || len(ev) != 1 {
+		t.Fatalf("merged: %+v events=%v", m, ev)
+	}
+	if _, err := s.GetMachine(ctx, "o2"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("old record not removed")
+	}
+	if err := s.MergeMachines(ctx, "n2", "n2"); err == nil {
+		t.Fatal("self-merge allowed")
+	}
+}

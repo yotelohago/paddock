@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "type": "commandOutput",
+  "id": "01JEKZ0000000000000000C0T1",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": { "commandId": "01JEKZ00000000000000000C01", "stream": "stdout", "seq": 0, "chunk": "ProductName:\t\tmacOS\nProductVersion:\t\t26.1\n" }
+}

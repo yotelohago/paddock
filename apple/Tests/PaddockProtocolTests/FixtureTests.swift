@@ -1,0 +1,123 @@
+import Foundation
+import XCTest
+@testable import PaddockProtocol
+
+/// Contract tests: every fixture in protocol/fixtures must decode, and
+/// re-encoding must not drop any field (null and absent are treated as equal).
+final class FixtureTests: XCTestCase {
+    static let fixtures = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("protocol/fixtures")
+
+    func files(_ dir: String) throws -> [URL] {
+        let urls = try FileManager.default.contentsOfDirectory(at: Self.fixtures.appendingPathComponent(dir), includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        XCTAssertFalse(urls.isEmpty, "no fixtures in \(dir)")
+        return urls
+    }
+
+    func testEveryWSFixture() throws {
+        for url in try files("ws") {
+            let data = try Data(contentsOf: url)
+            let env = try decode(Envelope.self, data, url)
+            if case .unknown(let t) = env.message { XCTFail("\(url.lastPathComponent): unknown type \(t)") }
+            XCTAssertTrue(url.lastPathComponent.hasPrefix(env.type + "."), "\(url.lastPathComponent) holds \(env.type)")
+            try assertRoundTrip(env, data, url)
+        }
+    }
+
+    func testEveryHTTPFixture() throws {
+        for url in try files("http") {
+            let data = try Data(contentsOf: url)
+            switch url.lastPathComponent.split(separator: ".").first.map(String.init) {
+            case "enrollRequest": try assertRoundTrip(try decode(EnrollRequest.self, data, url), data, url)
+            case "enrollResponse": try assertRoundTrip(try decode(EnrollResponse.self, data, url), data, url)
+            case "enrollmentTokenRequest": try assertRoundTrip(try decode(EnrollmentTokenRequest.self, data, url), data, url)
+            case "enrollmentTokenResponse": try assertRoundTrip(try decode(EnrollmentTokenResponse.self, data, url), data, url)
+            case "machine": try assertRoundTrip(try decode(Machine.self, data, url), data, url)
+            case "machineDetail": try assertRoundTrip(try decode(MachineDetail.self, data, url), data, url)
+            case "statusEvent": try assertRoundTrip(try decode(StatusEvent.self, data, url), data, url)
+            case "agentConfig": try assertRoundTrip(try decode(AgentConfig.self, data, url), data, url)
+            case "hubSettings": try assertRoundTrip(try decode(HubSettings.self, data, url), data, url)
+            case "adminKey": try assertRoundTrip(try decode(AdminKey.self, data, url), data, url)
+            case "pairRequest": try assertRoundTrip(try decode(PairRequest.self, data, url), data, url)
+            case "pairResponse": try assertRoundTrip(try decode(PairResponse.self, data, url), data, url)
+            case "commandRecord": try assertRoundTrip(try decode(CommandRecord.self, data, url), data, url)
+            case "commandDetail": try assertRoundTrip(try decode(CommandDetail.self, data, url), data, url)
+            case "commandsRequest": try assertRoundTrip(try decode(CommandsRequest.self, data, url), data, url)
+            case "commandsResponse": try assertRoundTrip(try decode(CommandsResponse.self, data, url), data, url)
+            case "auditEntry": try assertRoundTrip(try decode(AuditEntry.self, data, url), data, url)
+            case "mergeRequest": try assertRoundTrip(try decode(MergeRequest.self, data, url), data, url)
+            case "tailscaleStatus": try assertRoundTrip(try decode(TailscaleStatus.self, data, url), data, url)
+            case "tailscaleDisableRequest": try assertRoundTrip(try decode(TailscaleDisableRequest.self, data, url), data, url)
+            case let name: XCTFail("no Swift type for http fixture \(name ?? "?")")
+            }
+        }
+    }
+
+    func testDates() throws {
+        let cases: [(String, TimeInterval)] = [
+            ("2026-12-07T22:00:00Z", 1_796_680_800),
+            ("2026-12-07T22:00:00.250Z", 1_796_680_800.25),
+            ("2026-12-07T22:00:00.123456789Z", 1_796_680_800.123456789),
+            ("2026-12-07T16:00:00-06:00", 1_796_680_800),
+        ]
+        for (s, want) in cases {
+            let d = try XCTUnwrap(PaddockDate.parse(s), s)
+            XCTAssertEqual(d.timeIntervalSince1970, want, accuracy: 0.000_01, s)
+        }
+        XCTAssertNil(PaddockDate.parse("yesterday"))
+        XCTAssertEqual(PaddockDate.format(Date(timeIntervalSince1970: 1_796_680_800)), "2026-12-07T22:00:00Z")
+    }
+
+    func testUnknownEnumValuesDoNotFail() throws {
+        let json = #"{"machineId":"m","from":"hibernating","to":"online","at":"2026-12-07T22:00:00Z","reason":"x"}"#
+        let e = try PaddockJSON.makeDecoder().decode(StatusEvent.self, from: Data(json.utf8))
+        XCTAssertEqual(e.from, .unknown)
+        XCTAssertEqual(e.to, .online)
+    }
+
+    // MARK: helpers
+
+    func decode<T: Decodable>(_: T.Type, _ data: Data, _ url: URL) throws -> T {
+        do { return try PaddockJSON.makeDecoder().decode(T.self, from: data) } catch {
+            XCTFail("\(url.lastPathComponent): \(error)")
+            throw error
+        }
+    }
+
+    func assertRoundTrip<T: Encodable>(_ value: T, _ original: Data, _ url: URL) throws {
+        let encoded = try PaddockJSON.makeEncoder().encode(value)
+        let a = try JSONSerialization.jsonObject(with: original)
+        let b = try JSONSerialization.jsonObject(with: encoded)
+        if let diff = Self.diff(a, b, path: "") {
+            XCTFail("\(url.lastPathComponent): field lost or changed on re-encode at \(diff)")
+        }
+    }
+
+    /// Returns the first differing path, treating null == absent and comparing dates by instant.
+    static func diff(_ a: Any?, _ b: Any?, path: String) -> String? {
+        let a = a is NSNull ? nil : a, b = b is NSNull ? nil : b
+        switch (a, b) {
+        case (nil, nil): return nil
+        case let (x as [String: Any], y as [String: Any]):
+            for k in Set(x.keys).union(y.keys).sorted() {
+                if let d = diff(x[k], y[k], path: path + "." + k) { return d }
+            }
+            return nil
+        case let (x as [Any], y as [Any]):
+            guard x.count == y.count else { return path + " (count)" }
+            for (i, (p, q)) in zip(x, y).enumerated() { if let d = diff(p, q, path: "\(path)[\(i)]") { return d } }
+            return nil
+        case let (x as String, y as String):
+            if x == y { return nil }
+            if let dx = PaddockDate.parse(x), let dy = PaddockDate.parse(y), abs(dx.timeIntervalSince(dy)) < 0.001 { return nil }
+            return path
+        case let (x as NSNumber, y as NSNumber):
+            return x == y ? nil : path
+        default:
+            return path
+        }
+    }
+}

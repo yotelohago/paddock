@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "power.schema.json",
+  "title": "power (agent -> hub)",
+  "type": "object",
+  "required": [
+    "seq",
+    "sampledAt",
+    "event"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sampledAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "event": {
+      "enum": [
+        "willSleep",
+        "didWake",
+        "willPowerOff",
+        "willRestart"
+      ]
+    }
+  }
+}

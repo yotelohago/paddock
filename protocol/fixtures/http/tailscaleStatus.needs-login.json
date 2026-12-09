@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "state": "needsLogin",
+  "loginURL": "https://login.tailscale.com/a/0123456789abcdef"
+}

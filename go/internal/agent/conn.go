@@ -1,0 +1,286 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/yotelohago/paddock/go/internal/protocol"
+	"github.com/yotelohago/paddock/go/internal/tlspin"
+)
+
+const (
+	backfillBatch = 500
+	ackTimeout    = 30 * time.Second
+)
+
+var (
+	errUnauthorized = errors.New("hub rejected the agent token (re-enroll this machine)")
+	errWoke         = errors.New("system woke; reconnecting")
+)
+
+type session struct {
+	conn    *websocket.Conn
+	writeMu sync.Mutex
+	acks    chan int64
+	welcome chan protocol.Welcome
+}
+
+func (s *session) send(ctx context.Context, typ string, payload any) error {
+	env, err := protocol.NewEnvelope(typ, time.Now(), payload)
+	if err != nil {
+		return err
+	}
+	b, _ := json.Marshal(env)
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	wctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	return s.conn.Write(wctx, websocket.MessageText, b)
+}
+
+// connectLoop reconnects forever with exponential backoff + jitter (1 s → reconnectMaxSec, default 60 s).
+// The capped retry is the "half-open probe"; the agent never gives up (SPEC §4.3).
+func (a *Agent) connectLoop(ctx context.Context) {
+	backoff := time.Second
+	for ctx.Err() == nil {
+		start := time.Now()
+		err := a.runSession(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if time.Since(start) > time.Minute {
+			backoff = time.Second // the session was healthy; start over
+		}
+		if errors.Is(err, errWoke) {
+			backoff = time.Second
+			continue
+		}
+		wait := backoff/2 + time.Duration(rand.Int64N(int64(backoff/2)+1))
+		a.Log.Warn("hub connection ended", "err", err, "retryIn", wait.Round(time.Millisecond).String())
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.wake: // woke from sleep: retry immediately
+			backoff = time.Second
+		case <-time.After(wait):
+			backoff = min(backoff*2, a.Config.ReconnectMax())
+		}
+	}
+}
+
+func wsURL(hub string) string {
+	u := strings.TrimRight(hub, "/") + "/agent/v1/connect"
+	if rest, ok := strings.CutPrefix(u, "https://"); ok {
+		return "wss://" + rest
+	}
+	return "ws://" + strings.TrimPrefix(u, "http://")
+}
+
+func (a *Agent) runSession(ctx context.Context) error {
+	dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	conn, resp, err := websocket.Dial(dctx, wsURL(a.Config.HubURL), &websocket.DialOptions{
+		HTTPHeader: http.Header{"Authorization": {"Bearer " + a.Creds.AgentToken}},
+		HTTPClient: tlspin.HTTPClient(a.Config.HubCertFingerprint, 0), // trusts only the pinned hub key
+	})
+	cancel()
+	if resp != nil && resp.StatusCode == http.StatusUnauthorized {
+		return errUnauthorized
+	}
+	if resp != nil && resp.StatusCode == http.StatusBadRequest && strings.HasPrefix(a.Config.HubURL, "http://") {
+		return errors.New("the hub rejected plain HTTP: it now uses HTTPS. Re-enroll with --hub https://… --hub-fingerprint (paddock hub fingerprint --raw)")
+	}
+	if err != nil {
+		return err
+	}
+	conn.SetReadLimit(4 << 20)
+	s := &session{conn: conn, acks: make(chan int64, 64), welcome: make(chan protocol.Welcome, 1)}
+	sctx, cancelSession := context.WithCancel(ctx)
+	defer func() {
+		cancelSession()
+		conn.CloseNow()
+		a.mu.Lock()
+		a.session = nil
+		a.mu.Unlock()
+	}()
+	readErr := make(chan error, 1)
+	go func() { readErr <- a.readLoop(sctx, s) }()
+
+	info, _ := a.Platform.Info(sctx)
+	if err := s.send(sctx, protocol.TypeHello, protocol.Hello{
+		AgentVersion: Version, Hostname: info.Hostname, OS: info.OS, OSVersion: info.OSVersion, OSBuild: info.OSBuild,
+		BootTime: info.BootTime, LastSeq: a.Buffer.LastSeq(), Epoch: a.Buffer.Epoch(),
+	}); err != nil {
+		return err
+	}
+	var w protocol.Welcome
+	select {
+	case w = <-s.welcome:
+	case err := <-readErr:
+		return fmt.Errorf("before welcome: %w", err)
+	case <-time.After(15 * time.Second):
+		return errors.New("hub did not send welcome")
+	}
+	a.Buffer.Ack(w.AckSeq)
+	a.applyWelcomeTrust(w)
+	a.mu.Lock()
+	a.sentUpTo, a.session = w.AckSeq, s
+	a.mu.Unlock()
+	if err := a.flushOutbox(sctx, s); err != nil {
+		return err
+	}
+	a.Log.Info("connected to hub", "ackSeq", w.AckSeq, "pending", func() int { n, _ := a.Buffer.Stats(); return n }())
+
+	go a.inventoryLoop(sctx, s)
+	senderErr := make(chan error, 1)
+	go func() { senderErr <- a.sendLoop(sctx, s) }()
+	select {
+	case err := <-readErr:
+		return err
+	case err := <-senderErr:
+		return err
+	case <-a.wake:
+		return errWoke
+	}
+}
+
+func (a *Agent) readLoop(ctx context.Context, s *session) error {
+	for {
+		_, data, err := s.conn.Read(ctx)
+		if err != nil {
+			return err
+		}
+		var env protocol.Envelope
+		if json.Unmarshal(data, &env) != nil {
+			continue
+		}
+		switch env.Type {
+		case protocol.TypeWelcome:
+			var w protocol.Welcome
+			if json.Unmarshal(env.Payload, &w) == nil {
+				select {
+				case s.welcome <- w:
+				default:
+				}
+			}
+		case protocol.TypeAck:
+			var ack protocol.Ack
+			if json.Unmarshal(env.Payload, &ack) == nil {
+				a.Buffer.Ack(ack.AckSeq)
+				select {
+				case s.acks <- ack.AckSeq:
+				default:
+				}
+			}
+		case protocol.TypeRequestInventory:
+			signal(a.invReq)
+		case protocol.TypeCommand:
+			var c protocol.Command
+			if json.Unmarshal(env.Payload, &c) == nil {
+				go a.handleCommand(c)
+			}
+		case protocol.TypeCancel:
+			var c protocol.Cancel
+			if json.Unmarshal(env.Payload, &c) == nil {
+				go a.handleCancel(c)
+			}
+		}
+	}
+}
+
+// sendLoop sends records strictly in seq order: a single fresh record goes out
+// live; anything older goes as backfill batches, each waiting for its ack.
+func (a *Agent) sendLoop(ctx context.Context, s *session) error {
+	fresh := 2 * a.Config.HeartbeatInterval()
+	for {
+		a.mu.Lock()
+		from := a.sentUpTo
+		a.mu.Unlock()
+		pending := a.Buffer.After(from, backfillBatch)
+		if len(pending) == 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-a.newRecord:
+				continue
+			}
+		}
+		if len(pending) == 1 && time.Since(pending[0].SampledAt) < fresh {
+			r := pending[0]
+			if err := s.send(ctx, r.Type, r.Payload); err != nil {
+				return err
+			}
+			a.setSent(r.Seq)
+			continue
+		}
+		recs := make([]protocol.Record, len(pending))
+		for i, r := range pending {
+			recs[i] = protocol.Record{Type: r.Type, Payload: r.Payload}
+		}
+		last := pending[len(pending)-1].Seq
+		if err := s.send(ctx, protocol.TypeBackfill, protocol.Backfill{Records: recs, Dropped: a.Buffer.TakeDropped()}); err != nil {
+			return err
+		}
+		a.setSent(last)
+		a.Log.Info("backfill sent", "records", len(recs), "upTo", last)
+		if err := waitAck(ctx, s, last); err != nil {
+			return err
+		}
+	}
+}
+
+func (a *Agent) setSent(seq int64) {
+	a.mu.Lock()
+	a.sentUpTo = seq
+	a.mu.Unlock()
+}
+
+func waitAck(ctx context.Context, s *session, seq int64) error {
+	timeout := time.After(ackTimeout)
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timeout:
+			return fmt.Errorf("no ack for seq %d", seq)
+		case got := <-s.acks:
+			if got >= seq {
+				return nil
+			}
+		}
+	}
+}
+
+func (a *Agent) inventoryLoop(ctx context.Context, s *session) {
+	t := time.NewTicker(a.Config.InventoryInterval())
+	defer t.Stop()
+	for {
+		inv := CollectInventory(ctx, a.collectors)
+		cfg := a.Config.AgentConfig
+		inv.AgentConfig = &cfg
+		if ctx.Err() != nil {
+			return
+		}
+		if err := s.send(ctx, protocol.TypeInventory, inv); err != nil {
+			a.Log.Warn("send inventory", "err", err)
+			return
+		}
+		if len(inv.Errors) > 0 {
+			a.Log.Info("inventory sent with collector errors", "errors", inv.Errors)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-a.invReq:
+		}
+	}
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "command.schema.json",
+  "title": "command (hub -> agent): this machine's command inside a signed batch",
+  "type": "object",
+  "required": [
+    "commandId",
+    "batch"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "commandId": {
+      "type": "string"
+    },
+    "batch": {
+      "$ref": "signed.schema.json"
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "heartbeat.schema.json",
+  "title": "heartbeat (agent -> hub)",
+  "description": "seq is per agent, persisted and strictly increasing across restarts (see hello.epoch). The hub ignores seq <= its ackSeq.",
+  "type": "object",
+  "required": [
+    "seq",
+    "sampledAt",
+    "uptimeSec",
+    "idleSeconds",
+    "consoleUser",
+    "load1",
+    "memoryPressure",
+    "diskFreeBytes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sampledAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "uptimeSec": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "idleSeconds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "consoleUser": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "load1": {
+      "type": "number",
+      "minimum": 0
+    },
+    "memoryPressure": {
+      "enum": [
+        "normal",
+        "warn",
+        "critical"
+      ]
+    },
+    "diskFreeBytes": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

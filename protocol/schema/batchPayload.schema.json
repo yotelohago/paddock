@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "batchPayload.schema.json",
+  "title": "Decoded payload of a signed command batch",
+  "type": "object",
+  "required": [
+    "t",
+    "batchId",
+    "hubId",
+    "targets",
+    "kind",
+    "args",
+    "runAs",
+    "timeoutSec",
+    "issuedAt",
+    "expiresAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "t": {
+      "const": "paddock.batch.v1",
+      "description": "domain separation: a cancel signature can never be used as a batch"
+    },
+    "batchId": {
+      "type": "string"
+    },
+    "hubId": {
+      "type": "string"
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "commandId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineId": {
+            "type": "string"
+          },
+          "commandId": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "kind": {
+      "enum": [
+        "shell",
+        "refreshInventory",
+        "checkUpdates",
+        "installUpdates",
+        "reboot",
+        "shutdown",
+        "lockScreen",
+        "limaCtl",
+        "setConfig",
+        "resetConfig"
+      ]
+    },
+    "args": {
+      "type": "object",
+      "description": "kind-specific (SPEC §6): shell {script, shell?}; installUpdates {labels?, all?, restart?}; reboot/shutdown {delaySec?}; limaCtl {action, vm}; setConfig {patch}"
+    },
+    "runAs": {
+      "type": "string",
+      "description": "root | consoleUser | <username>"
+    },
+    "timeoutSec": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

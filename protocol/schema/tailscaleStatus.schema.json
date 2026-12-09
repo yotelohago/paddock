@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tailscaleStatus.schema.json",
+  "title": "The hub's Tailscale node (GET /api/v1/tailscale, POST /api/v1/tailscale/enable|disable)",
+  "type": "object",
+  "required": ["enabled", "state"],
+  "additionalProperties": false,
+  "properties": {
+    "enabled": { "type": "boolean", "description": "The hub runs a node on the user's tailnet." },
+    "state": { "enum": ["off", "starting", "needsLogin", "needsApproval", "running", "error"] },
+    "loginURL": { "type": "string", "description": "Open in a browser to sign in (state needsLogin)." },
+    "dnsName": { "type": "string", "description": "MagicDNS name, e.g. paddock-hub.tail1234.ts.net" },
+    "ips": { "type": "array", "items": { "type": "string" } },
+    "tailnet": { "type": "string" },
+    "url": { "type": "string", "description": "Hub URL on the tailnet (same port and TLS key as the LAN address)." },
+    "error": { "type": "string" }
+  }
+}

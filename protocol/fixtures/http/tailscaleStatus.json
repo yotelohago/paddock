@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "state": "running",
+  "dnsName": "paddock-hub.tail1234.ts.net",
+  "ips": ["100.101.102.103", "fd7a:115c:a1e0::1"],
+  "tailnet": "example.github",
+  "url": "https://paddock-hub.tail1234.ts.net:8080"
+}

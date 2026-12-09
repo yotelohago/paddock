@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hubSettings.schema.json",
+  "title": "Hub settings (GET/PUT /api/v1/settings)",
+  "type": "object",
+  "required": [
+    "unresponsiveAfterSec",
+    "offlineAfterSec",
+    "disconnectGraceSec"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "unresponsiveAfterSec": {
+      "type": "integer",
+      "title": "Unresponsive after",
+      "minimum": 10,
+      "maximum": 3600,
+      "default": 45,
+      "x-unit": "s",
+      "description": "A connected machine is shown yellow (unresponsive) when no heartbeat arrived for this long. Default 45 s = 3 missed heartbeats."
+    },
+    "offlineAfterSec": {
+      "type": "integer",
+      "title": "Offline after",
+      "minimum": 30,
+      "maximum": 86400,
+      "default": 120,
+      "x-unit": "s",
+      "description": "A machine is shown offline when no heartbeat arrived for this long, even if its connection still looks open. Must be greater than 'Unresponsive after'."
+    },
+    "disconnectGraceSec": {
+      "type": "integer",
+      "title": "Reconnect grace",
+      "minimum": 0,
+      "maximum": 60,
+      "default": 3,
+      "x-unit": "s",
+      "description": "After a connection closes, wait this long before showing the machine offline, so a quick reconnect (for example on wake) does not appear as an outage."
+    }
+  }
+}

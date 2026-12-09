@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cancel.schema.json",
+  "title": "cancel (hub -> agent)",
+  "type": "object",
+  "required": [
+    "commandId",
+    "cancel"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "commandId": {
+      "type": "string"
+    },
+    "cancel": {
+      "$ref": "signed.schema.json"
+    }
+  }
+}

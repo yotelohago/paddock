@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mergeRequest.schema.json",
+  "title": "POST /api/v1/machines/{id}/merge: fold machine `from` (e.g. an offline predecessor) into {id}",
+  "type": "object",
+  "required": [
+    "from"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "from": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

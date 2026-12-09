@@ -1,0 +1,10 @@
+{
+  "hubURL": "https://paddock-hub.tailnet.ts.net",
+  "limaUser": "admin",
+  "brewUser": "",
+  "heartbeatIntervalSec": 15,
+  "inventoryIntervalSec": 21600,
+  "bufferMaxHours": 24,
+  "bufferMaxMB": 10,
+  "reconnectMaxSec": 60
+}

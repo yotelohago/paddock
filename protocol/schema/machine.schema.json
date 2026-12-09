@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "machine.schema.json",
+  "title": "Machine (admin API: GET /api/v1/machines items, event payloads)",
+  "type": "object",
+  "required": [
+    "id",
+    "hardwareUUID",
+    "serial",
+    "hostname",
+    "displayName",
+    "tags",
+    "notes",
+    "kind",
+    "status",
+    "activity",
+    "firstSeenAt",
+    "summary"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "ts": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "hardwareUUID": {
+      "type": "string"
+    },
+    "serial": {
+      "type": "string"
+    },
+    "hostname": {
+      "type": "string"
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "string"
+    },
+    "screenSharingHost": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "mac",
+        "mobile"
+      ]
+    },
+    "status": {
+      "enum": [
+        "online",
+        "unresponsive",
+        "sleeping",
+        "shuttingDown",
+        "offline",
+        "neverSeen",
+        "unknown"
+      ],
+      "description": "unknown: hub was offline (see status history)"
+    },
+    "statusChangedAt": {
+      "$ref": "#/$defs/ts"
+    },
+    "activity": {
+      "enum": [
+        "active",
+        "idle",
+        "away",
+        "noUser",
+        "unknown"
+      ]
+    },
+    "consoleUser": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "idleSeconds": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "osVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "osBuild": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "agentVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "uptimeSec": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "load1": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "memoryPressure": {
+      "enum": [
+        "normal",
+        "warn",
+        "critical",
+        null
+      ]
+    },
+    "diskFreeBytes": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "lastPowerEvent": {
+      "enum": [
+        "willSleep",
+        "didWake",
+        "willPowerOff",
+        "willRestart",
+        null
+      ]
+    },
+    "firstSeenAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lastSeenAt": {
+      "$ref": "#/$defs/ts"
+    },
+    "lastHeartbeatAt": {
+      "$ref": "#/$defs/ts"
+    },
+    "connectedAt": {
+      "$ref": "#/$defs/ts"
+    },
+    "disconnectedAt": {
+      "$ref": "#/$defs/ts"
+    },
+    "lastBootAt": {
+      "$ref": "#/$defs/ts"
+    },
+    "lastUserActivityAt": {
+      "$ref": "#/$defs/ts"
+    },
+    "lastInventoryAt": {
+      "$ref": "#/$defs/ts"
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pendingUpdates",
+        "limaRunning",
+        "limaTotal"
+      ],
+      "properties": {
+        "pendingUpdates": {
+          "type": "integer"
+        },
+        "limaRunning": {
+          "type": "integer"
+        },
+        "limaTotal": {
+          "type": "integer"
+        },
+        "screenSharingEnabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "remoteLoginEnabled": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "SSH (Remote Login / sshd) reported on by the agent"
+        },
+        "primaryIPv4": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "chip": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelIdentifier": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "arch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "virtualization": {
+          "$ref": "virtualization.schema.json"
+        }
+      }
+    },
+    "os": {
+      "enum": [
+        "macos",
+        "linux",
+        null
+      ]
+    }
+  }
+}

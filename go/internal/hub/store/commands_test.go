@@ -1,0 +1,103 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestPairing(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	code := TokenRecord{ID: "p1", Salt: []byte("s"), Hash: []byte("h"), CreatedAt: t0}
+	if err := s.CreatePairingCode(ctx, code, t0.Add(15*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	match := func(r TokenRecord) bool { return r.ID == "p1" }
+	approved, err := s.Pair(ctx, PairParams{Now: t0, VerifyCode: match, Key: AdminKey{KeyID: "k1", PublicKey: "pk1", DeviceName: "Mac A"},
+		Token: TokenRecord{ID: "t1", Salt: []byte{}, Hash: []byte{}}})
+	if err != nil || !approved {
+		t.Fatalf("first pair: %v %v", approved, err)
+	}
+	// Codes are single-use.
+	if _, err := s.Pair(ctx, PairParams{Now: t0, VerifyCode: match, Key: AdminKey{KeyID: "k2"}, Token: TokenRecord{ID: "t2", Salt: []byte{}, Hash: []byte{}}}); !errors.Is(err, ErrTokenInvalid) {
+		t.Fatalf("reuse: %v", err)
+	}
+	// A second device needs approval.
+	s.CreatePairingCode(ctx, TokenRecord{ID: "p2", Salt: []byte{}, Hash: []byte{}, CreatedAt: t0}, t0.Add(time.Minute))
+	approved, err = s.Pair(ctx, PairParams{Now: t0, VerifyCode: func(r TokenRecord) bool { return r.ID == "p2" },
+		Key: AdminKey{KeyID: "k2", PublicKey: "pk2", DeviceName: "Mac B"}, Token: TokenRecord{ID: "t2", Salt: []byte{}, Hash: []byte{}}})
+	if err != nil || approved {
+		t.Fatalf("second pair: %v %v", approved, err)
+	}
+	// Expired codes don't work.
+	s.CreatePairingCode(ctx, TokenRecord{ID: "p3", Salt: []byte{}, Hash: []byte{}, CreatedAt: t0}, t0.Add(time.Minute))
+	if _, err := s.Pair(ctx, PairParams{Now: t0.Add(2 * time.Minute), VerifyCode: func(r TokenRecord) bool { return true }, Key: AdminKey{KeyID: "k3"},
+		Token: TokenRecord{ID: "t3", Salt: []byte{}, Hash: []byte{}}}); !errors.Is(err, ErrTokenInvalid) {
+		t.Fatalf("expired: %v", err)
+	}
+	keys, _ := s.ListAdminKeys(ctx)
+	if len(keys) != 2 || !keys[0].Approved || keys[1].Approved {
+		t.Fatalf("keys: %+v", keys)
+	}
+	tok, err := s.GetAdminToken(ctx, "t1")
+	if err != nil || tok.KeyID != "k1" || tok.RevokedAt != nil {
+		t.Fatalf("token: %+v %v", tok, err)
+	}
+}
+
+func TestCommandLifecycle(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1", HardwareUUID: "HW", AgentToken: TokenRecord{ID: "a", Salt: []byte{}, Hash: []byte{}}, Now: t0})
+	b := Batch{BatchID: "b1", Payload: "cGF5", KeyID: "k1", Signature: "c2ln", Kind: "shell", Actor: "Mac A (k1)", CreatedAt: t0, ExpiresAt: t0.Add(10 * time.Minute)}
+	until := t0.Add(10 * time.Minute)
+	cmds := []Command{{ID: "c1", BatchID: "b1", MachineID: "m1", Kind: "shell", Args: []byte(`{"script":"echo hi"}`), RunAs: "root", TimeoutSec: 60, Status: "queued", CreatedAt: t0, QueuedUntil: &until}}
+	if err := s.CreateBatch(ctx, b, cmds); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateBatch(ctx, b, cmds); !errors.Is(err, ErrDuplicate) {
+		t.Fatalf("duplicate batch: %v", err)
+	}
+	c, err := s.GetCommand(ctx, "c1")
+	if err != nil || c.Actor != "Mac A (k1)" || string(c.Args) != `{"script":"echo hi"}` {
+		t.Fatalf("%+v %v", c, err)
+	}
+	// Output: chunks are stored in order, duplicates ignored, capped per stream.
+	s.AppendOutput(ctx, "c1", "stdout", 1, "world\n", t0)
+	s.AppendOutput(ctx, "c1", "stdout", 0, "hello ", t0)
+	if ok, _ := s.AppendOutput(ctx, "c1", "stdout", 0, "dup", t0); ok {
+		t.Fatal("duplicate chunk stored")
+	}
+	big := strings.Repeat("x", MaxOutputPerStream)
+	if ok, _ := s.AppendOutput(ctx, "c1", "stderr", 0, big, t0); !ok {
+		t.Fatal("exactly 1 MiB should fit")
+	}
+	if ok, _ := s.AppendOutput(ctx, "c1", "stderr", 1, "y", t0); ok {
+		t.Fatal("over cap stored")
+	}
+	out, errOut, _ := s.GetOutput(ctx, "c1")
+	if out != "hello world\n" || len(errOut) != MaxOutputPerStream {
+		t.Fatalf("output %q / %d", out, len(errOut))
+	}
+	// Expiry.
+	ids, _ := s.ExpireQueued(ctx, t0.Add(11*time.Minute))
+	if len(ids) != 1 {
+		t.Fatalf("expired %v", ids)
+	}
+	c, _ = s.GetCommand(ctx, "c1")
+	if c.Status != "expired" {
+		t.Fatalf("status %s", c.Status)
+	}
+	list, _ := s.ListCommands(ctx, CommandFilter{MachineID: "m1"})
+	if len(list) != 1 {
+		t.Fatalf("list %+v", list)
+	}
+	s.AddAudit(ctx, Audit{At: t0, Actor: "Mac A", Action: "commands.create", Targets: []string{"m1"}, Args: []byte(`{"script":"echo hi"}`)})
+	au, _ := s.ListAudit(ctx, 10)
+	if len(au) != 1 || au[0].Targets[0] != "m1" || string(au[0].Args) != `{"script":"echo hi"}` {
+		t.Fatalf("audit %+v", au)
+	}
+}

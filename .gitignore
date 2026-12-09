@@ -1,0 +1,19 @@
+# Build output
+go/.bin/
+apple/.build/
+apple/.swiftpm/
+# Local data — never commit a hub's database, keys or state
+*.db
+*.db-wal
+*.db-shm
+hub-tls.key
+hub-tls.crt
+hub-identity.json
+hub-settings.json
+tailscale/
+acme/
+credentials.json
+*.pem.key
+.env
+.env.*
+.DS_Store

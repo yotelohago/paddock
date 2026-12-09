@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "type": "command.result",
+  "id": "01JEKZ0000000000000000EV06",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "command": {
+      "id": "01JEKZ00000000000000000C01",
+      "batchId": "01JEKZ00000000000000000B01",
+      "machineId": "01JEKY000000000000000MAC01",
+      "kind": "shell",
+      "args": {
+        "script": "sw_vers",
+        "shell": "/bin/zsh"
+      },
+      "runAs": "root",
+      "timeoutSec": 300,
+      "status": "succeeded",
+      "exitCode": 0,
+      "error": null,
+      "actor": "Alex's MacBook Air (417f2c30)",
+      "createdAt": "2026-12-07T22:00:00.120Z",
+      "acceptedAt": "2026-12-07T22:00:00.250Z",
+      "finishedAt": "2026-12-07T22:00:00.662Z",
+      "durationMs": 412,
+      "stdoutTruncated": false,
+      "stderrTruncated": false
+    }
+  }
+}
