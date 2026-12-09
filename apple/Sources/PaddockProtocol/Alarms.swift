@@ -41,6 +41,12 @@ public struct AlarmRule: Codable, Sendable, Hashable, Identifiable {
     public var createdAt: Date
     public var updatedAt: Date
 
+    public init(id: String, machineId: String?, metric: String, op: String, threshold: Double, forSec: Int, severity: String,
+                enabled: Bool, createdAt: Date, updatedAt: Date) {
+        self.id = id; self.machineId = machineId; self.metric = metric; self.op = op; self.threshold = threshold
+        self.forSec = forSec; self.severity = severity; self.enabled = enabled; self.createdAt = createdAt; self.updatedAt = updatedAt
+    }
+
     public var request: AlarmRuleRequest {
         AlarmRuleRequest(machineId: machineId, metric: metric, op: op, threshold: threshold, forSec: forSec, severity: severity, enabled: enabled)
     }
@@ -101,6 +107,10 @@ public struct AlarmChange: Codable, Sendable, Hashable {
     public var ruleId: String
     public var machineId: String
     public var alarm: Alarm?
+
+    public init(ruleId: String, machineId: String, alarm: Alarm?) {
+        self.ruleId = ruleId; self.machineId = machineId; self.alarm = alarm
+    }
 }
 
 public struct AlarmActionRequest: Codable, Sendable, Hashable {
