@@ -8,11 +8,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	crand "crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
@@ -27,6 +31,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
+	"github.com/yotelohago/paddock/go/internal/signing"
 	"github.com/yotelohago/paddock/go/internal/tlspin"
 )
 
@@ -57,10 +62,19 @@ func main() {
 	flag.StringVar(&o.hubFP, "hub-fingerprint", os.Getenv("PADDOCK_HUB_FINGERPRINT"), "hub TLS key fingerprint (for https hubs)")
 	cache, _ := os.UserCacheDir()
 	flag.StringVar(&o.statePath, "state", filepath.Join(cache, "paddock", "fake-agents.json"), "where agent credentials are kept between runs")
+	pairAdmin := flag.String("pair-admin", "", "instead of running agents: pair a fake second admin Mac (software key) with this pairing code, to try approving/removing admin Macs")
+	adminName := flag.String("admin-name", "Test Mac (fake-agent)", "device name for --pair-admin")
 	flag.Parse()
 	o.hub = strings.TrimRight(o.hub, "/")
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	client = tlspin.HTTPClient(o.hubFP, 30*time.Second)
+	if *pairAdmin != "" {
+		if err := pairFakeAdmin(o.hub, *pairAdmin, *adminName); err != nil {
+			slog.Error("pair fake admin", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -526,4 +540,35 @@ func sleepCtx(ctx context.Context, d time.Duration) {
 	case <-ctx.Done():
 	case <-t.C:
 	}
+}
+
+// pairFakeAdmin pairs a throwaway software P-256 key as an admin Mac. It shows
+// up as pending in the admin app (Settings → Hubs → Admins), where a real Mac
+// can approve it with Touch ID and remove it again. The key is not kept: this
+// fake Mac can't sign anything; it only exercises approval.
+func pairFakeAdmin(hub, code, name string) error {
+	k, err := ecdsa.GenerateKey(elliptic.P256(), crand.Reader)
+	if err != nil {
+		return err
+	}
+	raw := elliptic.Marshal(elliptic.P256(), k.X, k.Y)
+	body, _ := json.Marshal(protocol.PairRequest{Code: code, AdminPublicKey: base64.StdEncoding.EncodeToString(raw), DeviceName: name})
+	resp, err := client.Post(hub+"/api/v1/pair", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	var pr protocol.PairResponse
+	if resp.StatusCode != http.StatusCreated {
+		msg, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("hub answered %d: %s", resp.StatusCode, msg)
+	}
+	json.NewDecoder(resp.Body).Decode(&pr)
+	fmt.Printf("paired %q as an admin Mac (key %s)\n", name, signing.KeyID(raw))
+	if pr.Approved {
+		fmt.Println("It was approved automatically (the hub had no admin Mac yet).")
+	} else {
+		fmt.Println("It's pending: approve or decline it in the admin app (Settings → Hubs → Admins).")
+	}
+	return nil
 }
