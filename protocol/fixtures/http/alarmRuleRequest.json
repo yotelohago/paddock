@@ -1,0 +1,9 @@
+{
+  "machineId": "01JEKY000000000000000MAC01",
+  "metric": "offline",
+  "op": ">=",
+  "threshold": 1,
+  "forSec": 600,
+  "severity": "critical",
+  "enabled": true
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/yotelohago/paddock/go/internal/hub/alarms"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -68,6 +69,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	s := &Server{Store: st, Clock: clk, Admin: &auth.Tokens{Store: st, Static: auth.NewStaticAdmin(adminToken)}, Bus: bus, Engine: eng,
 		Agents: agents, Views: vl, Commands: cmds, Settings: hs}
+	s.Alarms = &alarms.Service{Store: st, Views: vl, Clock: clk, Bus: bus}
 	eng2 = eng
 	eng.OnTransition = s.OnTransition
 	srv := httptest.NewServer(s.Routes())

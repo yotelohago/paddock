@@ -194,4 +194,55 @@ CREATE INDEX machines_firmware_uuid ON machines(firmware_uuid);
 CREATE INDEX machines_machine_id ON machines(machine_id);
 ALTER TABLE enrollment_tokens ADD COLUMN replace_machine_id TEXT;
 `,
+	// 5: M7 alarms (SPEC §21). Rules (fleet defaults have machine_id NULL), the
+	// current state of each pending/firing alarm, and the alarm history. Three
+	// fleet defaults are seeded; admins can change or disable them.
+	`
+CREATE TABLE alarm_rules (
+	id          TEXT PRIMARY KEY,
+	machine_id  TEXT REFERENCES machines(id) ON DELETE CASCADE,
+	metric      TEXT NOT NULL,
+	op          TEXT NOT NULL,
+	threshold   REAL NOT NULL,
+	for_sec     INTEGER NOT NULL,
+	severity    TEXT NOT NULL,
+	enabled     INTEGER NOT NULL,
+	created_at  INTEGER NOT NULL,
+	updated_at  INTEGER NOT NULL
+);
+CREATE INDEX alarm_rules_machine ON alarm_rules(machine_id);
+
+CREATE TABLE alarm_states (
+	rule_id          TEXT NOT NULL REFERENCES alarm_rules(id) ON DELETE CASCADE,
+	machine_id       TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	state            TEXT NOT NULL,
+	value            REAL,
+	since            INTEGER NOT NULL,
+	fired_at         INTEGER,
+	clearing_since   INTEGER,
+	acknowledged_at  INTEGER,
+	acknowledged_by  TEXT,
+	snoozed_until    INTEGER,
+	PRIMARY KEY (rule_id, machine_id)
+);
+
+CREATE TABLE alarm_events (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	rule_id     TEXT NOT NULL,
+	machine_id  TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	kind        TEXT NOT NULL,
+	at          INTEGER NOT NULL,
+	metric      TEXT NOT NULL,
+	severity    TEXT NOT NULL,
+	value       REAL,
+	actor       TEXT
+);
+CREATE INDEX alarm_events_machine_at ON alarm_events(machine_id, at);
+CREATE INDEX alarm_events_at ON alarm_events(at);
+
+INSERT INTO alarm_rules(id, machine_id, metric, op, threshold, for_sec, severity, enabled, created_at, updated_at) VALUES
+	('default-offline',   NULL, 'offline',         '>=', 1,  600, 'critical', 1, CAST(strftime('%s','now') AS INTEGER) * 1000, CAST(strftime('%s','now') AS INTEGER) * 1000),
+	('default-disk',      NULL, 'diskFreePercent', '<',  10, 300, 'warning',  1, CAST(strftime('%s','now') AS INTEGER) * 1000, CAST(strftime('%s','now') AS INTEGER) * 1000),
+	('default-memory',    NULL, 'memoryPressure',  '>=', 2,  300, 'warning',  1, CAST(strftime('%s','now') AS INTEGER) * 1000, CAST(strftime('%s','now') AS INTEGER) * 1000);
+`,
 }

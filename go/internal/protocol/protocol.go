@@ -487,6 +487,8 @@ type MachineSummary struct {
 	ModelIdentifier      *string         `json:"modelIdentifier,omitempty"`
 	Arch                 *string         `json:"arch,omitempty"`
 	Virtualization       *Virtualization `json:"virtualization,omitempty"`
+	DiskTotalBytes       *int64          `json:"diskTotalBytes,omitempty"` // system disk size (for free %)
+	CPUCores             *int            `json:"cpuCores,omitempty"`
 }
 
 type MachineDetail struct {
@@ -580,6 +582,8 @@ func PayloadFor(typ string) any {
 		return &MachineInventoryEvent{}
 	case TypeMachineRemoved:
 		return &MachineRemovedEvent{}
+	case TypeAlarmChanged:
+		return &AlarmChange{}
 	}
 	return nil
 }

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alarmRule.schema.json",
+  "title": "Alarm rule (GET /api/v1/alarm-rules)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "metric",
+    "op",
+    "threshold",
+    "forSec",
+    "severity",
+    "enabled",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "machineId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "null/absent: fleet default for every machine; set: this machine only, replacing the fleet rule for the same metric"
+    },
+    "metric": {
+      "enum": [
+        "offline",
+        "loadPerCore",
+        "memoryPressure",
+        "diskFreePercent",
+        "diskFreeGB",
+        "pendingUpdates"
+      ],
+      "description": "offline: 1 while offline/unresponsive; loadPerCore: load1/cores; memoryPressure: 0 normal, 1 warn, 2 critical; diskFreePercent / diskFreeGB: system disk; pendingUpdates: count"
+    },
+    "op": {
+      "enum": [
+        ">",
+        ">=",
+        "<",
+        "<="
+      ]
+    },
+    "threshold": {
+      "type": "number"
+    },
+    "forSec": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 604800,
+      "description": "condition must hold this long before firing"
+    },
+    "severity": {
+      "enum": [
+        "warning",
+        "critical"
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

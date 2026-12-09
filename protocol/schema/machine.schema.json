@@ -235,6 +235,19 @@
         },
         "virtualization": {
           "$ref": "virtualization.schema.json"
+        },
+        "diskTotalBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "size of the system disk (for free %)"
+        },
+        "cpuCores": {
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       }
     },

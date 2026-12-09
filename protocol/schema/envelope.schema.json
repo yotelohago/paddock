@@ -37,8 +37,8 @@
         "machine.inventory",
         "machine.removed",
         "command.output",
-        "command.result"
-      ]
+        "command.result",
+      "alarm.changed"]
     },
     "id": {
       "type": "string",

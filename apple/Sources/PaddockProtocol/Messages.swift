@@ -29,6 +29,7 @@ public enum MessageType {
     public static let machineRemoved = "machine.removed"
     public static let commandOutputEvent = "command.output"
     public static let commandResultEvent = "command.result"
+    public static let alarmChanged = "alarm.changed"
 }
 
 /// A decoded WebSocket message.
@@ -53,6 +54,7 @@ public enum Message: Sendable, Hashable {
     case machineRemoved(MachineRemovedEvent)
     case commandOutputEvent(CommandOutputEvent)
     case commandResultEvent(CommandResultEvent)
+    case alarmChanged(AlarmChange)
     /// A type this build does not know; ignored by clients.
     case unknown(type: String)
 }
@@ -94,6 +96,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .machineRemoved: MessageType.machineRemoved
         case .commandOutputEvent: MessageType.commandOutputEvent
         case .commandResultEvent: MessageType.commandResultEvent
+        case .alarmChanged: MessageType.alarmChanged
         case .unknown(let t): t
         }
     }
@@ -126,6 +129,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.machineRemoved: message = .machineRemoved(try p(MachineRemovedEvent.self))
         case MessageType.commandOutputEvent: message = .commandOutputEvent(try p(CommandOutputEvent.self))
         case MessageType.commandResultEvent: message = .commandResultEvent(try p(CommandResultEvent.self))
+        case MessageType.alarmChanged: message = .alarmChanged(try p(AlarmChange.self))
         default: message = .unknown(type: type)
         }
     }
@@ -156,6 +160,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .machineRemoved(let x): try c.encode(x, forKey: .payload)
         case .commandOutputEvent(let x): try c.encode(x, forKey: .payload)
         case .commandResultEvent(let x): try c.encode(x, forKey: .payload)
+        case .alarmChanged(let x): try c.encode(x, forKey: .payload)
         case .requestInventory, .unknown: try c.encode([String: String](), forKey: .payload)
         }
     }

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alarmEvent.schema.json",
+  "title": "Alarm history entry (GET /api/v1/alarm-events)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "ruleId",
+    "machineId",
+    "kind",
+    "at",
+    "metric",
+    "severity"
+  ],
+  "properties": {
+    "id": {
+      "type": "integer"
+    },
+    "ruleId": {
+      "type": "string"
+    },
+    "machineId": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "fired",
+        "resolved",
+        "acknowledged",
+        "snoozed"
+      ]
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "metric": {
+      "enum": [
+        "offline",
+        "loadPerCore",
+        "memoryPressure",
+        "diskFreePercent",
+        "diskFreeGB",
+        "pendingUpdates"
+      ],
+      "description": "offline: 1 while offline/unresponsive; loadPerCore: load1/cores; memoryPressure: 0 normal, 1 warn, 2 critical; diskFreePercent / diskFreeGB: system disk; pendingUpdates: count"
+    },
+    "severity": {
+      "enum": [
+        "warning",
+        "critical"
+      ]
+    },
+    "value": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "actor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

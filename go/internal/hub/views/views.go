@@ -109,7 +109,27 @@ func Summary(inv *protocol.Inventory) protocol.MachineSummary {
 		s.Arch = &inv.Arch
 	}
 	s.Virtualization = inv.Virtualization
+	if d := systemDisk(inv.Disks); d != nil && d.TotalBytes > 0 {
+		s.DiskTotalBytes = &d.TotalBytes
+	}
+	if inv.CPUCores > 0 {
+		s.CPUCores = &inv.CPUCores
+	}
 	return s
+}
+
+// systemDisk is the disk the heartbeat's free space refers to: "/" (on macOS
+// the APFS container that also holds the Data volume), else the first one.
+func systemDisk(ds []protocol.Disk) *protocol.Disk {
+	for i := range ds {
+		if ds[i].Mount == "/" {
+			return &ds[i]
+		}
+	}
+	if len(ds) > 0 {
+		return &ds[0]
+	}
+	return nil
 }
 
 // PrimaryIPv4 prefers en* interfaces, then any non-Tailscale, then anything.

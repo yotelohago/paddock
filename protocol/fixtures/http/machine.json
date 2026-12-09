@@ -44,7 +44,9 @@
     "arch": "arm64",
     "virtualization": {
       "type": "physical"
-    }
+    },
+    "diskTotalBytes": 494384795648,
+    "cpuCores": 10
   },
   "os": "macos"
 }
