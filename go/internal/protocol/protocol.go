@@ -111,6 +111,9 @@ type Welcome struct {
 	ServerTime time.Time  `json:"serverTime"`
 	HubID      string     `json:"hubId"`
 	AdminKeys  []AdminKey `json:"adminKeys"`
+	// KeySet is the latest signed admin key set, if any (agents apply it only
+	// when it's newer and signed by a key they already trust).
+	KeySet *Signed `json:"keySet,omitempty"`
 }
 
 // AdminKey is an admin Mac's P-256 public key (65-byte X9.63, base64).
@@ -584,6 +587,10 @@ func PayloadFor(typ string) any {
 		return &MachineRemovedEvent{}
 	case TypeAlarmChanged:
 		return &AlarmChange{}
+	case TypeAdminKeys:
+		return &AdminKeysUpdate{}
+	case TypeAdminDevicesChanged:
+		return &AdminDevices{}
 	}
 	return nil
 }

@@ -120,6 +120,36 @@ func (kr Keyring) VerifyCancel(s protocol.Signed) (protocol.CancelPayload, error
 	return p, nil
 }
 
+// VerifyKeySet verifies and decodes a signed admin key set. It checks the
+// shape only; callers check the hub id and that the version is newer.
+func (kr Keyring) VerifyKeySet(s protocol.Signed) (protocol.KeySetPayload, error) {
+	var p protocol.KeySetPayload
+	raw, err := kr.Verify(s)
+	if err != nil {
+		return p, err
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return p, ErrMalformed
+	}
+	if p.T != protocol.KeySetPayloadType {
+		return p, ErrWrongType
+	}
+	if p.HubID == "" || p.Version < 1 || len(p.Keys) == 0 {
+		return p, ErrMalformed
+	}
+	seen := map[string]bool{}
+	for _, k := range p.Keys {
+		if seen[k.KeyID] {
+			return p, ErrMalformed
+		}
+		seen[k.KeyID] = true
+	}
+	if _, err := NewKeyring(p.Keys); err != nil {
+		return p, ErrMalformed
+	}
+	return p, nil
+}
+
 // ClockSkew is tolerated on issuedAt (SPEC §10).
 const ClockSkew = 5 * time.Minute
 

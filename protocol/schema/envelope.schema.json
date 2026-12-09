@@ -38,7 +38,10 @@
         "machine.removed",
         "command.output",
         "command.result",
-      "alarm.changed"]
+        "alarm.changed",
+        "adminKeys",
+        "adminDevices.changed"
+      ]
     },
     "id": {
       "type": "string",

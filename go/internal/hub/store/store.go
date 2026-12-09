@@ -13,6 +13,7 @@ var (
 	ErrNotFound      = errors.New("not found")
 	ErrTokenInvalid  = errors.New("token invalid, expired or used up")
 	ErrIdentityInUse = errors.New("this machine's identity already belongs to another machine record")
+	ErrConflict      = errors.New("conflict: state changed, reload and try again")
 )
 
 // Machine is the persisted machine row.
@@ -177,6 +178,14 @@ type Store interface {
 	GetOutput(ctx context.Context, commandID string) (stdout, stderr string, err error)
 	AddAudit(ctx context.Context, a Audit) error
 	ListAudit(ctx context.Context, limit int) ([]Audit, error)
+
+	// Admin key sets (SPEC §10).
+	CurrentKeySet(ctx context.Context) (version int, signed *protocol.Signed, err error)
+	// ApplyKeySet stores set `version` (must be the current version + 1) and makes
+	// exactly `keep` the approved keys: others that were approved are revoked.
+	ApplyKeySet(ctx context.Context, version int, signed protocol.Signed, keep []string, now time.Time) error
+	// DeclineAdminKey revokes a pending (never approved) key.
+	DeclineAdminKey(ctx context.Context, keyID string, now time.Time) error
 
 	// Alarms (SPEC §21).
 	ListAlarmRules(ctx context.Context) ([]protocol.AlarmRule, error)

@@ -245,4 +245,16 @@ INSERT INTO alarm_rules(id, machine_id, metric, op, threshold, for_sec, severity
 	('default-disk',      NULL, 'diskFreePercent', '<',  10, 300, 'warning',  1, CAST(strftime('%s','now') AS INTEGER) * 1000, CAST(strftime('%s','now') AS INTEGER) * 1000),
 	('default-memory',    NULL, 'memoryPressure',  '>=', 2,  300, 'warning',  1, CAST(strftime('%s','now') AS INTEGER) * 1000, CAST(strftime('%s','now') AS INTEGER) * 1000);
 `,
+	// 6: M7 admin devices (SPEC §4.1, §10): every signed admin key set, newest
+	// = highest version. Agents get the latest; it can only be signed by an
+	// already trusted admin key, never created by the hub.
+	`
+CREATE TABLE admin_keysets (
+	version     INTEGER PRIMARY KEY,
+	payload     TEXT NOT NULL,
+	key_id      TEXT NOT NULL,
+	signature   TEXT NOT NULL,
+	created_at  INTEGER NOT NULL
+);
+`,
 }

@@ -16,7 +16,7 @@ final class SigningTests: XCTestCase {
 
     /// The same vectors the Go agent verifies: Swift and Go agree on key ids and signatures.
     func testVectorsVerify() throws {
-        for name in ["batch.json", "cancel.json"] {
+        for name in ["batch.json", "cancel.json", "keyset.json"] {
             let v = try vector(name)
             XCTAssertEqual(KeyID.of(Data(base64Encoded: v.publicKey)!), v.keyId, name)
             XCTAssertTrue(CommandSigning.verify(v.signed, publicKey: v.publicKey), name)
@@ -27,6 +27,26 @@ final class SigningTests: XCTestCase {
         let batch = try PaddockJSON.makeDecoder().decode(BatchPayload.self, from: Data(base64Encoded: try vector("batch.json").signed.payload)!)
         XCTAssertEqual(batch.kind, .shell)
         XCTAssertEqual(batch.targets.count, 2)
+    }
+
+    func testKeySetVectorAndBuilders() throws {
+        let v = try vector("keyset.json")
+        let p = try PaddockJSON.makeDecoder().decode(KeySetPayload.self, from: Data(base64Encoded: v.signed.payload)!)
+        XCTAssertEqual(p.t, "paddock.keyset.v1")
+        XCTAssertEqual(p.version, 1)
+        XCTAssertEqual(p.keys.map(\.deviceName), ["Alex's MacBook Air", "Alex's Mac mini"])
+
+        let now = Date(timeIntervalSince1970: 1_796_680_800)
+        let a = AdminDevice(keyId: "a", publicKey: "A", deviceName: "Air", status: "approved", createdAt: now)
+        let b = AdminDevice(keyId: "b", publicKey: "B", deviceName: "Mini", status: "pending", createdAt: now)
+        let devices = AdminDevices(keySetVersion: 3, devices: [a, b])
+        let approve = try XCTUnwrap(devices.keySet(hubId: "hub_x", approving: "b", now: now))
+        XCTAssertEqual(approve.version, 4)
+        XCTAssertEqual(approve.keys.map(\.keyId), ["a", "b"])
+        XCTAssertNil(devices.keySet(hubId: "hub_x", approving: "a"), "already approved")
+        XCTAssertNil(devices.keySet(hubId: "hub_x", removing: "a"), "never remove the last approved Mac")
+        let two = AdminDevices(keySetVersion: 4, devices: [a, AdminDevice(keyId: "b", publicKey: "B", deviceName: "Mini", status: "approved", createdAt: now)])
+        XCTAssertEqual(two.keySet(hubId: "hub_x", removing: "a", now: now)?.keys.map(\.keyId), ["b"])
     }
 
     func testSignRoundTrip() async throws {

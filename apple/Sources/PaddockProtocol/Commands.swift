@@ -60,6 +60,10 @@ public struct AdminKey: Codable, Sendable, Hashable {
     /// base64 of the 65-byte uncompressed X9.63 P-256 point.
     public var publicKey: String
     public var deviceName: String?
+
+    public init(keyId: String, publicKey: String, deviceName: String? = nil) {
+        self.keyId = keyId; self.publicKey = publicKey; self.deviceName = deviceName
+    }
 }
 
 public struct PairRequest: Codable, Sendable, Hashable {

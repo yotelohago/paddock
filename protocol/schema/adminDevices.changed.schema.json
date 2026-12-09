@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "adminDevices.changed.schema.json",
+  "title": "adminDevices.changed event (hub -> admin)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "keySetVersion",
+    "devices"
+  ],
+  "properties": {
+    "keySetVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "latest signed admin key set; 0 = none yet (only the first paired Mac)"
+    },
+    "devices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "keyId",
+          "publicKey",
+          "deviceName",
+          "status",
+          "createdAt"
+        ],
+        "properties": {
+          "keyId": {
+            "type": "string"
+          },
+          "publicKey": {
+            "type": "string"
+          },
+          "deviceName": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "approved",
+              "pending",
+              "revoked"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}

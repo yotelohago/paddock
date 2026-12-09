@@ -124,6 +124,64 @@ func TestSignedCommandEndToEnd(t *testing.T) {
 	if !strings.HasPrefix(d.Stdout, "hello-from-paddock\n") || d.Command.ExitCode == nil || *d.Command.ExitCode != 0 || d.Command.AcceptedAt == nil {
 		t.Fatalf("detail %+v", d)
 	}
+
+	// 5. A second admin Mac (SPEC §4.1): pending until the first approves it with a
+	// signed key set; then the running agent trusts it, without re-enrolling.
+	signWith := func(k *ecdsa.PrivateKey, v any) protocol.Signed {
+		b, _ := json.Marshal(v)
+		sum := sha256.Sum256(b)
+		sig, _ := ecdsa.SignASN1(rand.Reader, k, sum[:])
+		r := elliptic.Marshal(elliptic.P256(), k.X, k.Y)
+		return protocol.Signed{Payload: base64.StdEncoding.EncodeToString(b), KeyID: signing.KeyID(r), Signature: base64.StdEncoding.EncodeToString(sig)}
+	}
+	st, _ = store.OpenSQLite(context.Background(), db)
+	code2, rec2 := auth.NewPairingCode(hubFingerprint)
+	rec2.CreatedAt = time.Now().UTC()
+	st.CreatePairingCode(context.Background(), rec2, rec2.CreatedAt.Add(time.Minute))
+	st.Close()
+	key2, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	raw2 := elliptic.Marshal(elliptic.P256(), key2.X, key2.Y)
+	var pr2 protocol.PairResponse
+	if c := post(t, hub+"/api/v1/pair", "", protocol.PairRequest{Code: code2, AdminPublicKey: base64.StdEncoding.EncodeToString(raw2), DeviceName: "Second Mac"}, &pr2); c != 201 || pr2.Approved {
+		t.Fatalf("pair second Mac: %d approved=%v", c, pr2.Approved)
+	}
+	shell := func(id string) protocol.BatchPayload {
+		now := time.Now().UTC()
+		return protocol.BatchPayload{T: protocol.BatchPayloadType, BatchID: "B-" + id, HubID: pr.HubID,
+			Targets: []protocol.Target{{MachineID: creds.AgentID, CommandID: id}}, Kind: "shell",
+			Args: json.RawMessage(`{"script":"echo second-mac","shell":"/bin/sh"}`), RunAs: u.Username,
+			TimeoutSec: 30, IssuedAt: now, ExpiresAt: now.Add(5 * time.Minute)}
+	}
+	if c := post(t, hub+"/api/v1/commands", pr2.AdminToken, protocol.CommandsRequest{Batch: signWith(key2, shell("C-PENDING"))}, nil); c != 403 {
+		t.Fatalf("a pending Mac's command: %d", c)
+	}
+	keys := []protocol.AdminKey{{KeyID: signing.KeyID(raw), PublicKey: base64.StdEncoding.EncodeToString(raw)},
+		{KeyID: signing.KeyID(raw2), PublicKey: base64.StdEncoding.EncodeToString(raw2)}}
+	v1 := protocol.KeySetPayload{T: protocol.KeySetPayloadType, HubID: pr.HubID, Version: 1, Keys: keys, IssuedAt: time.Now().UTC()}
+	if c := post(t, hub+"/api/v1/admin-devices/keyset", pr.AdminToken, signWith(key, v1), nil); c != 200 {
+		t.Fatalf("approve second Mac: %d", c)
+	}
+	waitFor(t, 10*time.Second, func() bool {
+		tr, _ := agent.LoadTrust(paths)
+		return tr.KeySetVersion == 1 && len(tr.AdminKeys) == 2
+	})
+	if c := post(t, hub+"/api/v1/commands", pr2.AdminToken, protocol.CommandsRequest{Batch: signWith(key2, shell("C-SECOND"))}, nil); c != 201 {
+		t.Fatalf("second Mac's command: %d", c)
+	}
+	waitFor(t, 15*time.Second, func() bool {
+		adminGetTok(t, addr, pr2.AdminToken, "/api/v1/commands/C-SECOND", &d)
+		return d.Command.Status == "succeeded"
+	})
+
+	// 6. The second Mac removes the first: the agent drops the first key.
+	v2 := protocol.KeySetPayload{T: protocol.KeySetPayloadType, HubID: pr.HubID, Version: 2, Keys: keys[1:], IssuedAt: time.Now().UTC()}
+	if c := post(t, hub+"/api/v1/admin-devices/keyset", pr2.AdminToken, signWith(key2, v2), nil); c != 200 {
+		t.Fatalf("remove first Mac: %d", c)
+	}
+	waitFor(t, 10*time.Second, func() bool {
+		tr, _ := agent.LoadTrust(paths)
+		return tr.KeySetVersion == 2 && len(tr.AdminKeys) == 1 && tr.AdminKeys[0].KeyID == signing.KeyID(raw2)
+	})
 }
 
 func adminGetTok(t *testing.T, addr, token, path string, out any) {

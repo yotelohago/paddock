@@ -84,6 +84,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/v1/tailscale/enable", s.admin(s.tailscaleEnable))
 	mux.Handle("POST /api/v1/tailscale/disable", s.admin(s.tailscaleDisable))
 	s.alarmRoutes(mux)
+	s.adminDeviceRoutes(mux)
 	return logRequests(mux)
 }
 
@@ -560,6 +561,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: fmt.Sprintf("%s (%s)", name, keyID[:8]), Action: "admin.pair", Targets: []string{}, Summary: &summary})
 	slog.Info("admin device paired", "device", name, "keyId", keyID, "approved", approved)
+	s.publishAdminDevices(r.Context())
 	writeJSON(w, http.StatusCreated, protocol.PairResponse{AdminToken: token, AdminKeyID: keyID, HubID: s.Commands.HubID, Approved: approved})
 }
 

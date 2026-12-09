@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "type": "welcome",
+  "id": "01JEKZ0000000000000000EV32",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "ackSeq": 980,
+    "serverTime": "2026-12-07T22:00:00.004Z",
+    "hubId": "hub_7f3c9a1e2b4d4e6f",
+    "adminKeys": [
+      {
+        "keyId": "417f2c30990867ca1839e5b6ae927999",
+        "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+        "deviceName": "Alex's MacBook Air"
+      }
+    ],
+    "keySet": {
+      "keyId": "417f2c30990867ca1839e5b6ae927999",
+      "payload": "eyJ0IjoicGFkZG9jay5rZXlzZXQudjEiLCJodWJJZCI6Imh1Yl83ZjNjOWExZTJiNGQ0ZTZmIiwidmVyc2lvbiI6MSwia2V5cyI6W3sia2V5SWQiOiI0MTdmMmMzMDk5MDg2N2NhMTgzOWU1YjZhZTkyNzk5OSIsInB1YmxpY0tleSI6IkJLYU9ieU1hbEtEK3piZmdBQ1loRDgxbGNoVzVGMEtOOHJITkEzS2M4TmlYWlAwc0RrYXUzemtDRUd0OEhRTWxTNGpyOGdGQW44RlpJYlFETTRrRVl3bz0iLCJkZXZpY2VOYW1lIjoiQWxleCdzIE1hY0Jvb2sgQWlyIn0seyJrZXlJZCI6ImY5MTBhMWE1ZDNmNjU1ZTY1MDk0ZTFkMTI4MWJmMjYyIiwicHVibGljS2V5IjoiQkJYTEE2TFlDckV2RzFBcHpPOWlhNGFHdXlRUWNrOGlaN3I0TjBWUUgrSFpHYy9reXZFVTdhTUVaT2xSUkdkUXRaSG8xdHAyZ2EzWERFRDFFR3FVSVJzPSIsImRldmljZU5hbWUiOiJBbGV4J3MgTWFjIG1pbmkifV0sImlzc3VlZEF0IjoiMjAyNi0xMi0wN1QyMjowMDowMFoifQ==",
+      "signature": "MEUCIQDQVzOs57riikBmdaiX94Uv3J+zcviCGfy9sMm3W5IacQIgLSmxAflQ6hvbnuY942jx8ImGW0lM3lynjoXKaJW3/3M="
+    }
+  }
+}

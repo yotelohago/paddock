@@ -21,6 +21,10 @@ import (
 type Trust struct {
 	HubID     string              `json:"hubId"`
 	AdminKeys []protocol.AdminKey `json:"adminKeys"`
+	// KeySetVersion is the version of the last signed admin key set applied
+	// (0: only the keys pinned at enrollment). KeySet is that signed statement.
+	KeySetVersion int              `json:"keySetVersion,omitempty"`
+	KeySet        *protocol.Signed `json:"keySet,omitempty"`
 }
 
 func trustPath(p Paths) string { return filepath.Join(p.StateDir, "trust.json") }
@@ -217,4 +221,44 @@ func (a *Agent) applyWelcomeTrust(w protocol.Welcome) {
 			a.Log.Error("save trust", "err", err)
 		}
 	}
+}
+
+// applyKeySet replaces the trusted admin keys with a signed key set (SPEC §10)
+// only if it is signed by a key trusted now, is for this hub, and is newer
+// than the one applied before. The hub relays it but can't forge or replay one.
+func (a *Agent) applyKeySet(s protocol.Signed) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	kr, err := signing.NewKeyring(a.trust.AdminKeys)
+	if err != nil || len(kr) == 0 {
+		a.Log.Warn("ignoring admin key set: no trusted admin keys to check it with")
+		return false
+	}
+	p, err := kr.VerifyKeySet(s)
+	if err != nil {
+		a.Log.Error("rejected admin key set", "err", err, "signedBy", s.KeyID)
+		return false
+	}
+	if a.trust.HubID != "" && p.HubID != a.trust.HubID {
+		a.Log.Error("rejected admin key set for another hub", "hub", p.HubID, "pinned", a.trust.HubID)
+		return false
+	}
+	if p.Version <= a.trust.KeySetVersion {
+		return false // already applied (sent again on every connect) or an old one replayed
+	}
+	before := keyIDs(a.trust.AdminKeys)
+	a.trust.AdminKeys, a.trust.KeySetVersion, a.trust.KeySet = p.Keys, p.Version, &s
+	if err := SaveTrust(a.Paths, a.trust); err != nil {
+		a.Log.Error("save trust", "err", err)
+	}
+	a.Log.Info("admin keys updated", "version", p.Version, "signedBy", s.KeyID, "before", before, "now", keyIDs(p.Keys))
+	return true
+}
+
+func keyIDs(ks []protocol.AdminKey) []string {
+	out := make([]string, len(ks))
+	for i, k := range ks {
+		out[i] = k.KeyID
+	}
+	return out
 }

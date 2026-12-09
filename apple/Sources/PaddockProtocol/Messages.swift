@@ -30,6 +30,8 @@ public enum MessageType {
     public static let commandOutputEvent = "command.output"
     public static let commandResultEvent = "command.result"
     public static let alarmChanged = "alarm.changed"
+    public static let adminKeys = "adminKeys"
+    public static let adminDevicesChanged = "adminDevices.changed"
 }
 
 /// A decoded WebSocket message.
@@ -55,6 +57,8 @@ public enum Message: Sendable, Hashable {
     case commandOutputEvent(CommandOutputEvent)
     case commandResultEvent(CommandResultEvent)
     case alarmChanged(AlarmChange)
+    case adminKeys(AdminKeysUpdate)
+    case adminDevicesChanged(AdminDevices)
     /// A type this build does not know; ignored by clients.
     case unknown(type: String)
 }
@@ -97,6 +101,8 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .commandOutputEvent: MessageType.commandOutputEvent
         case .commandResultEvent: MessageType.commandResultEvent
         case .alarmChanged: MessageType.alarmChanged
+        case .adminKeys: MessageType.adminKeys
+        case .adminDevicesChanged: MessageType.adminDevicesChanged
         case .unknown(let t): t
         }
     }
@@ -130,6 +136,8 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.commandOutputEvent: message = .commandOutputEvent(try p(CommandOutputEvent.self))
         case MessageType.commandResultEvent: message = .commandResultEvent(try p(CommandResultEvent.self))
         case MessageType.alarmChanged: message = .alarmChanged(try p(AlarmChange.self))
+        case MessageType.adminKeys: message = .adminKeys(try p(AdminKeysUpdate.self))
+        case MessageType.adminDevicesChanged: message = .adminDevicesChanged(try p(AdminDevices.self))
         default: message = .unknown(type: type)
         }
     }
@@ -161,6 +169,8 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .commandOutputEvent(let x): try c.encode(x, forKey: .payload)
         case .commandResultEvent(let x): try c.encode(x, forKey: .payload)
         case .alarmChanged(let x): try c.encode(x, forKey: .payload)
+        case .adminKeys(let x): try c.encode(x, forKey: .payload)
+        case .adminDevicesChanged(let x): try c.encode(x, forKey: .payload)
         case .requestInventory, .unknown: try c.encode([String: String](), forKey: .payload)
         }
     }
@@ -263,6 +273,7 @@ public struct Welcome: Codable, Sendable, Hashable {
     public var serverTime: Date
     public var hubId: String
     public var adminKeys: [AdminKey]
+    public var keySet: Signed?
 }
 
 public struct Ack: Codable, Sendable, Hashable {
