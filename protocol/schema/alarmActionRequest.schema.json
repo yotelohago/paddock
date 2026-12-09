@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alarmActionRequest.schema.json",
+  "title": "Acknowledge or snooze one alarm (POST /api/v1/alarms/acknowledge, /api/v1/alarms/snooze)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ruleId",
+    "machineId"
+  ],
+  "properties": {
+    "ruleId": {
+      "type": "string"
+    },
+    "machineId": {
+      "type": "string"
+    },
+    "until": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "snooze only: until when; absent = unsnooze"
+    }
+  }
+}

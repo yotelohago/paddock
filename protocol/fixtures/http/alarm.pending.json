@@ -1,0 +1,11 @@
+{
+  "ruleId": "01JEKZ00000000000000RULE03",
+  "machineId": "01JEKY000000000000000MAC02",
+  "metric": "offline",
+  "op": ">=",
+  "threshold": 1,
+  "severity": "critical",
+  "state": "pending",
+  "value": 1,
+  "since": "2026-12-07T21:58:00Z"
+}

@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/yotelohago/paddock/go/internal/hub/alarms"
 	"github.com/yotelohago/paddock/go/internal/hub/public"
 	"log/slog"
 	"net"
@@ -92,9 +93,12 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 	srv := &api.Server{Store: st, Clock: clk, Admin: admin, Bus: bus, Engine: engine, Agents: agents, Views: vl, Commands: cmds, Settings: hubSettings}
 	engine.OnTransition = srv.OnTransition
+	alarmSvc := &alarms.Service{Store: st, Views: vl, Clock: clk, Bus: bus}
+	srv.Alarms = alarmSvc
 
 	go engine.Run(ctx, 5*time.Second)
 	go cmds.Run(ctx, 10*time.Second)
+	go alarmSvc.Run(ctx, 15*time.Second)
 	go func() { // hub liveness, used to find hub-offline windows after a crash
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()

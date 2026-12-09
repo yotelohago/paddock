@@ -116,6 +116,16 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &TailscaleStatus{}
 			case "tailscaleDisableRequest":
 				v = &TailscaleDisableRequest{}
+			case "alarmRule":
+				v = &AlarmRule{}
+			case "alarmRuleRequest":
+				v = &AlarmRuleRequest{}
+			case "alarm":
+				v = &Alarm{}
+			case "alarmActionRequest":
+				v = &AlarmActionRequest{}
+			case "alarmEvent":
+				v = &AlarmEvent{}
 			default:
 				t.Fatalf("no Go type for http fixture %q", name)
 			}

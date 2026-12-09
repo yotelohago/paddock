@@ -1,0 +1,12 @@
+{
+  "id": "01JEKZ00000000000000RULE02",
+  "machineId": "01JEKY000000000000000MAC01",
+  "metric": "loadPerCore",
+  "op": ">",
+  "threshold": 1.5,
+  "forSec": 600,
+  "severity": "critical",
+  "enabled": true,
+  "createdAt": "2026-12-07T22:00:00Z",
+  "updatedAt": "2026-12-07T22:05:00Z"
+}

@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "type": "alarm.changed",
+  "id": "01JEKZ0000000000000000EV20",
+  "ts": "2026-12-07T21:55:00Z",
+  "payload": {
+    "ruleId": "01JEKZ00000000000000RULE01",
+    "machineId": "01JEKY000000000000000MAC01",
+    "alarm": {
+      "ruleId": "01JEKZ00000000000000RULE01",
+      "machineId": "01JEKY000000000000000MAC01",
+      "metric": "diskFreePercent",
+      "op": "<",
+      "threshold": 10,
+      "severity": "warning",
+      "state": "firing",
+      "value": 6.4,
+      "since": "2026-12-07T21:50:00Z",
+      "firedAt": "2026-12-07T21:55:00Z",
+      "acknowledgedAt": "2026-12-07T22:00:00Z",
+      "acknowledgedBy": "admin key 417f2c30",
+      "snoozedUntil": "2026-12-08T09:00:00Z"
+    }
+  }
+}

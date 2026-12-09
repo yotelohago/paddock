@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alarm.schema.json",
+  "title": "A pending or firing alarm (GET /api/v1/alarms)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ruleId",
+    "machineId",
+    "metric",
+    "op",
+    "threshold",
+    "severity",
+    "state",
+    "since"
+  ],
+  "properties": {
+    "ruleId": {
+      "type": "string"
+    },
+    "machineId": {
+      "type": "string"
+    },
+    "metric": {
+      "enum": [
+        "offline",
+        "loadPerCore",
+        "memoryPressure",
+        "diskFreePercent",
+        "diskFreeGB",
+        "pendingUpdates"
+      ],
+      "description": "offline: 1 while offline/unresponsive; loadPerCore: load1/cores; memoryPressure: 0 normal, 1 warn, 2 critical; diskFreePercent / diskFreeGB: system disk; pendingUpdates: count"
+    },
+    "op": {
+      "enum": [
+        ">",
+        ">=",
+        "<",
+        "<="
+      ]
+    },
+    "threshold": {
+      "type": "number"
+    },
+    "severity": {
+      "enum": [
+        "warning",
+        "critical"
+      ]
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "firing"
+      ]
+    },
+    "value": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "since": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "firedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "clearingSince": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "acknowledgedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "acknowledgedBy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "snoozedUntil": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    }
+  }
+}

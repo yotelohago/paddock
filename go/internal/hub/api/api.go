@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/yotelohago/paddock/go/internal/hub/alarms"
 	"log/slog"
 	"net"
 	"net/http"
@@ -44,6 +45,8 @@ type Server struct {
 	Fingerprint string
 	// PublicURL is the hub's internet address in public mode ("" otherwise).
 	PublicURL string
+	// Alarms evaluates alarm rules (nil: alarms unavailable).
+	Alarms *alarms.Service
 	// Tailnet controls the hub's Tailscale node (nil: not available).
 	Tailnet Tailnet
 
@@ -80,6 +83,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/v1/tailscale", s.admin(s.tailscaleStatus))
 	mux.Handle("POST /api/v1/tailscale/enable", s.admin(s.tailscaleEnable))
 	mux.Handle("POST /api/v1/tailscale/disable", s.admin(s.tailscaleDisable))
+	s.alarmRoutes(mux)
 	return logRequests(mux)
 }
 

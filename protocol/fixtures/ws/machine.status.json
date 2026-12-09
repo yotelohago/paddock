@@ -55,7 +55,9 @@
           "type": "container",
           "technology": "docker",
           "cloud": null
-        }
+        },
+        "diskTotalBytes": 494384795648,
+        "cpuCores": 10
       },
       "os": "macos"
     }

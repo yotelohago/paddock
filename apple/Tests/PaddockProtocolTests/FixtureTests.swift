@@ -51,6 +51,11 @@ final class FixtureTests: XCTestCase {
             case "mergeRequest": try assertRoundTrip(try decode(MergeRequest.self, data, url), data, url)
             case "tailscaleStatus": try assertRoundTrip(try decode(TailscaleStatus.self, data, url), data, url)
             case "tailscaleDisableRequest": try assertRoundTrip(try decode(TailscaleDisableRequest.self, data, url), data, url)
+            case "alarmRule": try assertRoundTrip(try decode(AlarmRule.self, data, url), data, url)
+            case "alarmRuleRequest": try assertRoundTrip(try decode(AlarmRuleRequest.self, data, url), data, url)
+            case "alarm": try assertRoundTrip(try decode(Alarm.self, data, url), data, url)
+            case "alarmActionRequest": try assertRoundTrip(try decode(AlarmActionRequest.self, data, url), data, url)
+            case "alarmEvent": try assertRoundTrip(try decode(AlarmEvent.self, data, url), data, url)
             case let name: XCTFail("no Swift type for http fixture \(name ?? "?")")
             }
         }

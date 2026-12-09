@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alarm.changed.schema.json",
+  "title": "alarm.changed event (hub -> admin); alarm absent = cleared",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ruleId",
+    "machineId"
+  ],
+  "properties": {
+    "ruleId": {
+      "type": "string"
+    },
+    "machineId": {
+      "type": "string"
+    },
+    "alarm": {
+      "anyOf": [
+        {
+          "$ref": "alarm.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

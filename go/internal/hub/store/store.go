@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
 var (
@@ -175,6 +177,18 @@ type Store interface {
 	GetOutput(ctx context.Context, commandID string) (stdout, stderr string, err error)
 	AddAudit(ctx context.Context, a Audit) error
 	ListAudit(ctx context.Context, limit int) ([]Audit, error)
+
+	// Alarms (SPEC §21).
+	ListAlarmRules(ctx context.Context) ([]protocol.AlarmRule, error)
+	GetAlarmRule(ctx context.Context, id string) (protocol.AlarmRule, error)
+	PutAlarmRule(ctx context.Context, r protocol.AlarmRule) error // insert or replace
+	DeleteAlarmRule(ctx context.Context, id string) error
+	ListAlarms(ctx context.Context) ([]protocol.Alarm, error)
+	PutAlarm(ctx context.Context, a protocol.Alarm) error
+	DeleteAlarm(ctx context.Context, ruleID, machineID string) error
+	AddAlarmEvent(ctx context.Context, e protocol.AlarmEvent) error
+	ListAlarmEvents(ctx context.Context, machineID string, limit int) ([]protocol.AlarmEvent, error)
+	PruneAlarmEvents(ctx context.Context, before time.Time) error
 
 	Ping(ctx context.Context) error
 	Close() error

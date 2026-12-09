@@ -1,0 +1,11 @@
+{
+  "id": "01JEKZ00000000000000RULE01",
+  "metric": "diskFreePercent",
+  "op": "<",
+  "threshold": 10,
+  "forSec": 300,
+  "severity": "warning",
+  "enabled": true,
+  "createdAt": "2026-12-07T22:00:00Z",
+  "updatedAt": "2026-12-07T22:00:00Z"
+}
