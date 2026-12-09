@@ -4,6 +4,7 @@
 #
 #   scripts/lab.sh up [name…]       create/start VMs (all by default)
 #   scripts/lab.sh enroll [name…]   build the Linux agent, install it and enroll against the dev hub
+#   scripts/lab.sh update [name…]   build the Linux agent and swap the binary only (keeps enrollment and trust)
 #   scripts/lab.sh status           VMs and their agent service state
 #   scripts/lab.sh stop [name…]     stop VMs (keeps them)
 #   scripts/lab.sh destroy [name…]  delete VMs (asks first)
@@ -185,6 +186,31 @@ enroll() {
   done
 }
 
+# New binary, same identity: no re-enroll, so pinned keys, key sets and the
+# hub URL stay as they are (e.g. to watch an admin key set arrive live).
+update() {
+  local bin=$(build_agent) e n kind c name
+  for e in $(selected "$@"); do
+    n=$(field $e 1) kind=$(field $e 5)
+    [[ $(vm_status $n) == Running ]] || { echo "== $n is not running"; continue; }
+    echo "== updating $n ($kind)"
+    limactl copy "$bin" $n:/tmp/paddock
+    case $kind in
+      systemd) limactl shell $n sudo sh -eu -c 'install -m 0755 /tmp/paddock /usr/bin/paddock && systemctl restart paddock-agent' ;;
+      openrc) limactl shell $n sudo sh -eu -c 'install -m 0755 /tmp/paddock /usr/bin/paddock && rc-service paddock-agent restart >/dev/null' ;;
+      docker|podman)
+        for c in $CONTAINERS; do
+          [[ $(field $c 1) == $kind ]] || continue
+          name=$(field $c 2)
+          # Rename over the running binary (copying onto it fails: text file busy).
+          limactl shell $n sh -eu -c "cp /tmp/paddock \$HOME/paddock-lab/paddock.new && chmod 0755 \$HOME/paddock-lab/paddock.new &&
+            mv -f \$HOME/paddock-lab/paddock.new \$HOME/paddock-lab/paddock && sudo $kind restart $name >/dev/null" &&
+            echo "   container $name restarted"
+        done ;;
+    esac
+  done
+}
+
 status() {
   limactl list | grep -E '^NAME|^paddock-' || true
   for e in $LAB; do
@@ -209,6 +235,6 @@ destroy() {
 
 cmd=${1:-}; shift || true
 case $cmd in
-  up|enroll|status|stop|destroy) $cmd "$@" ;;
-  *) sed -n '2,13p' "$0"; exit 2 ;;
+  up|enroll|update|status|stop|destroy) $cmd "$@" ;;
+  *) sed -n '2,14p' "$0"; exit 2 ;;
 esac
