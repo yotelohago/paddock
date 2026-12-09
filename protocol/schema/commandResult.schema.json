@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "commandResult.schema.json", "title": "commandResult (agent -> hub)",
+  "type": "object", "required": ["commandId", "exitCode", "durationMs", "status"], "additionalProperties": false,
+  "properties": {
+    "commandId": { "type": "string" },
+    "exitCode": { "type": ["integer", "null"] },
+    "durationMs": { "type": "integer", "minimum": 0 },
+    "status": { "enum": ["succeeded", "failed", "timedOut", "cancelled"] },
+    "error": { "type": ["string", "null"] },
+    "stdoutTruncated": { "type": "boolean" },
+    "stderrTruncated": { "type": "boolean" }
+  }
+}

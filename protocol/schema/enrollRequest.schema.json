@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enrollRequest.schema.json",
+  "title": "POST /api/v1/enroll request",
+  "type": "object",
+  "required": [
+    "enrollmentToken",
+    "hardwareUUID",
+    "serial",
+    "hostname"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "enrollmentToken": {
+      "type": "string"
+    },
+    "hardwareUUID": {
+      "type": "string",
+      "minLength": 1
+    },
+    "serial": {
+      "type": "string"
+    },
+    "hostname": {
+      "type": "string"
+    },
+    "os": {
+      "enum": [
+        "macos",
+        "linux"
+      ]
+    },
+    "firmwareUUID": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "SMBIOS/DMI system UUID (not sent from containers, which see the host's)"
+    },
+    "machineId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "OS machine-id (systemd/D-Bus) or the agent's generated id"
+    }
+  },
+  "description": "hardwareUUID is the primary identity; the hub matches an existing machine on hardwareUUID, firmwareUUID or machineId (SPEC §16.1)."
+}

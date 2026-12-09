@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "commandDetail.schema.json",
+  "title": "GET /api/v1/commands/{id}",
+  "type": "object",
+  "required": [
+    "command",
+    "stdout",
+    "stderr"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "command": {
+      "$ref": "commandRecord.schema.json"
+    },
+    "stdout": {
+      "type": "string"
+    },
+    "stderr": {
+      "type": "string"
+    }
+  }
+}

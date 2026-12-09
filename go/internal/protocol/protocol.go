@@ -1,0 +1,585 @@
+// Package protocol holds the Go mirror of protocol/schema. The schemas are
+// authoritative; protocol_test.go decodes every fixture into these types.
+package protocol
+
+import (
+	"encoding/json"
+	"time"
+)
+
+const Version = 1
+
+// Message types (envelope "type").
+const (
+	// agent -> hub
+	TypeHello           = "hello"
+	TypeHeartbeat       = "heartbeat"
+	TypeInventory       = "inventory"
+	TypePower           = "power"
+	TypeCommandAccepted = "commandAccepted"
+	TypeCommandRejected = "commandRejected"
+	TypeCommandOutput   = "commandOutput"
+	TypeCommandResult   = "commandResult"
+	TypeBackfill        = "backfill"
+	// hub -> agent
+	TypeWelcome          = "welcome"
+	TypeAck              = "ack"
+	TypeCommand          = "command"
+	TypeCancel           = "cancel"
+	TypeRequestInventory = "requestInventory"
+	// hub -> admin events
+	TypeMachineStatus    = "machine.status"
+	TypeMachineHeartbeat = "machine.heartbeat"
+	TypeMachineInventory = "machine.inventory"
+	TypeMachineRemoved   = "machine.removed"
+	TypeCommandOutputEv  = "command.output"
+	TypeCommandResultEv  = "command.result"
+)
+
+type Envelope struct {
+	V       int             `json:"v"`
+	Type    string          `json:"type"`
+	ID      string          `json:"id"`
+	TS      time.Time       `json:"ts"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+// NewEnvelope builds an envelope with a fresh ULID.
+func NewEnvelope(typ string, ts time.Time, payload any) (Envelope, error) {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return Envelope{}, err
+	}
+	return Envelope{V: Version, Type: typ, ID: NewULID(ts), TS: ts.UTC(), Payload: raw}, nil
+}
+
+// ---- agent -> hub ----
+
+const (
+	OSMacOS = "macos"
+	OSLinux = "linux"
+)
+
+type Hello struct {
+	AgentVersion string    `json:"agentVersion"`
+	Hostname     string    `json:"hostname"`
+	OS           string    `json:"os"`
+	OSVersion    string    `json:"osVersion"`
+	OSBuild      string    `json:"osBuild"`
+	BootTime     time.Time `json:"bootTime"`
+	LastSeq      int64     `json:"lastSeq"`
+	Epoch        string    `json:"epoch"`
+}
+
+type Heartbeat struct {
+	Seq            int64     `json:"seq"`
+	SampledAt      time.Time `json:"sampledAt"`
+	UptimeSec      int64     `json:"uptimeSec"`
+	IdleSeconds    int64     `json:"idleSeconds"`
+	ConsoleUser    *string   `json:"consoleUser"`
+	Load1          float64   `json:"load1"`
+	MemoryPressure string    `json:"memoryPressure"`
+	DiskFreeBytes  int64     `json:"diskFreeBytes"`
+}
+
+const (
+	PowerWillSleep    = "willSleep"
+	PowerDidWake      = "didWake"
+	PowerWillPowerOff = "willPowerOff"
+	PowerWillRestart  = "willRestart"
+)
+
+type Power struct {
+	Seq       int64     `json:"seq"`
+	SampledAt time.Time `json:"sampledAt"`
+	Event     string    `json:"event"`
+}
+
+// Record is one buffered sample (heartbeat or power) inside a backfill.
+type Record struct {
+	Type    string          `json:"type"` // heartbeat | power
+	Payload json.RawMessage `json:"payload"`
+}
+
+type Backfill struct {
+	Records []Record `json:"records"`
+	Dropped int64    `json:"dropped"`
+}
+
+type Welcome struct {
+	AckSeq     int64      `json:"ackSeq"`
+	ServerTime time.Time  `json:"serverTime"`
+	HubID      string     `json:"hubId"`
+	AdminKeys  []AdminKey `json:"adminKeys"`
+}
+
+// AdminKey is an admin Mac's P-256 public key (65-byte X9.63, base64).
+type AdminKey struct {
+	KeyID      string `json:"keyId"`
+	PublicKey  string `json:"publicKey"`
+	DeviceName string `json:"deviceName,omitempty"`
+}
+
+type Ack struct {
+	AckSeq int64 `json:"ackSeq"`
+}
+
+type Disk struct {
+	Mount      string `json:"mount"`
+	TotalBytes int64  `json:"totalBytes"`
+	FreeBytes  int64  `json:"freeBytes"`
+}
+
+type Interface struct {
+	Name        string   `json:"name"`
+	IPv4        []string `json:"ipv4"`
+	IPv6        []string `json:"ipv6"`
+	MAC         *string  `json:"mac,omitempty"`
+	IsTailscale bool     `json:"isTailscale,omitempty"`
+}
+
+// Virtualization describes how a system runs (SPEC §16.2).
+type Virtualization struct {
+	Type       string  `json:"type"` // physical | vm | container | unknown
+	Technology *string `json:"technology,omitempty"`
+	Cloud      *string `json:"cloud,omitempty"`
+}
+
+type SoftwareUpdate struct {
+	Label           string  `json:"label"`
+	Title           string  `json:"title"`
+	Version         *string `json:"version,omitempty"`
+	RestartRequired bool    `json:"restartRequired,omitempty"`
+	Recommended     bool    `json:"recommended,omitempty"`
+}
+
+type LimaVM struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	CPUs   int    `json:"cpus,omitempty"`
+	Memory int64  `json:"memory,omitempty"`
+	Disk   int64  `json:"disk,omitempty"`
+	Arch   string `json:"arch,omitempty"`
+}
+
+type Homebrew struct {
+	Installed     bool `json:"installed"`
+	OutdatedCount int  `json:"outdatedCount"`
+}
+
+type Inventory struct {
+	OS                       string            `json:"os,omitempty"`
+	Hostname                 string            `json:"hostname,omitempty"`
+	ComputerName             string            `json:"computerName,omitempty"`
+	LocalHostName            string            `json:"localHostName,omitempty"`
+	Serial                   string            `json:"serial,omitempty"`
+	HardwareUUID             string            `json:"hardwareUUID,omitempty"`
+	ModelIdentifier          string            `json:"modelIdentifier,omitempty"`
+	Chip                     string            `json:"chip,omitempty"`
+	MemoryBytes              int64             `json:"memoryBytes,omitempty"`
+	CPUCores                 int               `json:"cpuCores,omitempty"`
+	Arch                     string            `json:"arch,omitempty"`
+	Virtualization           *Virtualization   `json:"virtualization,omitempty"`
+	OSVersion                string            `json:"osVersion,omitempty"`
+	OSBuild                  string            `json:"osBuild,omitempty"`
+	UptimeSec                int64             `json:"uptimeSec,omitempty"`
+	BootTime                 *time.Time        `json:"bootTime,omitempty"`
+	Disks                    []Disk            `json:"disks,omitempty"`
+	Interfaces               []Interface       `json:"interfaces,omitempty"`
+	SoftwareUpdates          []SoftwareUpdate  `json:"softwareUpdates,omitempty"`
+	SoftwareUpdatesCheckedAt *time.Time        `json:"softwareUpdatesCheckedAt,omitempty"`
+	FileVault                *bool             `json:"fileVault,omitempty"`
+	SIP                      *bool             `json:"sip,omitempty"`
+	ScreenSharingEnabled     *bool             `json:"screenSharingEnabled,omitempty"`
+	RemoteLoginEnabled       *bool             `json:"remoteLoginEnabled,omitempty"`
+	AutoLoginUser            *string           `json:"autoLoginUser,omitempty"`
+	LimaVMs                  []LimaVM          `json:"limaVMs,omitempty"`
+	Homebrew                 *Homebrew         `json:"homebrew,omitempty"`
+	AgentConfig              *AgentConfig      `json:"agentConfig,omitempty"`
+	AgentVersion             string            `json:"agentVersion"`
+	CollectedAt              time.Time         `json:"collectedAt"`
+	Errors                   map[string]string `json:"errors"`
+}
+
+type CommandAccepted struct {
+	CommandID string    `json:"commandId"`
+	StartedAt time.Time `json:"startedAt"`
+}
+
+type CommandRejected struct {
+	CommandID string  `json:"commandId"`
+	Reason    string  `json:"reason"`
+	Detail    *string `json:"detail,omitempty"`
+}
+
+// Rejection reasons (commandRejected.schema.json).
+const (
+	RejectBadSignature    = "badSignature"
+	RejectUnknownKey      = "unknownKey"
+	RejectNotTargeted     = "notTargeted"
+	RejectWrongHub        = "wrongHub"
+	RejectExpired         = "expired"
+	RejectNotYetValid     = "notYetValid"
+	RejectReplay          = "replay"
+	RejectMalformed       = "malformed"
+	RejectUnsupportedKind = "unsupportedKind"
+)
+
+type CommandOutput struct {
+	CommandID string `json:"commandId"`
+	Stream    string `json:"stream"`
+	Seq       int64  `json:"seq"`
+	Chunk     string `json:"chunk"`
+}
+
+type CommandResult struct {
+	CommandID       string  `json:"commandId"`
+	ExitCode        *int    `json:"exitCode"`
+	DurationMs      int64   `json:"durationMs"`
+	Status          string  `json:"status"`
+	Error           *string `json:"error,omitempty"`
+	StdoutTruncated bool    `json:"stdoutTruncated,omitempty"`
+	StderrTruncated bool    `json:"stderrTruncated,omitempty"`
+}
+
+// ---- hub -> agent ----
+
+// Signed wraps a batch or cancel payload signed by an admin key (signed.schema.json).
+type Signed struct {
+	Payload   string `json:"payload"` // base64 of the exact signed bytes
+	KeyID     string `json:"keyId"`
+	Signature string `json:"signature"` // base64 DER ECDSA P-256/SHA-256
+}
+
+const (
+	BatchPayloadType  = "paddock.batch.v1"
+	CancelPayloadType = "paddock.cancel.v1"
+)
+
+type Target struct {
+	MachineID string `json:"machineId"`
+	CommandID string `json:"commandId"`
+}
+
+type BatchPayload struct {
+	T          string          `json:"t"`
+	BatchID    string          `json:"batchId"`
+	HubID      string          `json:"hubId"`
+	Targets    []Target        `json:"targets"`
+	Kind       string          `json:"kind"`
+	Args       json.RawMessage `json:"args"`
+	RunAs      string          `json:"runAs"`
+	TimeoutSec int             `json:"timeoutSec"`
+	IssuedAt   time.Time       `json:"issuedAt"`
+	ExpiresAt  time.Time       `json:"expiresAt"`
+}
+
+type CancelPayload struct {
+	T         string    `json:"t"`
+	HubID     string    `json:"hubId"`
+	CommandID string    `json:"commandId"`
+	IssuedAt  time.Time `json:"issuedAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// Command kinds (SPEC §6).
+const (
+	KindShell            = "shell"
+	KindRefreshInventory = "refreshInventory"
+	KindCheckUpdates     = "checkUpdates"
+	KindInstallUpdates   = "installUpdates"
+	KindReboot           = "reboot"
+	KindShutdown         = "shutdown"
+	KindLockScreen       = "lockScreen"
+	KindLimaCtl          = "limaCtl"
+	KindSetConfig        = "setConfig"
+	KindResetConfig      = "resetConfig"
+)
+
+// Command is hub -> agent: this machine's command inside a signed batch.
+type Command struct {
+	CommandID string `json:"commandId"`
+	Batch     Signed `json:"batch"`
+}
+
+type Cancel struct {
+	CommandID string `json:"commandId"`
+	Cancel    Signed `json:"cancel"`
+}
+
+type RequestInventory struct{}
+
+// ---- HTTP ----
+
+type EnrollRequest struct {
+	EnrollmentToken string  `json:"enrollmentToken"`
+	HardwareUUID    string  `json:"hardwareUUID"`
+	Serial          string  `json:"serial"`
+	Hostname        string  `json:"hostname"`
+	OS              string  `json:"os,omitempty"`
+	FirmwareUUID    *string `json:"firmwareUUID,omitempty"`
+	MachineID       *string `json:"machineId,omitempty"`
+}
+
+type MergeRequest struct {
+	From string `json:"from"`
+}
+
+type EnrollResponse struct {
+	AgentID    string     `json:"agentId"`
+	AgentToken string     `json:"agentToken"`
+	HubID      string     `json:"hubId"`
+	AdminKeys  []AdminKey `json:"adminKeys"`
+}
+
+type PairRequest struct {
+	Code           string `json:"code"`
+	AdminPublicKey string `json:"adminPublicKey"`
+	DeviceName     string `json:"deviceName"`
+}
+
+type PairResponse struct {
+	AdminToken string `json:"adminToken"`
+	AdminKeyID string `json:"adminKeyId"`
+	HubID      string `json:"hubId"`
+	Approved   bool   `json:"approved"`
+}
+
+// Command statuses (commandRecord.schema.json).
+const (
+	CmdQueued    = "queued"
+	CmdSent      = "sent"
+	CmdRunning   = "running"
+	CmdSucceeded = "succeeded"
+	CmdFailed    = "failed"
+	CmdTimedOut  = "timedOut"
+	CmdCancelled = "cancelled"
+	CmdRejected  = "rejected"
+	CmdExpired   = "expired"
+)
+
+type CommandRecord struct {
+	ID              string          `json:"id"`
+	BatchID         string          `json:"batchId"`
+	MachineID       string          `json:"machineId"`
+	Kind            string          `json:"kind"`
+	Args            json.RawMessage `json:"args"`
+	RunAs           string          `json:"runAs"`
+	TimeoutSec      int             `json:"timeoutSec"`
+	Status          string          `json:"status"`
+	ExitCode        *int            `json:"exitCode,omitempty"`
+	Error           *string         `json:"error,omitempty"`
+	Actor           string          `json:"actor"`
+	CreatedAt       time.Time       `json:"createdAt"`
+	AcceptedAt      *time.Time      `json:"acceptedAt,omitempty"`
+	FinishedAt      *time.Time      `json:"finishedAt,omitempty"`
+	DurationMs      *int64          `json:"durationMs,omitempty"`
+	StdoutTruncated bool            `json:"stdoutTruncated"`
+	StderrTruncated bool            `json:"stderrTruncated"`
+}
+
+type CommandDetail struct {
+	Command CommandRecord `json:"command"`
+	Stdout  string        `json:"stdout"`
+	Stderr  string        `json:"stderr"`
+}
+
+type CommandsRequest struct {
+	Batch          Signed `json:"batch"`
+	QueueIfOffline bool   `json:"queueIfOffline,omitempty"`
+}
+
+type CommandsResponse struct {
+	BatchID  string          `json:"batchId"`
+	Commands []CommandRecord `json:"commands"`
+}
+
+type AuditEntry struct {
+	ID      int64           `json:"id"`
+	At      time.Time       `json:"at"`
+	Actor   string          `json:"actor"`
+	Action  string          `json:"action"`
+	Targets []string        `json:"targets"`
+	Kind    *string         `json:"kind,omitempty"`
+	Args    json.RawMessage `json:"args,omitempty"`
+	Summary *string         `json:"summary,omitempty"`
+}
+
+type HubSettings struct {
+	UnresponsiveAfterSec int `json:"unresponsiveAfterSec"`
+	OfflineAfterSec      int `json:"offlineAfterSec"`
+	DisconnectGraceSec   int `json:"disconnectGraceSec"`
+}
+
+// TailscaleStatus is the hub's node on the user's tailnet (SPEC §4.3).
+type TailscaleStatus struct {
+	Enabled  bool     `json:"enabled"`
+	State    string   `json:"state"` // off, starting, needsLogin, needsApproval, running, error
+	LoginURL string   `json:"loginURL,omitempty"`
+	DNSName  string   `json:"dnsName,omitempty"`
+	IPs      []string `json:"ips,omitempty"`
+	Tailnet  string   `json:"tailnet,omitempty"`
+	URL      string   `json:"url,omitempty"`
+	Error    string   `json:"error,omitempty"`
+}
+
+type TailscaleDisableRequest struct {
+	SignOut bool `json:"signOut"`
+}
+
+type EnrollmentTokenRequest struct {
+	Uses             int     `json:"uses"`
+	ExpiresInHours   int     `json:"expiresInHours"`
+	ReplaceMachineID *string `json:"replaceMachineId,omitempty"`
+}
+
+type EnrollmentTokenResponse struct {
+	Token            string    `json:"token"`
+	Uses             int       `json:"uses"`
+	ExpiresAt        time.Time `json:"expiresAt"`
+	ReplaceMachineID *string   `json:"replaceMachineId,omitempty"`
+}
+
+// Machine is the admin API view of a machine (machine.schema.json).
+type Machine struct {
+	ID                 string         `json:"id"`
+	HardwareUUID       string         `json:"hardwareUUID"`
+	Serial             string         `json:"serial"`
+	Hostname           string         `json:"hostname"`
+	DisplayName        string         `json:"displayName"`
+	Tags               []string       `json:"tags"`
+	Notes              string         `json:"notes"`
+	ScreenSharingHost  *string        `json:"screenSharingHost,omitempty"`
+	Kind               string         `json:"kind"`
+	OS                 *string        `json:"os,omitempty"`
+	Status             string         `json:"status"`
+	StatusChangedAt    *time.Time     `json:"statusChangedAt,omitempty"`
+	Activity           string         `json:"activity"`
+	ConsoleUser        *string        `json:"consoleUser,omitempty"`
+	IdleSeconds        *int64         `json:"idleSeconds,omitempty"`
+	OSVersion          *string        `json:"osVersion,omitempty"`
+	OSBuild            *string        `json:"osBuild,omitempty"`
+	AgentVersion       *string        `json:"agentVersion,omitempty"`
+	UptimeSec          *int64         `json:"uptimeSec,omitempty"`
+	Load1              *float64       `json:"load1,omitempty"`
+	MemoryPressure     *string        `json:"memoryPressure,omitempty"`
+	DiskFreeBytes      *int64         `json:"diskFreeBytes,omitempty"`
+	LastPowerEvent     *string        `json:"lastPowerEvent,omitempty"`
+	FirstSeenAt        time.Time      `json:"firstSeenAt"`
+	LastSeenAt         *time.Time     `json:"lastSeenAt,omitempty"`
+	LastHeartbeatAt    *time.Time     `json:"lastHeartbeatAt,omitempty"`
+	ConnectedAt        *time.Time     `json:"connectedAt,omitempty"`
+	DisconnectedAt     *time.Time     `json:"disconnectedAt,omitempty"`
+	LastBootAt         *time.Time     `json:"lastBootAt,omitempty"`
+	LastUserActivityAt *time.Time     `json:"lastUserActivityAt,omitempty"`
+	LastInventoryAt    *time.Time     `json:"lastInventoryAt,omitempty"`
+	Summary            MachineSummary `json:"summary"`
+}
+
+type MachineSummary struct {
+	PendingUpdates       int             `json:"pendingUpdates"`
+	LimaRunning          int             `json:"limaRunning"`
+	LimaTotal            int             `json:"limaTotal"`
+	ScreenSharingEnabled *bool           `json:"screenSharingEnabled,omitempty"`
+	RemoteLoginEnabled   *bool           `json:"remoteLoginEnabled,omitempty"`
+	PrimaryIPv4          *string         `json:"primaryIPv4,omitempty"`
+	Chip                 *string         `json:"chip,omitempty"`
+	ModelIdentifier      *string         `json:"modelIdentifier,omitempty"`
+	Arch                 *string         `json:"arch,omitempty"`
+	Virtualization       *Virtualization `json:"virtualization,omitempty"`
+}
+
+type MachineDetail struct {
+	Machine   Machine    `json:"machine"`
+	Inventory *Inventory `json:"inventory"`
+}
+
+type StatusEvent struct {
+	MachineID string    `json:"machineId"`
+	From      string    `json:"from"`
+	To        string    `json:"to"`
+	At        time.Time `json:"at"`
+	Reason    string    `json:"reason"`
+}
+
+// ---- hub -> admin events ----
+
+type MachineStatusEvent struct {
+	From    string  `json:"from"`
+	To      string  `json:"to"`
+	Reason  string  `json:"reason"`
+	Machine Machine `json:"machine"`
+}
+
+type MachineHeartbeatEvent struct {
+	Machine Machine `json:"machine"`
+}
+
+type MachineInventoryEvent struct {
+	MachineID   string    `json:"machineId"`
+	CollectedAt time.Time `json:"collectedAt"`
+}
+
+type MachineRemovedEvent struct {
+	MachineID string `json:"machineId"`
+}
+
+type CommandOutputEvent struct {
+	CommandID string `json:"commandId"`
+	MachineID string `json:"machineId"`
+	Stream    string `json:"stream"`
+	Seq       int64  `json:"seq"`
+	Chunk     string `json:"chunk"`
+}
+
+type CommandResultEvent struct {
+	Command CommandRecord `json:"command"`
+}
+
+// PayloadFor returns a pointer to a zero value of the payload type for an
+// envelope type, or nil if the type is unknown.
+func PayloadFor(typ string) any {
+	switch typ {
+	case TypeHello:
+		return &Hello{}
+	case TypeHeartbeat:
+		return &Heartbeat{}
+	case TypeInventory:
+		return &Inventory{}
+	case TypePower:
+		return &Power{}
+	case TypeCommandAccepted:
+		return &CommandAccepted{}
+	case TypeCommandOutput:
+		return &CommandOutput{}
+	case TypeCommandResult:
+		return &CommandResult{}
+	case TypeCommandRejected:
+		return &CommandRejected{}
+	case TypeCommandOutputEv:
+		return &CommandOutputEvent{}
+	case TypeCommandResultEv:
+		return &CommandResultEvent{}
+	case TypeBackfill:
+		return &Backfill{}
+	case TypeWelcome:
+		return &Welcome{}
+	case TypeAck:
+		return &Ack{}
+	case TypeCommand:
+		return &Command{}
+	case TypeCancel:
+		return &Cancel{}
+	case TypeRequestInventory:
+		return &RequestInventory{}
+	case TypeMachineStatus:
+		return &MachineStatusEvent{}
+	case TypeMachineHeartbeat:
+		return &MachineHeartbeatEvent{}
+	case TypeMachineInventory:
+		return &MachineInventoryEvent{}
+	case TypeMachineRemoved:
+		return &MachineRemovedEvent{}
+	}
+	return nil
+}

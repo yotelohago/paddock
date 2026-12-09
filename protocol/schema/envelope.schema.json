@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "envelope.schema.json",
+  "title": "Envelope",
+  "description": "Every WebSocket message (agent<->hub and hub->admin events). payload schema is selected by type: <type>.schema.json.",
+  "type": "object",
+  "required": [
+    "v",
+    "type",
+    "id",
+    "ts",
+    "payload"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "enum": [
+        "hello",
+        "heartbeat",
+        "inventory",
+        "power",
+        "commandAccepted",
+        "commandRejected",
+        "commandOutput",
+        "commandResult",
+        "backfill",
+        "ack",
+        "welcome",
+        "command",
+        "cancel",
+        "requestInventory",
+        "machine.status",
+        "machine.heartbeat",
+        "machine.inventory",
+        "machine.removed",
+        "command.output",
+        "command.result"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+      "description": "ULID"
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "payload": {
+      "type": "object"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enrollmentTokenResponse.schema.json",
+  "title": "POST /api/v1/enrollment-tokens response (201)",
+  "type": "object",
+  "required": [
+    "token",
+    "uses",
+    "expiresAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "token": {
+      "type": "string"
+    },
+    "uses": {
+      "type": "integer"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "replaceMachineId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

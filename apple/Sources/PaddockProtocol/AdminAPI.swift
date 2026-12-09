@@ -1,0 +1,228 @@
+import Foundation
+
+// Admin API and admin event models (machine.schema.json and friends).
+
+public enum MachineState: String, LenientStringEnum {
+    case online, unresponsive, sleeping, shuttingDown, offline, neverSeen, unknown
+    public static var unknownCase: Self { .unknown }
+}
+
+public enum UserActivity: String, LenientStringEnum {
+    case active, idle, away, noUser, unknown
+    public static var unknownCase: Self { .unknown }
+}
+
+public struct MachineSummary: Codable, Sendable, Hashable {
+    public var pendingUpdates: Int
+    public var limaRunning: Int
+    public var limaTotal: Int
+    public var screenSharingEnabled: Bool?
+    public var remoteLoginEnabled: Bool?
+    public var primaryIPv4: String?
+    public var chip: String?
+    public var modelIdentifier: String?
+    public var arch: String?
+    public var virtualization: Virtualization?
+
+    public init(pendingUpdates: Int = 0, limaRunning: Int = 0, limaTotal: Int = 0, screenSharingEnabled: Bool? = nil,
+                remoteLoginEnabled: Bool? = nil, primaryIPv4: String? = nil, chip: String? = nil, modelIdentifier: String? = nil,
+                arch: String? = nil, virtualization: Virtualization? = nil) {
+        self.arch = arch; self.virtualization = virtualization
+        self.pendingUpdates = pendingUpdates; self.limaRunning = limaRunning; self.limaTotal = limaTotal
+        self.screenSharingEnabled = screenSharingEnabled; self.remoteLoginEnabled = remoteLoginEnabled; self.primaryIPv4 = primaryIPv4; self.chip = chip; self.modelIdentifier = modelIdentifier
+    }
+}
+
+public struct Machine: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var hardwareUUID: String
+    public var serial: String
+    public var hostname: String
+    public var displayName: String
+    public var tags: [String]
+    public var notes: String
+    public var screenSharingHost: String?
+    public var kind: String
+    public var os: OSKind?
+    public var status: MachineState
+    public var statusChangedAt: Date?
+    public var activity: UserActivity
+    public var consoleUser: String?
+    public var idleSeconds: Int64?
+    public var osVersion: String?
+    public var osBuild: String?
+    public var agentVersion: String?
+    public var uptimeSec: Int64?
+    public var load1: Double?
+    public var memoryPressure: MemoryPressure?
+    public var diskFreeBytes: Int64?
+    public var lastPowerEvent: PowerEvent?
+    public var firstSeenAt: Date
+    public var lastSeenAt: Date?
+    public var lastHeartbeatAt: Date?
+    public var connectedAt: Date?
+    public var disconnectedAt: Date?
+    public var lastBootAt: Date?
+    public var lastUserActivityAt: Date?
+    public var lastInventoryAt: Date?
+    public var summary: MachineSummary
+
+    public init(id: String, hardwareUUID: String = "", serial: String = "", hostname: String, displayName: String? = nil,
+                tags: [String] = [], notes: String = "", screenSharingHost: String? = nil, kind: String = "mac", os: OSKind? = nil,
+                status: MachineState, statusChangedAt: Date? = nil, activity: UserActivity = .unknown,
+                consoleUser: String? = nil, idleSeconds: Int64? = nil, osVersion: String? = nil, osBuild: String? = nil,
+                agentVersion: String? = nil, uptimeSec: Int64? = nil, load1: Double? = nil, memoryPressure: MemoryPressure? = nil,
+                diskFreeBytes: Int64? = nil, lastPowerEvent: PowerEvent? = nil, firstSeenAt: Date = .now,
+                lastSeenAt: Date? = nil, lastHeartbeatAt: Date? = nil, connectedAt: Date? = nil, disconnectedAt: Date? = nil,
+                lastBootAt: Date? = nil, lastUserActivityAt: Date? = nil, lastInventoryAt: Date? = nil,
+                summary: MachineSummary = MachineSummary()) {
+        self.id = id; self.hardwareUUID = hardwareUUID; self.serial = serial; self.hostname = hostname
+        self.displayName = displayName ?? hostname; self.tags = tags; self.notes = notes; self.screenSharingHost = screenSharingHost
+        self.kind = kind; self.os = os; self.status = status; self.statusChangedAt = statusChangedAt; self.activity = activity
+        self.consoleUser = consoleUser; self.idleSeconds = idleSeconds; self.osVersion = osVersion; self.osBuild = osBuild
+        self.agentVersion = agentVersion; self.uptimeSec = uptimeSec; self.load1 = load1; self.memoryPressure = memoryPressure
+        self.diskFreeBytes = diskFreeBytes; self.lastPowerEvent = lastPowerEvent; self.firstSeenAt = firstSeenAt
+        self.lastSeenAt = lastSeenAt; self.lastHeartbeatAt = lastHeartbeatAt; self.connectedAt = connectedAt
+        self.disconnectedAt = disconnectedAt; self.lastBootAt = lastBootAt; self.lastUserActivityAt = lastUserActivityAt
+        self.lastInventoryAt = lastInventoryAt; self.summary = summary
+    }
+
+    /// Name to show: displayName, falling back to hostname.
+    public var name: String { displayName.isEmpty ? hostname : displayName }
+}
+
+public struct MachineDetail: Codable, Sendable, Hashable {
+    public var machine: Machine
+    public var inventory: Inventory?
+
+    public init(machine: Machine, inventory: Inventory?) { self.machine = machine; self.inventory = inventory }
+
+    // inventory is required-but-nullable on the wire.
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(machine, forKey: .machine)
+        try c.encode(inventory, forKey: .inventory)
+    }
+}
+
+public struct StatusEvent: Codable, Sendable, Hashable {
+    public var machineId: String
+    public var from: MachineState
+    public var to: MachineState
+    public var at: Date
+    public var reason: String
+    public init(machineId: String, from: MachineState, to: MachineState, at: Date, reason: String) {
+        self.machineId = machineId; self.from = from; self.to = to; self.at = at; self.reason = reason
+    }
+}
+
+public struct MachinePatch: Codable, Sendable, Hashable {
+    public var displayName: String?
+    public var tags: [String]?
+    public var notes: String?
+    /// "" clears it.
+    public var screenSharingHost: String?
+    public init(displayName: String? = nil, tags: [String]? = nil, notes: String? = nil, screenSharingHost: String? = nil) {
+        self.displayName = displayName; self.tags = tags; self.notes = notes; self.screenSharingHost = screenSharingHost
+    }
+}
+
+public struct EnrollRequest: Codable, Sendable, Hashable {
+    public var enrollmentToken: String
+    public var hardwareUUID: String
+    public var serial: String
+    public var hostname: String
+    public var os: OSKind?
+    public var firmwareUUID: String?
+    public var machineId: String?
+}
+
+public struct MergeRequest: Codable, Sendable, Hashable {
+    public var from: String
+    public init(from: String) { self.from = from }
+}
+
+/// GET /api/v1/hub
+public struct HubInfo: Codable, Sendable, Hashable {
+    public var hubId: String
+    public var fingerprint: String
+    /// The hub's internet address in public mode (SPEC §8.4); nil or empty otherwise.
+    public var publicURL: String?
+    public var adminKeys: [AdminKey]
+}
+
+/// The hub's node on the user's tailnet (GET /api/v1/tailscale).
+public struct TailscaleStatus: Codable, Sendable, Hashable {
+    public var enabled: Bool
+    /// off, starting, needsLogin, needsApproval, running, error
+    public var state: String
+    public var loginURL: String?
+    public var dnsName: String?
+    public var ips: [String]?
+    public var tailnet: String?
+    public var url: String?
+    public var error: String?
+
+    public init(enabled: Bool, state: String, loginURL: String? = nil, dnsName: String? = nil, ips: [String]? = nil,
+                tailnet: String? = nil, url: String? = nil, error: String? = nil) {
+        self.enabled = enabled; self.state = state; self.loginURL = loginURL; self.dnsName = dnsName
+        self.ips = ips; self.tailnet = tailnet; self.url = url; self.error = error
+    }
+}
+
+public struct TailscaleDisableRequest: Codable, Sendable, Hashable {
+    public var signOut: Bool
+    public init(signOut: Bool) { self.signOut = signOut }
+}
+
+public struct EnrollResponse: Codable, Sendable, Hashable {
+    public var agentId: String
+    public var agentToken: String
+    public var hubId: String
+    public var adminKeys: [AdminKey]
+}
+
+public struct EnrollmentTokenRequest: Codable, Sendable, Hashable {
+    public var uses: Int
+    public var expiresInHours: Int
+    /// Bind the token to an existing machine: the new installation takes over its record.
+    public var replaceMachineId: String?
+    public init(uses: Int, expiresInHours: Int, replaceMachineId: String? = nil) {
+        self.uses = uses; self.expiresInHours = expiresInHours; self.replaceMachineId = replaceMachineId
+    }
+}
+
+public struct EnrollmentTokenResponse: Codable, Sendable, Hashable {
+    public var token: String
+    public var uses: Int
+    public var expiresAt: Date
+    public var replaceMachineId: String?
+}
+
+// MARK: - events (hub -> admin)
+
+public struct MachineStatusEvent: Codable, Sendable, Hashable {
+    public var from: MachineState
+    public var to: MachineState
+    public var reason: String
+    public var machine: Machine
+    public init(from: MachineState, to: MachineState, reason: String, machine: Machine) {
+        self.from = from; self.to = to; self.reason = reason; self.machine = machine
+    }
+}
+
+public struct MachineHeartbeatEvent: Codable, Sendable, Hashable {
+    public var machine: Machine
+    public init(machine: Machine) { self.machine = machine }
+}
+
+public struct MachineInventoryEvent: Codable, Sendable, Hashable {
+    public var machineId: String
+    public var collectedAt: Date
+    public init(machineId: String, collectedAt: Date) { self.machineId = machineId; self.collectedAt = collectedAt }
+}
+
+public struct MachineRemovedEvent: Codable, Sendable, Hashable {
+    public var machineId: String
+    public init(machineId: String) { self.machineId = machineId }
+}

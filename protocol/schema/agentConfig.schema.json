@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agentConfig.schema.json",
+  "title": "Agent configuration (agent.json). Single source of truth for validation and the admin app's Agent tab",
+  "description": "x-unit: unit shown in the UI; x-display: optional display scaling (e.g. seconds shown as hours); x-editable: false means read-only in the Agent tab.",
+  "type": "object",
+  "required": [
+    "hubURL",
+    "heartbeatIntervalSec",
+    "inventoryIntervalSec",
+    "bufferMaxHours",
+    "bufferMaxMB",
+    "reconnectMaxSec"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "hubURL": {
+      "type": "string",
+      "title": "Hub URL",
+      "description": "Where this agent connects. Changed only through the guided 'Move to new hub' flow, which rolls back if the new hub is unreachable.",
+      "x-editable": false
+    },
+    "hubCertFingerprint": {
+      "type": "string",
+      "title": "Hub certificate fingerprint",
+      "description": "Pinned TLS certificate of the hub (M4).",
+      "x-editable": false
+    },
+    "limaUser": {
+      "type": "string",
+      "title": "Lima user",
+      "description": "Account that owns the Lima VMs (Lima is per user). Empty = the logged-in user.",
+      "default": ""
+    },
+    "brewUser": {
+      "type": "string",
+      "title": "Homebrew user",
+      "description": "Account used to run brew (brew refuses to run as root). Empty = the owner of the Homebrew installation.",
+      "default": ""
+    },
+    "heartbeatIntervalSec": {
+      "type": "integer",
+      "title": "Heartbeat interval",
+      "minimum": 5,
+      "maximum": 300,
+      "default": 15,
+      "x-unit": "s",
+      "description": "How often the machine reports in. Lower values detect problems sooner but send more traffic. Unresponsive/offline thresholds on the hub assume about 15 s."
+    },
+    "inventoryIntervalSec": {
+      "type": "integer",
+      "title": "Inventory interval",
+      "minimum": 3600,
+      "maximum": 604800,
+      "default": 21600,
+      "x-unit": "h",
+      "x-display": 3600,
+      "description": "How often the full inventory (hardware, disks, network, updates, Lima, Homebrew) is collected. It is also collected on connect and on request."
+    },
+    "bufferMaxHours": {
+      "type": "integer",
+      "title": "Buffer duration",
+      "minimum": 1,
+      "maximum": 336,
+      "default": 24,
+      "x-unit": "h",
+      "description": "How far back the agent keeps heartbeats and power events while the hub is unreachable, so history can be filled in when it returns."
+    },
+    "bufferMaxMB": {
+      "type": "integer",
+      "title": "Buffer size",
+      "minimum": 1,
+      "maximum": 1024,
+      "default": 10,
+      "x-unit": "MB",
+      "description": "Disk space the agent may use for that buffer. The oldest records are dropped first when it is full."
+    },
+    "reconnectMaxSec": {
+      "type": "integer",
+      "title": "Reconnect max wait",
+      "minimum": 5,
+      "maximum": 600,
+      "default": 60,
+      "x-unit": "s",
+      "description": "Longest wait between reconnect attempts while the hub is unreachable. Retries start at 1 s and double up to this value. Lower = notices a returning hub sooner, at the cost of more connection attempts."
+    }
+  }
+}

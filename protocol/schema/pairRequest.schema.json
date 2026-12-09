@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pairRequest.schema.json",
+  "title": "POST /api/v1/pair request",
+  "type": "object",
+  "required": [
+    "code",
+    "adminPublicKey",
+    "deviceName"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "type": "string",
+      "minLength": 1
+    },
+    "adminPublicKey": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "minLength": 1
+    },
+    "deviceName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    }
+  }
+}

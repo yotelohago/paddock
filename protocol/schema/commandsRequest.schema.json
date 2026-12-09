@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "commandsRequest.schema.json",
+  "title": "POST /api/v1/commands",
+  "type": "object",
+  "required": [
+    "batch"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "batch": {
+      "$ref": "signed.schema.json"
+    },
+    "queueIfOffline": {
+      "type": "boolean"
+    }
+  }
+}

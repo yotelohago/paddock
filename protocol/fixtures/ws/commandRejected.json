@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "commandRejected",
+  "id": "01JEKZ0000000000000000CJ01",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "commandId": "01JEKZ00000000000000000C01",
+    "reason": "badSignature",
+    "detail": "signature does not verify for key 417f2c30990867ca1839e5b6ae927999"
+  }
+}

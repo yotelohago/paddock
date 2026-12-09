@@ -1,0 +1,197 @@
+package store
+
+// migrations are applied in order; never edit one that has shipped, append a new one.
+// Times are stored as INTEGER unix milliseconds (UTC).
+var migrations = []string{
+	// 1: initial schema (M1). Command/audit tables are created now so M3 needs no schema change.
+	`
+CREATE TABLE machines (
+	id                     TEXT PRIMARY KEY,
+	hardware_uuid          TEXT NOT NULL UNIQUE,
+	serial                 TEXT NOT NULL DEFAULT '',
+	hostname               TEXT NOT NULL DEFAULT '',
+	display_name           TEXT NOT NULL DEFAULT '',
+	tags                   TEXT NOT NULL DEFAULT '[]',
+	notes                  TEXT NOT NULL DEFAULT '',
+	screen_sharing_host    TEXT,
+	kind                   TEXT NOT NULL DEFAULT 'mac',
+	mdm_enrolled           INTEGER NOT NULL DEFAULT 0,
+	mdm_device_id          TEXT,
+	os_version             TEXT,
+	os_build               TEXT,
+	agent_version          TEXT,
+	status                 TEXT NOT NULL DEFAULT 'neverSeen',
+	status_changed_at      INTEGER,
+	console_user           TEXT,
+	idle_seconds           INTEGER,
+	uptime_sec             INTEGER,
+	load1                  REAL,
+	memory_pressure        TEXT,
+	disk_free_bytes        INTEGER,
+	last_power_event       TEXT,
+	last_power_event_at    INTEGER,
+	first_seen_at          INTEGER NOT NULL,
+	last_seen_at           INTEGER,
+	last_heartbeat_at      INTEGER,
+	connected_at           INTEGER,
+	disconnected_at        INTEGER,
+	last_boot_at           INTEGER,
+	last_user_activity_at  INTEGER,
+	last_inventory_at      INTEGER
+);
+CREATE INDEX machines_serial ON machines(serial);
+
+CREATE TABLE agent_tokens (
+	id          TEXT PRIMARY KEY,
+	machine_id  TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	salt        BLOB NOT NULL,
+	hash        BLOB NOT NULL,
+	created_at  INTEGER NOT NULL,
+	revoked_at  INTEGER
+);
+CREATE INDEX agent_tokens_machine ON agent_tokens(machine_id);
+
+CREATE TABLE enrollment_tokens (
+	id              TEXT PRIMARY KEY,
+	salt            BLOB NOT NULL,
+	hash            BLOB NOT NULL,
+	uses_remaining  INTEGER NOT NULL,
+	expires_at      INTEGER NOT NULL,
+	created_at      INTEGER NOT NULL
+);
+
+CREATE TABLE inventory (
+	machine_id    TEXT PRIMARY KEY REFERENCES machines(id) ON DELETE CASCADE,
+	collected_at  INTEGER NOT NULL,
+	data          TEXT NOT NULL
+);
+
+CREATE TABLE status_events (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	machine_id  TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	from_status TEXT NOT NULL,
+	to_status   TEXT NOT NULL,
+	at          INTEGER NOT NULL,
+	reason      TEXT NOT NULL
+);
+CREATE INDEX status_events_machine_at ON status_events(machine_id, at);
+CREATE INDEX status_events_at ON status_events(at);
+
+CREATE TABLE commands (
+	id                TEXT PRIMARY KEY,
+	batch_id          TEXT NOT NULL,
+	machine_id        TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	kind              TEXT NOT NULL,
+	args              TEXT NOT NULL DEFAULT '{}',
+	run_as            TEXT NOT NULL,
+	timeout_sec       INTEGER NOT NULL,
+	status            TEXT NOT NULL,
+	exit_code         INTEGER,
+	error             TEXT,
+	created_at        INTEGER NOT NULL,
+	queued_until      INTEGER,
+	accepted_at       INTEGER,
+	finished_at       INTEGER,
+	duration_ms       INTEGER,
+	stdout_truncated  INTEGER NOT NULL DEFAULT 0,
+	stderr_truncated  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX commands_machine ON commands(machine_id, created_at);
+CREATE INDEX commands_batch ON commands(batch_id);
+
+CREATE TABLE command_output (
+	command_id  TEXT NOT NULL REFERENCES commands(id) ON DELETE CASCADE,
+	stream      TEXT NOT NULL,
+	seq         INTEGER NOT NULL,
+	chunk       TEXT NOT NULL,
+	at          INTEGER NOT NULL,
+	PRIMARY KEY (command_id, stream, seq)
+);
+
+CREATE TABLE audit_log (
+	id       INTEGER PRIMARY KEY AUTOINCREMENT,
+	at       INTEGER NOT NULL,
+	actor    TEXT NOT NULL,
+	action   TEXT NOT NULL,
+	targets  TEXT NOT NULL DEFAULT '[]',
+	kind     TEXT,
+	args     TEXT,
+	summary  TEXT
+);
+CREATE INDEX audit_log_at ON audit_log(at);
+`,
+	// 2: M2 agent protocol v2 (approved in SPEC §15): per-agent persistent seq,
+	// OS, backfilled samples, hub run sessions (for "unknown" periods).
+	`
+ALTER TABLE machines ADD COLUMN os TEXT;
+ALTER TABLE machines ADD COLUMN last_seq INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE machines ADD COLUMN seq_epoch TEXT;
+
+CREATE TABLE samples (
+	machine_id  TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	seq         INTEGER NOT NULL,
+	type        TEXT NOT NULL,
+	sampled_at  INTEGER NOT NULL,
+	data        TEXT NOT NULL,
+	PRIMARY KEY (machine_id, seq)
+);
+CREATE INDEX samples_machine_at ON samples(machine_id, sampled_at);
+
+CREATE TABLE hub_sessions (
+	id             INTEGER PRIMARY KEY AUTOINCREMENT,
+	started_at     INTEGER NOT NULL,
+	last_alive_at  INTEGER NOT NULL,
+	stopped_at     INTEGER
+);
+`,
+	// 3: M3 pairing, admin keys/tokens and signed command batches (SPEC §15).
+	`
+CREATE TABLE admin_keys (
+	key_id       TEXT PRIMARY KEY,
+	public_key   TEXT NOT NULL,
+	device_name  TEXT NOT NULL,
+	approved     INTEGER NOT NULL,
+	created_at   INTEGER NOT NULL,
+	revoked_at   INTEGER
+);
+
+CREATE TABLE admin_tokens (
+	id          TEXT PRIMARY KEY,
+	key_id      TEXT NOT NULL REFERENCES admin_keys(key_id) ON DELETE CASCADE,
+	salt        BLOB NOT NULL,
+	hash        BLOB NOT NULL,
+	created_at  INTEGER NOT NULL,
+	revoked_at  INTEGER
+);
+
+CREATE TABLE pairing_codes (
+	id          TEXT PRIMARY KEY,
+	salt        BLOB NOT NULL,
+	hash        BLOB NOT NULL,
+	expires_at  INTEGER NOT NULL,
+	used_at     INTEGER,
+	created_at  INTEGER NOT NULL
+);
+
+CREATE TABLE command_batches (
+	batch_id          TEXT PRIMARY KEY,
+	payload           TEXT NOT NULL,
+	key_id            TEXT NOT NULL,
+	signature         TEXT NOT NULL,
+	kind              TEXT NOT NULL,
+	actor             TEXT NOT NULL,
+	queue_if_offline  INTEGER NOT NULL,
+	created_at        INTEGER NOT NULL,
+	expires_at        INTEGER NOT NULL
+);
+CREATE INDEX commands_status ON commands(status);
+`,
+	// 4: machine identity matching and replacement (approved 2026-12-08).
+	`
+ALTER TABLE machines ADD COLUMN firmware_uuid TEXT;
+ALTER TABLE machines ADD COLUMN machine_id TEXT;
+CREATE INDEX machines_firmware_uuid ON machines(firmware_uuid);
+CREATE INDEX machines_machine_id ON machines(machine_id);
+ALTER TABLE enrollment_tokens ADD COLUMN replace_machine_id TEXT;
+`,
+}

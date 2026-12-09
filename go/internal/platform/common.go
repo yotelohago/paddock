@@ -1,0 +1,170 @@
+package platform
+
+import (
+	"context"
+	"errors"
+	"net"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/yotelohago/paddock/go/internal/protocol"
+)
+
+func itoa(n uint32) string { return strconv.FormatUint(uint64(n), 10) }
+
+var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
+func hasCGNAT(v4 []net.IP) bool {
+	for _, ip := range v4 {
+		if cgnat.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// collectInterfaces is shared by both OSes (pure Go).
+func collectInterfaces(ctx context.Context, inv *protocol.Inventory) error {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return err
+	}
+	for _, i := range ifs {
+		if i.Flags&net.FlagLoopback != 0 || i.Flags&net.FlagUp == 0 {
+			continue
+		}
+		addrs, _ := i.Addrs()
+		var v4ips []net.IP
+		out := protocol.Interface{Name: i.Name, IPv4: []string{}, IPv6: []string{}}
+		for _, a := range addrs {
+			ipn, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			if ipn.IP.IsLinkLocalUnicast() {
+				continue // fe80::/10 and 169.254/16 are noise for inventory
+			}
+			if v4 := ipn.IP.To4(); v4 != nil {
+				out.IPv4 = append(out.IPv4, v4.String())
+				v4ips = append(v4ips, v4)
+			} else {
+				out.IPv6 = append(out.IPv6, ipn.IP.String())
+			}
+		}
+		if len(out.IPv4) == 0 && len(out.IPv6) == 0 {
+			continue
+		}
+		if mac := i.HardwareAddr.String(); mac != "" {
+			out.MAC = &mac
+		}
+		out.IsTailscale = i.Name == "tailscale0" || isTailscaleIface(i.Name, v4ips)
+		inv.Interfaces = append(inv.Interfaces, out)
+	}
+	return nil
+}
+
+// UpdatesCollector caches a slow update check (SPEC §5: 6 h schedule + on demand).
+type UpdatesCollector struct {
+	name    string
+	timeout time.Duration
+	maxAge  time.Duration
+	check   func(ctx context.Context) ([]protocol.SoftwareUpdate, error)
+
+	mu        sync.Mutex
+	cached    []protocol.SoftwareUpdate
+	checkedAt time.Time
+	force     bool
+}
+
+func NewUpdatesCollector(name string, timeout, maxAge time.Duration, check func(ctx context.Context) ([]protocol.SoftwareUpdate, error)) *UpdatesCollector {
+	return &UpdatesCollector{name: name, timeout: timeout, maxAge: maxAge, check: check}
+}
+
+func (u *UpdatesCollector) Name() string           { return u.name }
+func (u *UpdatesCollector) Timeout() time.Duration { return u.timeout }
+
+// Invalidate makes the next Collect re-run the check (checkUpdates command).
+func (u *UpdatesCollector) Invalidate() {
+	u.mu.Lock()
+	u.force = true
+	u.mu.Unlock()
+}
+
+func (u *UpdatesCollector) Collect(ctx context.Context, inv *protocol.Inventory) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.force || u.checkedAt.IsZero() || time.Since(u.checkedAt) > u.maxAge {
+		ups, err := u.check(ctx)
+		if err != nil {
+			if u.checkedAt.IsZero() {
+				return err
+			}
+			// Keep serving the last good result.
+		} else {
+			u.cached, u.checkedAt, u.force = ups, time.Now().UTC(), false
+		}
+	}
+	inv.SoftwareUpdates = append([]protocol.SoftwareUpdate(nil), u.cached...)
+	if !u.checkedAt.IsZero() {
+		t := u.checkedAt
+		inv.SoftwareUpdatesCheckedAt = &t
+	}
+	return nil
+}
+
+// limaCollector runs `limactl list --json` as the configured (or console) user.
+// Skipped silently when Lima is not installed.
+func limaCollector(opts Options, consoleUser func() string) Collector {
+	return collector{"limaVMs", defaultTimeout, func(ctx context.Context, inv *protocol.Inventory) error {
+		if _, err := LookPath("limactl"); err != nil {
+			return nil
+		}
+		u := opts.LimaUser
+		if u == "" {
+			u = consoleUser()
+		}
+		if u == "" {
+			return errors.New("no limaUser configured and nobody logged in")
+		}
+		out, err := Run(ctx, u, "limactl", "list", "--json")
+		if err != nil {
+			return err
+		}
+		inv.LimaVMs = ParseLimactlList(out)
+		return nil
+	}}
+}
+
+// brewCollector runs `brew outdated --json=v2` as the configured user or the
+// owner of the Homebrew prefix (brew refuses to run as root).
+func brewCollector(opts Options, prefix string) Collector {
+	return collector{"homebrew", 60 * time.Second, func(ctx context.Context, inv *protocol.Inventory) error {
+		if _, err := LookPath("brew"); err != nil {
+			return nil
+		}
+		u := opts.BrewUser
+		if u == "" {
+			u = ownerOf(prefix)
+		}
+		if u == "" || u == "root" {
+			return errors.New("set brewUser: cannot determine the Homebrew owner")
+		}
+		out, err := Run(ctx, u, "brew", "outdated", "--json=v2")
+		if err != nil {
+			return err
+		}
+		n, err := ParseBrewOutdated(out)
+		if err != nil {
+			return err
+		}
+		inv.Homebrew = &protocol.Homebrew{Installed: true, OutdatedCount: n}
+		return nil
+	}}
+}
+
+func firstLine(b []byte) string {
+	s, _, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
+	return s
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "commandOutput.schema.json", "title": "commandOutput (agent -> hub)",
+  "type": "object", "required": ["commandId", "stream", "seq", "chunk"], "additionalProperties": false,
+  "properties": {
+    "commandId": { "type": "string" },
+    "stream": { "enum": ["stdout", "stderr"] },
+    "seq": { "type": "integer", "minimum": 0 },
+    "chunk": { "type": "string", "maxLength": 32768, "description": "UTF-8, lossy" }
+  }
+}

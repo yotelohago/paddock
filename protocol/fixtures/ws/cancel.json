@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "cancel",
+  "id": "01JEKZ0000000000000000CN01",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "commandId": "01JEKZ00000000000000000C01",
+    "cancel": {
+      "keyId": "417f2c30990867ca1839e5b6ae927999",
+      "payload": "eyJ0IjoicGFkZG9jay5jYW5jZWwudjEiLCJodWJJZCI6Imh1Yl83ZjNjOWExZTJiNGQ0ZTZmIiwiY29tbWFuZElkIjoiMDFKRUtaMDAwMDAwMDAwMDAwMDAwMDBDMDEiLCJpc3N1ZWRBdCI6IjIwMjYtMTItMDdUMjI6MDE6MDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0wN1QyMjoxMTowMFoifQ==",
+      "signature": "MEUCIG3uiSHVKtZ3ZAhtQdfIQfm8SEWTW9B3ypkGRNzBuXTuAiEAmtCnp6D0vH0jgvblbm7kox2VxiKBEjFf16ykWei0fuM="
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "backfill.schema.json",
+  "title": "backfill (agent -> hub): buffered records produced while disconnected",
+  "type": "object",
+  "required": [
+    "records",
+    "dropped"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "records": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "payload"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "heartbeat",
+              "power"
+            ]
+          },
+          "payload": {
+            "description": "heartbeat.schema.json or power.schema.json (each carries its own seq)",
+            "type": "object"
+          }
+        }
+      }
+    },
+    "dropped": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "records lost to buffer overflow since the last backfill"
+    }
+  }
+}

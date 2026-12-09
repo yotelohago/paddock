@@ -1,0 +1,5 @@
+{
+  "unresponsiveAfterSec": 45,
+  "offlineAfterSec": 120,
+  "disconnectGraceSec": 3
+}

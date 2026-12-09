@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "type": "backfill",
+  "id": "01JEKZ0000000000000000BF01",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "dropped": 0,
+    "records": [
+      {
+        "type": "heartbeat",
+        "payload": {
+          "seq": 981,
+          "sampledAt": "2026-12-07T21:40:00Z",
+          "uptimeSec": 566670,
+          "idleSeconds": 30,
+          "consoleUser": "alex",
+          "load1": 0.8,
+          "memoryPressure": "normal",
+          "diskFreeBytes": 312456789012
+        }
+      },
+      {
+        "type": "power",
+        "payload": {
+          "seq": 982,
+          "sampledAt": "2026-12-07T21:40:05Z",
+          "event": "willSleep"
+        }
+      }
+    ]
+  }
+}

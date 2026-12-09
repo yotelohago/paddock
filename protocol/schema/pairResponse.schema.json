@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pairResponse.schema.json",
+  "title": "POST /api/v1/pair response (201)",
+  "type": "object",
+  "required": [
+    "adminToken",
+    "adminKeyId",
+    "hubId",
+    "approved"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "adminToken": {
+      "type": "string"
+    },
+    "adminKeyId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "hex of the first 16 bytes of SHA-256 over the 65-byte X9.63 public key"
+    },
+    "hubId": {
+      "type": "string"
+    },
+    "approved": {
+      "type": "boolean",
+      "description": "false when another admin Mac must approve this key first (M5)"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "machine.status.schema.json", "title": "machine.status event (hub -> admin)",
+  "type": "object", "required": ["from", "to", "reason", "machine"], "additionalProperties": false,
+  "properties": {
+    "from": { "type": "string" }, "to": { "type": "string" }, "reason": { "type": "string" },
+    "machine": { "$ref": "machine.schema.json" }
+  }
+}

@@ -1,0 +1,261 @@
+// Command paddock is the single Paddock binary: `paddock hub …` and `paddock agent …`.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/yotelohago/paddock/go/internal/agent"
+	"github.com/yotelohago/paddock/go/internal/hub/auth"
+	"github.com/yotelohago/paddock/go/internal/hub/config"
+	"github.com/yotelohago/paddock/go/internal/hub/server"
+	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/platform"
+	"github.com/yotelohago/paddock/go/internal/tlspin"
+)
+
+const usage = `usage:
+  paddock hub run                       run the hub (config from PADDOCK_* env vars)
+  paddock hub pairing-code              print a one-time code to pair an admin Mac (valid 15 min)
+  paddock hub fingerprint [--raw]       print the hub's TLS key fingerprint (pin it on agents)
+  paddock agent run [--dir D]           run the agent
+  paddock agent enroll --hub URL --token T [--hub-fingerprint FP] [--admin-keys ID,ID] [--dir D]
+  paddock agent status [--dir D]        show config, enrollment and buffer state
+  paddock agent collect [--json]        collect and print inventory
+  paddock version
+
+--dir keeps config and state under D (development, unprivileged).
+`
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var err error
+	switch os.Args[1] + " " + arg(2) {
+	case "hub run":
+		err = hubRun(ctx)
+	case "hub pairing-code":
+		err = hubPairingCode(ctx)
+	case "hub fingerprint":
+		err = hubFingerprint(os.Args[3:])
+	case "agent run":
+		err = agentRun(ctx, os.Args[3:])
+	case "agent enroll":
+		err = agentEnroll(ctx, os.Args[3:])
+	case "agent status":
+		err = agentStatus(os.Args[3:])
+	case "agent collect":
+		err = agentCollect(ctx, os.Args[3:])
+	default:
+		if os.Args[1] == "version" {
+			fmt.Println("paddock", agent.Version)
+			return
+		}
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	if err != nil {
+		slog.Error(err.Error())
+		os.Exit(1)
+	}
+}
+
+func arg(i int) string {
+	if len(os.Args) > i {
+		return os.Args[i]
+	}
+	return ""
+}
+
+func setupLog(json bool, level string) *slog.Logger {
+	var lv slog.Level
+	_ = lv.UnmarshalText([]byte(level))
+	var h slog.Handler = slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lv})
+	if json {
+		h = slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: lv})
+	}
+	l := slog.New(h)
+	slog.SetDefault(l)
+	return l
+}
+
+func hubRun(ctx context.Context) error {
+	cfg, err := config.FromEnv()
+	setupLog(true, cfg.LogLevel)
+	if err != nil {
+		return err
+	}
+	return server.Run(ctx, cfg)
+}
+
+func hubPairingCode(ctx context.Context) error {
+	dbPath := os.Getenv("PADDOCK_DB_PATH")
+	if dbPath == "" {
+		dbPath = "paddock.db"
+	}
+	st, err := store.OpenSQLite(ctx, dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	fp := ""
+	if config.TLSEnabled() {
+		if _, fp, err = tlspin.LoadOrCreate(filepath.Dir(dbPath)); err != nil {
+			return err
+		}
+	}
+	code, rec := auth.NewPairingCode(fp)
+	rec.CreatedAt = time.Now().UTC()
+	if err := st.CreatePairingCode(ctx, rec, rec.CreatedAt.Add(15*time.Minute)); err != nil {
+		return err
+	}
+	fmt.Printf("Pairing code: %s\nValid for 15 minutes, one use. In the admin app click + (Add Hub) in the hub rail and enter it.\n", code)
+	return nil
+}
+
+func hubFingerprint(args []string) error {
+	raw := len(args) > 0 && args[0] == "--raw"
+	dbPath := os.Getenv("PADDOCK_DB_PATH")
+	if dbPath == "" {
+		dbPath = "paddock.db"
+	}
+	_, fp, err := tlspin.LoadOrCreate(filepath.Dir(dbPath))
+	if err != nil {
+		return err
+	}
+	if raw {
+		fmt.Println(fp)
+	} else {
+		fmt.Printf("Hub key fingerprint: %s\n  (%s …)\n", fp, tlspin.Grouped(fp))
+	}
+	return nil
+}
+
+func agentFlags(name string, args []string, extra func(*flag.FlagSet)) (agent.Paths, error) {
+	fs := flag.NewFlagSet("agent "+name, flag.ContinueOnError)
+	dir := fs.String("dir", os.Getenv("PADDOCK_AGENT_DIR"), "config/state directory (default: system location)")
+	if extra != nil {
+		extra(fs)
+	}
+	if err := fs.Parse(args); err != nil {
+		return agent.Paths{}, err
+	}
+	return agent.DefaultPaths(*dir), nil
+}
+
+func agentRun(ctx context.Context, args []string) error {
+	paths, err := agentFlags("run", args, nil)
+	if err != nil {
+		return err
+	}
+	log := setupLog(false, os.Getenv("PADDOCK_LOG_LEVEL"))
+	cfg, err := agent.LoadConfig(paths.ConfigFile)
+	if err != nil {
+		return err
+	}
+	a, err := agent.New(cfg, paths, platform.New(), log)
+	if err != nil {
+		return err
+	}
+	return a.Run(ctx)
+}
+
+func agentEnroll(ctx context.Context, args []string) error {
+	var hub, token, keys, hubFP string
+	paths, err := agentFlags("enroll", args, func(fs *flag.FlagSet) {
+		fs.StringVar(&hub, "hub", "", "hub URL, e.g. http://mini-01.local:8080")
+		fs.StringVar(&token, "token", "", "enrollment token (et_…)")
+		fs.StringVar(&keys, "admin-keys", "", "comma-separated admin key ids to trust (from the admin app); empty = trust the hub's current keys")
+		fs.StringVar(&hubFP, "hub-fingerprint", "", "hub TLS key fingerprint to pin (from the admin app or `paddock hub fingerprint`)")
+	})
+	if err != nil {
+		return err
+	}
+	setupLog(false, "info")
+	if hub == "" || token == "" {
+		return fmt.Errorf("--hub and --token are required")
+	}
+	cfg, err := agent.LoadConfig(paths.ConfigFile)
+	if err != nil {
+		return err
+	}
+	cfg.HubCertFingerprint = tlspin.Normalize(hubFP)
+	if strings.HasPrefix(hub, "https://") && cfg.HubCertFingerprint == "" {
+		fmt.Fprintln(os.Stderr, "note: no --hub-fingerprint; the hub must have a publicly trusted certificate")
+	}
+	var fps []string
+	for _, k := range strings.Split(keys, ",") {
+		if k = strings.TrimSpace(k); k != "" {
+			fps = append(fps, k)
+		}
+	}
+	if len(fps) == 0 {
+		fmt.Fprintln(os.Stderr, "warning: no --admin-keys given; trusting whatever admin keys the hub reports now (trust on first use)")
+	}
+	creds, err := agent.Enroll(ctx, paths, cfg, hub, token, fps, platform.New())
+	if err != nil {
+		return err
+	}
+	fmt.Printf("enrolled as %s; config: %s\n", creds.AgentID, paths.ConfigFile)
+	return nil
+}
+
+func agentStatus(args []string) error {
+	paths, err := agentFlags("status", args, nil)
+	if err != nil {
+		return err
+	}
+	cfg, err := agent.LoadConfig(paths.ConfigFile)
+	if err != nil {
+		return err
+	}
+	out := map[string]any{"version": agent.Version, "configFile": paths.ConfigFile, "stateDir": paths.StateDir, "config": cfg}
+	if c, err := agent.LoadCredentials(paths); err == nil {
+		out["enrolled"], out["agentId"] = true, c.AgentID // never print the token
+	} else {
+		out["enrolled"], out["enrollError"] = false, err.Error()
+	}
+	if t, err := agent.LoadTrust(paths); err == nil {
+		ids := []string{}
+		for _, k := range t.AdminKeys {
+			ids = append(ids, k.KeyID+" ("+k.DeviceName+")")
+		}
+		out["hubId"], out["trustedAdminKeys"] = t.HubID, ids
+	}
+	if b, err := agent.OpenBuffer(paths.StateDir, 24*3600e9, 10<<20); err == nil {
+		n, size := b.Stats()
+		out["epoch"], out["lastSeq"], out["pendingRecords"], out["pendingBytes"] = b.Epoch(), b.LastSeq(), n, size
+		b.Close()
+	}
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(out)
+}
+
+func agentCollect(ctx context.Context, args []string) error {
+	var asJSON bool
+	paths, err := agentFlags("collect", args, func(fs *flag.FlagSet) { fs.BoolVar(&asJSON, "json", true, "print JSON") })
+	if err != nil {
+		return err
+	}
+	cfg, _ := agent.LoadConfig(paths.ConfigFile)
+	p := platform.New()
+	inv := agent.CollectInventory(ctx, p.Collectors(platform.Options{LimaUser: cfg.LimaUser, BrewUser: cfg.BrewUser}))
+	sample, _ := p.Sample(ctx)
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(map[string]any{"inventory": inv, "heartbeat": sample})
+}

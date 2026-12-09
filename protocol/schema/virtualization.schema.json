@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "virtualization.schema.json",
+  "title": "Virtualization",
+  "type": [
+    "object",
+    "null"
+  ],
+  "required": [
+    "type"
+  ],
+  "additionalProperties": false,
+  "description": "How the system runs (SPEC \u00a716.2)",
+  "properties": {
+    "type": {
+      "enum": [
+        "physical",
+        "vm",
+        "container",
+        "unknown"
+      ]
+    },
+    "technology": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "apple-virtualization | kvm | qemu | vmware | virtualbox | hyperv | xen | parallels | docker | podman | lxc | wsl | containerd | \u2026"
+    },
+    "cloud": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "aws | gcp | azure | \u2026 (cloud the system runs in, if any)"
+    }
+  }
+}

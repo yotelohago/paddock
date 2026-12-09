@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enrollmentTokenRequest.schema.json",
+  "title": "POST /api/v1/enrollment-tokens request",
+  "type": "object",
+  "required": [
+    "uses",
+    "expiresInHours"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "uses": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "expiresInHours": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "replaceMachineId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "bind the token to an existing machine: the enrolling agent takes over its record (name, tags, notes, history)"
+    }
+  }
+}

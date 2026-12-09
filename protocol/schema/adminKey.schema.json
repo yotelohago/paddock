@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "adminKey.schema.json",
+  "title": "Admin public key",
+  "type": "object",
+  "required": [
+    "keyId",
+    "publicKey"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "keyId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "hex of the first 16 bytes of SHA-256 over the 65-byte X9.63 public key"
+    },
+    "publicKey": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "minLength": 1,
+      "description": "65-byte uncompressed X9.63 P-256 point"
+    },
+    "deviceName": {
+      "type": "string"
+    }
+  }
+}

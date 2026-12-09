@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "machine.inventory.schema.json", "title": "machine.inventory event (hub -> admin)",
+  "type": "object", "required": ["machineId", "collectedAt"], "additionalProperties": false,
+  "properties": { "machineId": { "type": "string" }, "collectedAt": { "type": "string", "format": "date-time" } }
+}

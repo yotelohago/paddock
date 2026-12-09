@@ -1,0 +1,138 @@
+package protocol
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+const fixturesDir = "../../../protocol/fixtures"
+
+func decodeStrict(t *testing.T, data []byte, v any) {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		t.Fatalf("decode %T: %v", v, err)
+	}
+}
+
+func TestDecodeEveryWSFixture(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join(fixturesDir, "ws", "*.json"))
+	if len(files) == 0 {
+		t.Fatal("no ws fixtures found")
+	}
+	for _, f := range files {
+		t.Run(filepath.Base(f), func(t *testing.T) {
+			data, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var env Envelope
+			decodeStrict(t, data, &env)
+			if env.V != Version {
+				t.Fatalf("v = %d", env.V)
+			}
+			if !ulidRe.MatchString(env.ID) {
+				t.Fatalf("id %q is not a ULID", env.ID)
+			}
+			p := PayloadFor(env.Type)
+			if p == nil {
+				t.Fatalf("unknown type %q", env.Type)
+			}
+			decodeStrict(t, env.Payload, p)
+			if bf, ok := p.(*Backfill); ok {
+				for _, r := range bf.Records {
+					rp := PayloadFor(r.Type)
+					if rp == nil || (r.Type != TypeHeartbeat && r.Type != TypePower) {
+						t.Fatalf("bad backfill record type %q", r.Type)
+					}
+					decodeStrict(t, r.Payload, rp)
+				}
+			}
+			// The file name must start with the type it holds.
+			if !strings.HasPrefix(filepath.Base(f), env.Type+".") {
+				t.Fatalf("fixture name %s does not match type %s", filepath.Base(f), env.Type)
+			}
+		})
+	}
+}
+
+func TestDecodeEveryHTTPFixture(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join(fixturesDir, "http", "*.json"))
+	if len(files) == 0 {
+		t.Fatal("no http fixtures found")
+	}
+	for _, f := range files {
+		t.Run(filepath.Base(f), func(t *testing.T) {
+			data, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var v any
+			switch name := strings.SplitN(filepath.Base(f), ".", 2)[0]; name {
+			case "enrollRequest":
+				v = &EnrollRequest{}
+			case "enrollResponse":
+				v = &EnrollResponse{}
+			case "enrollmentTokenRequest":
+				v = &EnrollmentTokenRequest{}
+			case "enrollmentTokenResponse":
+				v = &EnrollmentTokenResponse{}
+			case "machine":
+				v = &Machine{}
+			case "machineDetail":
+				v = &MachineDetail{}
+			case "statusEvent":
+				v = &StatusEvent{}
+			case "agentConfig":
+				v = &AgentConfig{}
+			case "hubSettings":
+				v = &HubSettings{}
+			case "adminKey":
+				v = &AdminKey{}
+			case "pairRequest":
+				v = &PairRequest{}
+			case "pairResponse":
+				v = &PairResponse{}
+			case "commandRecord":
+				v = &CommandRecord{}
+			case "commandDetail":
+				v = &CommandDetail{}
+			case "commandsRequest":
+				v = &CommandsRequest{}
+			case "commandsResponse":
+				v = &CommandsResponse{}
+			case "mergeRequest":
+				v = &MergeRequest{}
+			case "auditEntry":
+				v = &AuditEntry{}
+			case "tailscaleStatus":
+				v = &TailscaleStatus{}
+			case "tailscaleDisableRequest":
+				v = &TailscaleDisableRequest{}
+			default:
+				t.Fatalf("no Go type for http fixture %q", name)
+			}
+			decodeStrict(t, data, v)
+		})
+	}
+}
+
+var ulidRe = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
+
+func TestULID(t *testing.T) {
+	now := time.Date(2026, 12, 7, 22, 0, 0, 0, time.UTC)
+	a, b := NewULID(now), NewULID(now.Add(time.Millisecond))
+	if !ulidRe.MatchString(a) || !ulidRe.MatchString(b) {
+		t.Fatalf("bad ulids %s %s", a, b)
+	}
+	if a[:10] >= b[:10] {
+		t.Fatalf("timestamp prefix not increasing: %s %s", a, b)
+	}
+}

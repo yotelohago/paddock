@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "type": "inventory",
+  "id": "01JEKZ0000000000000000NV02",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "os": "linux",
+    "arch": "x86_64",
+    "virtualization": {
+      "type": "vm",
+      "technology": "kvm",
+      "cloud": "aws"
+    },
+    "hostname": "mini-03",
+    "limaVMs": null,
+    "homebrew": null,
+    "agentVersion": "0.1.0",
+    "collectedAt": "2026-12-07T21:59:41Z",
+    "errors": {
+      "softwareUpdates": "timeout after 10s",
+      "fileVault": "fdesetup: exit 1"
+    }
+  }
+}

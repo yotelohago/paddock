@@ -1,0 +1,181 @@
+// Package store persists hub state. Store is the interface; SQLite is the v1 implementation.
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+var (
+	ErrNotFound      = errors.New("not found")
+	ErrTokenInvalid  = errors.New("token invalid, expired or used up")
+	ErrIdentityInUse = errors.New("this machine's identity already belongs to another machine record")
+)
+
+// Machine is the persisted machine row.
+type Machine struct {
+	ID                string
+	HardwareUUID      string
+	Serial            string
+	Hostname          string
+	DisplayName       string
+	Tags              []string
+	Notes             string
+	ScreenSharingHost *string
+	Kind              string
+	OS                *string
+
+	// Highest record seq stored for the agent's current state epoch.
+	LastSeq  int64
+	SeqEpoch *string
+
+	OSVersion    *string
+	OSBuild      *string
+	AgentVersion *string
+
+	Status          string
+	StatusChangedAt *time.Time
+
+	// latest heartbeat values
+	ConsoleUser    *string
+	IdleSeconds    *int64
+	UptimeSec      *int64
+	Load1          *float64
+	MemoryPressure *string
+	DiskFreeBytes  *int64
+
+	LastPowerEvent   *string
+	LastPowerEventAt *time.Time
+
+	FirstSeenAt        time.Time
+	LastSeenAt         *time.Time
+	LastHeartbeatAt    *time.Time
+	ConnectedAt        *time.Time
+	DisconnectedAt     *time.Time
+	LastBootAt         *time.Time
+	LastUserActivityAt *time.Time
+	LastInventoryAt    *time.Time
+}
+
+// Connected reports whether the current session is open (connected after the last disconnect).
+func (m *Machine) Connected() bool {
+	return m.ConnectedAt != nil && (m.DisconnectedAt == nil || m.ConnectedAt.After(*m.DisconnectedAt))
+}
+
+type TokenRecord struct {
+	ID        string
+	Salt      []byte
+	Hash      []byte
+	CreatedAt time.Time
+}
+
+type AgentToken struct {
+	TokenRecord
+	MachineID string
+	RevokedAt *time.Time
+}
+
+type EnrollmentToken struct {
+	TokenRecord
+	UsesRemaining    int
+	ExpiresAt        time.Time
+	ReplaceMachineID *string // bound to an existing machine (replacement)
+}
+
+type EnrollParams struct {
+	NewMachineID     string // used when no existing machine matches
+	HardwareUUID     string // primary identity
+	FirmwareUUID     string // optional extra identifiers used for matching
+	MachineID        string
+	ReplaceMachineID string // take over this record (from a bound enrollment token)
+	Serial           string
+	Hostname         string
+	AgentToken       TokenRecord
+	Now              time.Time
+}
+
+type StatusEvent struct {
+	MachineID string
+	From, To  string
+	At        time.Time
+	Reason    string
+}
+
+// Sample is a backfilled heartbeat or power record.
+type Sample struct {
+	MachineID string
+	Seq       int64
+	Type      string // heartbeat | power
+	SampledAt time.Time
+	Data      []byte // payload JSON
+}
+
+// Interval is a closed time range.
+type Interval struct{ Start, End time.Time }
+
+type Store interface {
+	CreateEnrollmentToken(ctx context.Context, t EnrollmentToken) error
+	// ConsumeEnrollmentToken decrements uses if verify(token) is true and it is unexpired.
+	ConsumeEnrollmentToken(ctx context.Context, id string, now time.Time, verify func(TokenRecord) bool) (EnrollmentToken, error)
+
+	// EnrollMachine creates or re-enrolls a machine (matched on any of its identifiers,
+	// or the bound ReplaceMachineID), revokes its old agent tokens and stores the new one.
+	// Returns the machine ID.
+	EnrollMachine(ctx context.Context, p EnrollParams) (string, error)
+	GetAgentToken(ctx context.Context, id string) (AgentToken, error)
+
+	GetMachine(ctx context.Context, id string) (Machine, error)
+	ListMachines(ctx context.Context) ([]Machine, error)
+	// UpdateMachine runs fn on the current row inside a transaction and saves the result.
+	UpdateMachine(ctx context.Context, id string, fn func(*Machine) error) (Machine, error)
+	DeleteMachine(ctx context.Context, id string) error
+	// MergeMachines folds `from` into `keep`: history and commands move over, empty
+	// names/tags/notes/remote host are taken from `from`, then `from` is deleted.
+	MergeMachines(ctx context.Context, keep, from string) error
+	// MarkAllDisconnected closes sessions left open by a previous hub process.
+	MarkAllDisconnected(ctx context.Context, now time.Time) error
+
+	SetInventory(ctx context.Context, machineID string, collectedAt time.Time, data []byte) error
+	GetInventory(ctx context.Context, machineID string) ([]byte, error)
+
+	AddStatusEvent(ctx context.Context, e StatusEvent) error
+	// ReplaceStatusEvents deletes events with the given reason strictly inside (from, to) and inserts evs.
+	ReplaceStatusEvents(ctx context.Context, machineID string, from, to time.Time, reason string, evs []StatusEvent) error
+
+	// InsertSamples stores samples, ignoring duplicates (same machine+seq).
+	InsertSamples(ctx context.Context, samples []Sample) error
+	ListSamples(ctx context.Context, machineID string, from, to time.Time) ([]Sample, error)
+	PruneSamples(ctx context.Context, before time.Time) error
+
+	// StartHubSession records a hub start and returns the session id and the time the
+	// previous session was last known alive (nil on first start).
+	StartHubSession(ctx context.Context, now time.Time) (id int64, prevAlive *time.Time, err error)
+	TouchHubSession(ctx context.Context, id int64, now time.Time) error
+	StopHubSession(ctx context.Context, id int64, now time.Time) error
+	// HubDowntime returns the gaps between hub sessions that overlap [from, to].
+	HubDowntime(ctx context.Context, from, to time.Time) ([]Interval, error)
+	ListStatusEvents(ctx context.Context, machineID string, since time.Time) ([]StatusEvent, error)
+	PruneStatusEvents(ctx context.Context, before time.Time) error
+
+	// Pairing and admin keys (M3).
+	CreatePairingCode(ctx context.Context, rec TokenRecord, expires time.Time) error
+	Pair(ctx context.Context, p PairParams) (approved bool, err error)
+	ListAdminKeys(ctx context.Context) ([]AdminKey, error)
+	GetAdminToken(ctx context.Context, id string) (AdminToken, error)
+
+	// Signed command batches (M3).
+	CreateBatch(ctx context.Context, b Batch, cmds []Command) error
+	GetBatch(ctx context.Context, id string) (Batch, error)
+	GetCommand(ctx context.Context, id string) (Command, error)
+	ListCommands(ctx context.Context, f CommandFilter) ([]Command, error)
+	UpdateCommand(ctx context.Context, id string, fn func(*Command) error) (Command, error)
+	ExpireQueued(ctx context.Context, now time.Time) ([]string, error)
+	AppendOutput(ctx context.Context, commandID, stream string, seq int64, chunk string, at time.Time) (bool, error)
+	GetOutput(ctx context.Context, commandID string) (stdout, stderr string, err error)
+	AddAudit(ctx context.Context, a Audit) error
+	ListAudit(ctx context.Context, limit int) ([]Audit, error)
+
+	Ping(ctx context.Context) error
+	Close() error
+}

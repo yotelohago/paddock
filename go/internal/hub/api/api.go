@@ -1,0 +1,729 @@
+// Package api wires the hub's HTTP routes: enrollment, admin REST, admin events WS, probes.
+package api
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/yotelohago/paddock/go/internal/clock"
+	"github.com/yotelohago/paddock/go/internal/hub/agentws"
+	"github.com/yotelohago/paddock/go/internal/hub/auth"
+	"github.com/yotelohago/paddock/go/internal/hub/commands"
+	"github.com/yotelohago/paddock/go/internal/hub/events"
+	"github.com/yotelohago/paddock/go/internal/hub/settings"
+	"github.com/yotelohago/paddock/go/internal/hub/status"
+	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/hub/views"
+	"github.com/yotelohago/paddock/go/internal/protocol"
+	"github.com/yotelohago/paddock/go/internal/signing"
+)
+
+type Server struct {
+	Store    store.Store
+	Clock    clock.Clock
+	Admin    auth.Admin
+	Bus      *events.Bus
+	Engine   *status.Engine
+	Agents   *agentws.Handler
+	Views    views.Loader
+	Commands *commands.Service
+	Settings *settings.Store
+	// Fingerprint of the hub's TLS key ("" without TLS); shown in Add Machine.
+	Fingerprint string
+	// PublicURL is the hub's internet address in public mode ("" otherwise).
+	PublicURL string
+	// Tailnet controls the hub's Tailscale node (nil: not available).
+	Tailnet Tailnet
+
+	pairMu       sync.Mutex
+	pairFailures []time.Time // for rate limiting POST /pair
+}
+
+func (s *Server) Routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	mux.HandleFunc("GET /readyz", s.readyz)
+
+	mux.HandleFunc("POST /api/v1/enroll", s.enroll)
+	mux.HandleFunc("POST /api/v1/pair", s.pair)
+	mux.Handle("GET /agent/v1/connect", s.Agents)
+
+	mux.Handle("GET /api/v1/machines", s.admin(s.listMachines))
+	mux.Handle("GET /api/v1/machines/{id}", s.admin(s.getMachine))
+	mux.Handle("PATCH /api/v1/machines/{id}", s.admin(s.patchMachine))
+	mux.Handle("DELETE /api/v1/machines/{id}", s.admin(s.deleteMachine))
+	mux.Handle("GET /api/v1/machines/{id}/status-history", s.admin(s.statusHistory))
+	mux.Handle("POST /api/v1/machines/{id}/merge", s.admin(s.mergeMachine))
+	mux.Handle("POST /api/v1/enrollment-tokens", s.admin(s.createEnrollmentToken))
+	mux.Handle("GET /api/v1/events", s.admin(s.events))
+	mux.Handle("POST /api/v1/commands", s.admin(s.createCommands))
+	mux.Handle("GET /api/v1/commands", s.admin(s.listCommands))
+	mux.Handle("GET /api/v1/commands/{id}", s.admin(s.getCommand))
+	mux.Handle("POST /api/v1/commands/{id}/cancel", s.admin(s.cancelCommand))
+	mux.Handle("GET /api/v1/audit", s.admin(s.audit))
+	mux.Handle("GET /api/v1/admin-keys", s.admin(s.adminKeys))
+	mux.Handle("GET /api/v1/settings", s.admin(s.getSettings))
+	mux.Handle("GET /api/v1/hub", s.admin(s.hubInfo))
+	mux.Handle("PUT /api/v1/settings", s.admin(s.putSettings))
+	mux.Handle("GET /api/v1/tailscale", s.admin(s.tailscaleStatus))
+	mux.Handle("POST /api/v1/tailscale/enable", s.admin(s.tailscaleEnable))
+	mux.Handle("POST /api/v1/tailscale/disable", s.admin(s.tailscaleDisable))
+	return logRequests(mux)
+}
+
+func (s *Server) admin(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := s.Admin.Authenticate(r); !ok {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		h(w, r)
+	})
+}
+
+func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
+	if err := s.Store.Ping(r.Context()); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "db unavailable")
+		return
+	}
+	w.Write([]byte("ok"))
+}
+
+// ---- enrollment ----
+
+func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
+	var req protocol.EnrollRequest
+	// Agent-facing: ignore unknown fields so newer agents still enroll with an older hub.
+	if !decodeLenient(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.HardwareUUID) == "" {
+		writeError(w, http.StatusBadRequest, "hardwareUUID required")
+		return
+	}
+	id, secret, ok := auth.ParseToken(auth.PrefixEnrollment, req.EnrollmentToken)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "invalid enrollment token")
+		return
+	}
+	now := s.Clock.Now()
+	tok, err := s.Store.ConsumeEnrollmentToken(r.Context(), id, now, func(rec store.TokenRecord) bool { return auth.Verify(rec, secret) })
+	if errors.Is(err, store.ErrTokenInvalid) {
+		writeError(w, http.StatusUnauthorized, "invalid enrollment token")
+		return
+	} else if err != nil {
+		internalError(w, err)
+		return
+	}
+	agentToken, rec := auth.NewToken(auth.PrefixAgent)
+	rec.CreatedAt = now
+	params := store.EnrollParams{
+		NewMachineID: protocol.NewULID(now), HardwareUUID: req.HardwareUUID, Serial: req.Serial,
+		Hostname: req.Hostname, AgentToken: rec, Now: now,
+	}
+	if req.FirmwareUUID != nil {
+		params.FirmwareUUID = *req.FirmwareUUID
+	}
+	if req.MachineID != nil {
+		params.MachineID = *req.MachineID
+	}
+	if tok.ReplaceMachineID != nil {
+		params.ReplaceMachineID = *tok.ReplaceMachineID
+	}
+	machineID, err := s.Store.EnrollMachine(r.Context(), params)
+	switch {
+	case errors.Is(err, store.ErrIdentityInUse):
+		writeError(w, http.StatusConflict, "this machine is already enrolled as another record; merge them in the admin app instead")
+		return
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusConflict, "the machine this token was meant to replace no longer exists")
+		return
+	case err != nil:
+		internalError(w, err)
+		return
+	}
+	if params.ReplaceMachineID != "" {
+		summary := "replaced by a new installation"
+		s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: "enrollment", Action: "machines.replace", Targets: []string{machineID}, Summary: &summary})
+	}
+	// A re-enrolled machine may still hold a socket authenticated with the old token.
+	s.Agents.Disconnect(machineID)
+	slog.Info("machine enrolled", "machine", machineID, "hostname", req.Hostname)
+	if m, err := s.Store.GetMachine(r.Context(), machineID); err == nil {
+		s.publishMachine(r.Context(), m)
+	}
+	writeJSON(w, http.StatusCreated, protocol.EnrollResponse{AgentID: machineID, AgentToken: agentToken,
+		HubID: s.Commands.HubID, AdminKeys: s.Commands.ApprovedKeys(r.Context())})
+}
+
+func (s *Server) createEnrollmentToken(w http.ResponseWriter, r *http.Request) {
+	var req protocol.EnrollmentTokenRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.Uses < 1 || req.ExpiresInHours < 1 {
+		writeError(w, http.StatusBadRequest, "uses and expiresInHours must be >= 1")
+		return
+	}
+	if req.ReplaceMachineID != nil {
+		if _, err := s.Store.GetMachine(r.Context(), *req.ReplaceMachineID); err != nil {
+			writeError(w, http.StatusBadRequest, "replaceMachineId: machine not found")
+			return
+		}
+		req.Uses = 1 // a replacement token enrolls exactly one machine
+	}
+	now := s.Clock.Now()
+	tok, rec := auth.NewToken(auth.PrefixEnrollment)
+	rec.CreatedAt = now
+	exp := now.Add(time.Duration(req.ExpiresInHours) * time.Hour)
+	if err := s.Store.CreateEnrollmentToken(r.Context(), store.EnrollmentToken{TokenRecord: rec, UsesRemaining: req.Uses, ExpiresAt: exp, ReplaceMachineID: req.ReplaceMachineID}); err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, protocol.EnrollmentTokenResponse{Token: tok, Uses: req.Uses, ExpiresAt: exp, ReplaceMachineID: req.ReplaceMachineID})
+}
+
+// ---- machines ----
+
+func (s *Server) listMachines(w http.ResponseWriter, r *http.Request) {
+	ms, err := s.Store.ListMachines(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := make([]protocol.Machine, 0, len(ms))
+	for _, m := range ms {
+		v, err := s.Views.Machine(r.Context(), m)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		out = append(out, v)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) getMachine(w http.ResponseWriter, r *http.Request) {
+	m, ok := s.loadMachine(w, r)
+	if !ok {
+		return
+	}
+	inv, err := s.Views.Inventory(r.Context(), m.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, protocol.MachineDetail{Machine: views.Machine(m, inv), Inventory: inv})
+}
+
+func (s *Server) patchMachine(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		DisplayName       *string   `json:"displayName"`
+		Tags              *[]string `json:"tags"`
+		Notes             *string   `json:"notes"`
+		ScreenSharingHost *string   `json:"screenSharingHost"` // "" clears
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	m, err := s.Store.UpdateMachine(r.Context(), r.PathValue("id"), func(m *store.Machine) error {
+		if req.DisplayName != nil {
+			m.DisplayName = strings.TrimSpace(*req.DisplayName)
+		}
+		if req.Tags != nil {
+			m.Tags = normalizeTags(*req.Tags)
+		}
+		if req.Notes != nil {
+			m.Notes = *req.Notes
+		}
+		if req.ScreenSharingHost != nil {
+			if h := strings.TrimSpace(*req.ScreenSharingHost); h == "" {
+				m.ScreenSharingHost = nil
+			} else {
+				m.ScreenSharingHost = &h
+			}
+		}
+		return nil
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "machine not found")
+		return
+	} else if err != nil {
+		internalError(w, err)
+		return
+	}
+	v := s.publishMachine(r.Context(), m)
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *Server) deleteMachine(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.Store.DeleteMachine(r.Context(), id); errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "machine not found")
+		return
+	} else if err != nil {
+		internalError(w, err)
+		return
+	}
+	s.Agents.Disconnect(id) // tokens are gone (cascade); drop any open socket
+	s.Bus.Publish(protocol.TypeMachineRemoved, protocol.MachineRemovedEvent{MachineID: id})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// mergeMachine folds another machine (typically an offline predecessor) into {id}.
+func (s *Server) mergeMachine(w http.ResponseWriter, r *http.Request) {
+	var req protocol.MergeRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	keep := r.PathValue("id")
+	if err := s.Store.MergeMachines(r.Context(), keep, req.From); errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "machine not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.Agents.Disconnect(req.From)
+	actor, _ := s.Admin.Authenticate(r)
+	summary := "merged " + req.From + " into " + keep
+	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "machines.merge", Targets: []string{keep, req.From}, Summary: &summary})
+	s.Bus.Publish(protocol.TypeMachineRemoved, protocol.MachineRemovedEvent{MachineID: req.From})
+	m, err := s.Store.GetMachine(r.Context(), keep)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.publishMachine(r.Context(), m))
+}
+
+func (s *Server) statusHistory(w http.ResponseWriter, r *http.Request) {
+	m, ok := s.loadMachine(w, r)
+	if !ok {
+		return
+	}
+	since := s.Clock.Now().Add(-24 * time.Hour)
+	if v := r.URL.Query().Get("since"); v != "" {
+		t, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "since must be RFC 3339")
+			return
+		}
+		since = t
+	}
+	evs, err := s.Store.ListStatusEvents(r.Context(), m.ID, since)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := make([]protocol.StatusEvent, 0, len(evs))
+	for _, e := range evs {
+		out = append(out, protocol.StatusEvent{MachineID: e.MachineID, From: e.From, To: e.To, At: e.At, Reason: e.Reason})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) loadMachine(w http.ResponseWriter, r *http.Request) (store.Machine, bool) {
+	m, err := s.Store.GetMachine(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "machine not found")
+		return m, false
+	} else if err != nil {
+		internalError(w, err)
+		return m, false
+	}
+	return m, true
+}
+
+// ---- events ----
+
+// OnTransition is wired to status.Engine.OnTransition.
+func (s *Server) OnTransition(tr status.Transition) {
+	v, err := s.Views.Machine(context.Background(), tr.Machine)
+	if err != nil {
+		slog.Error("machine view", "err", err)
+		return
+	}
+	s.Bus.Publish(protocol.TypeMachineStatus, protocol.MachineStatusEvent{From: string(tr.From), To: string(tr.To), Reason: tr.Reason, Machine: v})
+}
+
+func (s *Server) publishMachine(ctx context.Context, m store.Machine) protocol.Machine {
+	v, err := s.Views.Machine(ctx, m)
+	if err != nil {
+		slog.Error("machine view", "err", err)
+		return views.Machine(m, nil)
+	}
+	s.Bus.Publish(protocol.TypeMachineHeartbeat, protocol.MachineHeartbeatEvent{Machine: v})
+	return v
+}
+
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	ctx := conn.CloseRead(r.Context()) // we never read; this handles pings/close
+	ch, cancel := s.Bus.Subscribe(1024)
+	defer cancel()
+	ping := time.NewTicker(30 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case env, ok := <-ch:
+			if !ok {
+				conn.Close(websocket.StatusTryAgainLater, "too slow")
+				return
+			}
+			b, _ := json.Marshal(env)
+			wctx, c := context.WithTimeout(ctx, 10*time.Second)
+			err := conn.Write(wctx, websocket.MessageText, b)
+			c()
+			if err != nil {
+				return
+			}
+		case <-ping.C:
+			pctx, c := context.WithTimeout(ctx, 10*time.Second)
+			err := conn.Ping(pctx)
+			c()
+			if err != nil {
+				return
+			}
+		}
+	}
+}
+
+// ---- helpers ----
+
+func normalizeTags(in []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, t := range in {
+		t = strings.TrimSpace(t)
+		if t != "" && !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		return false
+	}
+	return true
+}
+
+// decodeLenient is for endpoints agents call: forward compatible with newer agents.
+func decodeLenient(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+func internalError(w http.ResponseWriter, err error) {
+	slog.Error("internal error", "err", err)
+	writeError(w, http.StatusInternalServerError, "internal error")
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	code int
+}
+
+func (r *statusRecorder) WriteHeader(code int) { r.code = code; r.ResponseWriter.WriteHeader(code) }
+
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// Hijack is required by websocket.Accept, which type-asserts http.Hijacker.
+func (r *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hj, ok := r.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, errors.New("hijack not supported")
+	}
+	r.code = http.StatusSwitchingProtocols
+	return hj.Hijack()
+}
+
+func logRequests(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+			h.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, code: 200}
+		h.ServeHTTP(rec, r)
+		// Never log headers: they carry tokens.
+		slog.Debug("http", "method", r.Method, "path", r.URL.Path, "code", rec.code, "dur", time.Since(start))
+	})
+}
+
+// ---- pairing (SPEC §4.1) ----
+
+const (
+	pairMaxFailures = 10
+	pairWindow      = time.Minute
+)
+
+func (s *Server) pairRateLimited() bool {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	cutoff := time.Now().Add(-pairWindow)
+	kept := s.pairFailures[:0]
+	for _, t := range s.pairFailures {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
+	}
+	s.pairFailures = kept
+	return len(kept) >= pairMaxFailures
+}
+
+func (s *Server) pairFailed() {
+	s.pairMu.Lock()
+	s.pairFailures = append(s.pairFailures, time.Now())
+	s.pairMu.Unlock()
+}
+
+func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
+	if s.pairRateLimited() {
+		writeError(w, http.StatusTooManyRequests, "too many failed pairing attempts; wait a minute")
+		return
+	}
+	var req protocol.PairRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	_, raw, err := signing.ParsePublicKey(req.AdminPublicKey)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "adminPublicKey must be a base64 X9.63 P-256 public key")
+		return
+	}
+	name := strings.TrimSpace(req.DeviceName)
+	if name == "" || len(name) > 100 {
+		writeError(w, http.StatusBadRequest, "deviceName is required (max 100 characters)")
+		return
+	}
+	keyID := signing.KeyID(raw)
+	token, rec := auth.NewToken(auth.PrefixAdmin)
+	now := s.Clock.Now()
+	approved, err := s.Store.Pair(r.Context(), store.PairParams{
+		Now: now, VerifyCode: func(c store.TokenRecord) bool { return auth.VerifyCode(c, req.Code) },
+		Key: store.AdminKey{KeyID: keyID, PublicKey: req.AdminPublicKey, DeviceName: name}, Token: rec,
+	})
+	if errors.Is(err, store.ErrTokenInvalid) {
+		s.pairFailed()
+		writeError(w, http.StatusUnauthorized, "invalid or expired pairing code")
+		return
+	} else if err != nil {
+		internalError(w, err)
+		return
+	}
+	summary := "approved"
+	if !approved {
+		summary = "pending approval"
+	}
+	s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: fmt.Sprintf("%s (%s)", name, keyID[:8]), Action: "admin.pair", Targets: []string{}, Summary: &summary})
+	slog.Info("admin device paired", "device", name, "keyId", keyID, "approved", approved)
+	writeJSON(w, http.StatusCreated, protocol.PairResponse{AdminToken: token, AdminKeyID: keyID, HubID: s.Commands.HubID, Approved: approved})
+}
+
+func (s *Server) adminKeys(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.Commands.ApprovedKeys(r.Context()))
+}
+
+// ---- commands ----
+
+func cmdError(w http.ResponseWriter, err error) {
+	var ce *commands.Error
+	if errors.As(err, &ce) {
+		writeError(w, ce.Status, ce.Msg)
+		return
+	}
+	internalError(w, err)
+}
+
+func (s *Server) createCommands(w http.ResponseWriter, r *http.Request) {
+	var req protocol.CommandsRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	resp, err := s.Commands.Create(r.Context(), req)
+	if err != nil {
+		cmdError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, resp)
+}
+
+func (s *Server) listCommands(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	cmds, err := s.Store.ListCommands(r.Context(), store.CommandFilter{MachineID: q.Get("machineId"), BatchID: q.Get("batchId"), Limit: limit})
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := make([]protocol.CommandRecord, len(cmds))
+	for i, c := range cmds {
+		out[i] = commands.Record(c)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) getCommand(w http.ResponseWriter, r *http.Request) {
+	c, err := s.Store.GetCommand(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "command not found")
+		return
+	} else if err != nil {
+		internalError(w, err)
+		return
+	}
+	stdout, stderr, err := s.Store.GetOutput(r.Context(), c.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, protocol.CommandDetail{Command: commands.Record(c), Stdout: stdout, Stderr: stderr})
+}
+
+func (s *Server) cancelCommand(w http.ResponseWriter, r *http.Request) {
+	var signed protocol.Signed
+	if !decode(w, r, &signed) {
+		return
+	}
+	rec, err := s.Commands.Cancel(r.Context(), r.PathValue("id"), signed)
+	if err != nil {
+		cmdError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rec)
+}
+
+func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	entries, err := s.Store.ListAudit(r.Context(), limit)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := make([]protocol.AuditEntry, len(entries))
+	for i, a := range entries {
+		targets := a.Targets
+		if targets == nil {
+			targets = []string{}
+		}
+		out[i] = protocol.AuditEntry{ID: a.ID, At: a.At, Actor: a.Actor, Action: a.Action, Targets: targets, Kind: a.Kind, Args: a.Args, Summary: a.Summary}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ---- settings ----
+
+func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.Settings.Get())
+}
+
+func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
+	var h protocol.HubSettings
+	if !decode(w, r, &h) {
+		return
+	}
+	if err := s.Settings.Put(h); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	actor, _ := s.Admin.Authenticate(r)
+	b, _ := json.Marshal(h)
+	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "settings.update", Targets: []string{}, Args: b})
+	writeJSON(w, http.StatusOK, h)
+}
+
+// hubInfo describes the hub for the Add Machine flow.
+// Tailnet is the hub's Tailscale node (internal/hub/tailnet).
+type Tailnet interface {
+	Status() protocol.TailscaleStatus
+	Enable(ctx context.Context) error
+	Disable(ctx context.Context, signOut bool) error
+}
+
+func (s *Server) tailscaleStatus(w http.ResponseWriter, r *http.Request) {
+	if s.Tailnet == nil {
+		writeJSON(w, http.StatusOK, protocol.TailscaleStatus{State: "off"})
+		return
+	}
+	writeJSON(w, http.StatusOK, s.Tailnet.Status())
+}
+
+func (s *Server) tailscaleEnable(w http.ResponseWriter, r *http.Request) {
+	if s.Tailnet == nil {
+		writeError(w, http.StatusNotImplemented, "Tailscale is not available in this hub")
+		return
+	}
+	// The node outlives the request: start it on the hub's context, not r's.
+	if err := s.Tailnet.Enable(context.WithoutCancel(r.Context())); err != nil {
+		writeError(w, http.StatusInternalServerError, "start Tailscale: "+err.Error())
+		return
+	}
+	actor, _ := s.Admin.Authenticate(r)
+	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "tailscale.enable", Targets: []string{}})
+	writeJSON(w, http.StatusOK, s.Tailnet.Status())
+}
+
+func (s *Server) tailscaleDisable(w http.ResponseWriter, r *http.Request) {
+	if s.Tailnet == nil {
+		writeJSON(w, http.StatusOK, protocol.TailscaleStatus{State: "off"})
+		return
+	}
+	var req protocol.TailscaleDisableRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := s.Tailnet.Disable(r.Context(), req.SignOut); err != nil {
+		writeError(w, http.StatusInternalServerError, "stop Tailscale: "+err.Error())
+		return
+	}
+	actor, _ := s.Admin.Authenticate(r)
+	action := "tailscale.disable"
+	if req.SignOut {
+		action = "tailscale.signOut"
+	}
+	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: action, Targets: []string{}})
+	writeJSON(w, http.StatusOK, s.Tailnet.Status())
+}
+
+func (s *Server) hubInfo(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"hubId": s.Commands.HubID, "fingerprint": s.Fingerprint, "publicURL": s.PublicURL, "adminKeys": s.Commands.ApprovedKeys(r.Context())})
+}

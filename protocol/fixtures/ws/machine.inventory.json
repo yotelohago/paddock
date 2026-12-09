@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "type": "machine.inventory",
+  "id": "01JEKZ0000000000000000EV03",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": { "machineId": "01JEKY000000000000000MAC01", "collectedAt": "2026-12-07T21:59:41Z" }
+}

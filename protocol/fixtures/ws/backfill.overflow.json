@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "backfill",
+  "id": "01JEKZ0000000000000000BF02",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "dropped": 3120,
+    "records": []
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "machineDetail.schema.json", "title": "GET /api/v1/machines/{id}",
+  "type": "object", "required": ["machine", "inventory"], "additionalProperties": false,
+  "properties": {
+    "machine": { "$ref": "machine.schema.json" },
+    "inventory": { "oneOf": [{ "$ref": "inventory.schema.json" }, { "type": "null" }] }
+  }
+}

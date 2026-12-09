@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "signed.schema.json",
+  "title": "Signed envelope for a batch or a cancel (SPEC §10)",
+  "description": "signature = ECDSA P-256 / SHA-256 over the exact bytes of base64-decoded payload, DER-encoded. Never re-serialize the payload: verify the bytes, then parse them.",
+  "type": "object",
+  "required": [
+    "payload",
+    "keyId",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "payload": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "minLength": 1
+    },
+    "keyId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "hex of the first 16 bytes of SHA-256 over the 65-byte X9.63 public key"
+    },
+    "signature": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "minLength": 1
+    }
+  }
+}
