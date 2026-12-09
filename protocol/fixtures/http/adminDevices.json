@@ -1,0 +1,27 @@
+{
+  "keySetVersion": 1,
+  "devices": [
+    {
+      "keyId": "417f2c30990867ca1839e5b6ae927999",
+      "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+      "deviceName": "Alex's MacBook Air",
+      "status": "approved",
+      "createdAt": "2026-12-07T21:00:00Z"
+    },
+    {
+      "keyId": "f910a1a5d3f655e65094e1d1281bf262",
+      "publicKey": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=",
+      "deviceName": "Alex's Mac mini",
+      "status": "approved",
+      "createdAt": "2026-12-07T21:50:00Z"
+    },
+    {
+      "keyId": "0123456789abcdef0123456789abcdef",
+      "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+      "deviceName": "Old iMac",
+      "status": "revoked",
+      "createdAt": "2026-12-01T10:00:00Z",
+      "revokedAt": "2026-12-05T10:00:00Z"
+    }
+  ]
+}

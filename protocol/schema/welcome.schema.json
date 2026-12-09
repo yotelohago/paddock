@@ -28,6 +28,30 @@
       "items": {
         "$ref": "adminKey.schema.json"
       }
+    },
+    "keySet": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "payload",
+        "keyId",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "payload": {
+          "type": "string"
+        },
+        "keyId": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        }
+      },
+      "description": "latest signed admin key set (§10), if any"
     }
   }
 }

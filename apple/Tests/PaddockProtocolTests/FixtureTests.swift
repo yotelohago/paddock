@@ -56,6 +56,7 @@ final class FixtureTests: XCTestCase {
             case "alarm": try assertRoundTrip(try decode(Alarm.self, data, url), data, url)
             case "alarmActionRequest": try assertRoundTrip(try decode(AlarmActionRequest.self, data, url), data, url)
             case "alarmEvent": try assertRoundTrip(try decode(AlarmEvent.self, data, url), data, url)
+            case "adminDevices": try assertRoundTrip(try decode(AdminDevices.self, data, url), data, url)
             case let name: XCTFail("no Swift type for http fixture \(name ?? "?")")
             }
         }

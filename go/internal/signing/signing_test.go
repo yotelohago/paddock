@@ -92,3 +92,30 @@ func TestCheckWindow(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestKeySetVector(t *testing.T) {
+	v := load(t, "keyset.json")
+	kr, err := NewKeyring([]protocol.AdminKey{{KeyID: v.KeyID, PublicKey: v.PublicKey}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := kr.VerifyKeySet(v.Signed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Version != 1 || len(p.Keys) != 2 || p.HubID != "hub_7f3c9a1e2b4d4e6f" || p.Keys[1].DeviceName != "Alex's Mac mini" {
+		t.Fatalf("%+v", p)
+	}
+	// Domain separation both ways.
+	if _, err := kr.VerifyBatch(v.Signed); !errors.Is(err, ErrWrongType) {
+		t.Fatalf("key set accepted as a batch: %v", err)
+	}
+	if _, err := kr.VerifyKeySet(load(t, "batch.json").Signed); !errors.Is(err, ErrWrongType) {
+		t.Fatalf("batch accepted as a key set: %v", err)
+	}
+	// Only a trusted key can sign it: the second Mac's key alone can't approve itself.
+	other, _ := NewKeyring(p.Keys[1:])
+	if _, err := other.VerifyKeySet(v.Signed); !errors.Is(err, ErrUnknownKey) {
+		t.Fatalf("signed by an untrusted key: %v", err)
+	}
+}

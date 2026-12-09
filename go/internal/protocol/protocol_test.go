@@ -126,6 +126,8 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &AlarmActionRequest{}
 			case "alarmEvent":
 				v = &AlarmEvent{}
+			case "adminDevices":
+				v = &AdminDevices{}
 			default:
 				t.Fatalf("no Go type for http fixture %q", name)
 			}

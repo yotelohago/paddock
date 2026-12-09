@@ -131,6 +131,9 @@ func (a *Agent) runSession(ctx context.Context) error {
 	}
 	a.Buffer.Ack(w.AckSeq)
 	a.applyWelcomeTrust(w)
+	if w.KeySet != nil {
+		a.applyKeySet(*w.KeySet)
+	}
 	a.mu.Lock()
 	a.sentUpTo, a.session = w.AckSeq, s
 	a.mu.Unlock()
@@ -191,6 +194,11 @@ func (a *Agent) readLoop(ctx context.Context, s *session) error {
 			var c protocol.Cancel
 			if json.Unmarshal(env.Payload, &c) == nil {
 				go a.handleCancel(c)
+			}
+		case protocol.TypeAdminKeys:
+			var u protocol.AdminKeysUpdate
+			if json.Unmarshal(env.Payload, &u) == nil {
+				a.applyKeySet(u.KeySet)
 			}
 		}
 	}

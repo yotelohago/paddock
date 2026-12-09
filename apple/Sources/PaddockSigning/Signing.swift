@@ -138,6 +138,11 @@ public enum CommandSigning {
         try await signPayload(cancel, signer: signer, reason: reason)
     }
 
+    /// Signs an admin key set (approve or remove an admin Mac).
+    public static func sign(_ keySet: KeySetPayload, with signer: AdminSigner, reason: String) async throws -> Signed {
+        try await signPayload(keySet, signer: signer, reason: reason)
+    }
+
     /// Signs several batches (one per hub) with a single prompt.
     public static func signAll(_ batches: [BatchPayload], with signer: AdminSigner, reason: String) async throws -> [Signed] {
         let enc = PaddockJSON.makeEncoder()

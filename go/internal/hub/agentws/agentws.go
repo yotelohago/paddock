@@ -92,6 +92,23 @@ func (h *Handler) Send(machineID, typ string, payload any) bool {
 	return true
 }
 
+// Broadcast sends a message to every connected agent; it returns how many got it.
+func (h *Handler) Broadcast(typ string, payload any) int {
+	h.mu.Lock()
+	ids := make([]string, 0, len(h.sessions))
+	for id := range h.sessions {
+		ids = append(ids, id)
+	}
+	h.mu.Unlock()
+	n := 0
+	for _, id := range ids {
+		if h.Send(id, typ, payload) {
+			n++
+		}
+	}
+	return n
+}
+
 // Connected reports whether a machine has an open session.
 func (h *Handler) Connected(machineID string) bool {
 	h.mu.Lock()
@@ -283,8 +300,12 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		}
 		s.hello = true
 		h.publishMachine(ctx, m)
+		_, keySet, err := h.Store.CurrentKeySet(ctx)
+		if err != nil {
+			return err
+		}
 		if err := s.Send(ctx, protocol.TypeWelcome, protocol.Welcome{AckSeq: ackSeq, ServerTime: now,
-			HubID: h.Commands.HubID, AdminKeys: h.Commands.ApprovedKeys(ctx)}); err != nil {
+			HubID: h.Commands.HubID, AdminKeys: h.Commands.ApprovedKeys(ctx), KeySet: keySet}); err != nil {
 			return err
 		}
 		go h.Commands.DeliverQueued(context.WithoutCancel(ctx), id)

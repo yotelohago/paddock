@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "adminKeys.schema.json",
+  "title": "adminKeys (hub -> agent): a new signed admin key set; agents apply it only if signed by a key they trust, for their hub, and newer",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "keySet"
+  ],
+  "properties": {
+    "keySet": {
+      "type": "object",
+      "required": [
+        "payload",
+        "keyId",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "payload": {
+          "type": "string"
+        },
+        "keyId": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
