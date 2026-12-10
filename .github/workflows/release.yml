@@ -43,3 +43,39 @@ jobs:
             dist/*.apk
             dist/checksums.txt
           retention-days: 7
+
+  msi:
+    # Windows installers, built with WiX on Windows and added to the same release.
+    needs: release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - run: dotnet tool install --global wix --version 5.0.2
+      - name: Build MSIs
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME -replace '^v', '' } else { '0.0.0-snapshot' }
+          $env:CGO_ENABLED = '0'
+          foreach ($a in @(@{go='amd64'; wix='x64'}, @{go='arm64'; wix='arm64'})) {
+            $env:GOARCH = $a.go
+            go -C go build -trimpath -ldflags "-s -w -X github.com/yotelohago/paddock/go/internal/agent.Version=$version" -o "../build/$($a.go)/paddock.exe" ./cmd/paddock
+            ./packaging/windows/build.ps1 -Version $version -Arch $a.wix -Exe "build/$($a.go)/paddock.exe" -Out dist
+          }
+          Get-ChildItem dist/*.msi | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii dist/checksums-msi.txt
+      - name: Add to the draft release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload $env:GITHUB_REF_NAME (Get-ChildItem dist/*.msi).FullName dist/checksums-msi.txt --clobber
+      - name: Keep snapshot MSIs
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-msi
+          path: dist/*
+          retention-days: 7
