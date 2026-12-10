@@ -115,12 +115,51 @@ func setupLogTo(w io.Writer, json bool, level string) *slog.Logger {
 }
 
 func hubRun(ctx context.Context) error {
+	// Settings in <data dir>/hub.env override the environment: the Mac app's
+	// "This Mac" hub is a LaunchAgent whose plist can't change, so the app
+	// writes its choices (e.g. listen on the LAN) there.
+	if err := loadHubEnv(filepath.Join(filepath.Dir(hubDBPath()), "hub.env")); err != nil {
+		return err
+	}
 	cfg, err := config.FromEnv()
-	setupLog(true, cfg.LogLevel)
+	var out io.Writer = os.Stderr
+	if p := os.Getenv("PADDOCK_LOG_FILE"); p != "" {
+		w, lerr := newRotatingLog(config.ExpandHome(p), 10<<20)
+		if lerr != nil {
+			return lerr
+		}
+		defer w.Close()
+		out = w
+	}
+	setupLogTo(out, true, cfg.LogLevel)
 	if err != nil {
 		return err
 	}
 	return server.Run(ctx, cfg)
+}
+
+// loadHubEnv applies PADDOCK_* settings from a KEY=VALUE file (missing file: nothing to do).
+func loadHubEnv(path string) error {
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for i, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		k = strings.TrimSpace(k)
+		if !ok || !strings.HasPrefix(k, "PADDOCK_") || k == "PADDOCK_DB_PATH" {
+			return fmt.Errorf("%s:%d: expected PADDOCK_NAME=value", path, i+1)
+		}
+		os.Setenv(k, strings.Trim(strings.TrimSpace(v), `"'`))
+	}
+	return nil
 }
 
 func hubPairingCode(ctx context.Context) error {
