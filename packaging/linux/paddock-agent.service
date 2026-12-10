@@ -1,0 +1,14 @@
+[Unit]
+Description=Paddock agent
+Documentation=https://github.com/yotelohago/paddock
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Runs as root: it runs signed commands (updates, reboot, scripts as chosen users).
+ExecStart=/usr/bin/paddock agent run
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
