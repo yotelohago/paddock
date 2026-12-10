@@ -73,3 +73,37 @@ func (s *SQLite) DeclineAdminKey(ctx context.Context, keyID string, now time.Tim
 	}
 	return nil
 }
+
+// ResetAdminKeys is the recovery path when no approved admin Mac is left
+// (lost, replaced, or its key became unusable). It runs from the hub's own
+// machine (`paddock hub admins reset`), whose owner already controls the hub:
+// the given paired keys become the only approved ones; all others are revoked
+// (and with them their admin tokens). Agents still need `paddock agent trust
+// reset` on each machine: the hub can't make them trust a key.
+func (s *SQLite) ResetAdminKeys(ctx context.Context, keep []string, now time.Time) error {
+	if len(keep) == 0 {
+		return ErrConflict
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(keep)), ",")
+	args := make([]any, len(keep))
+	for i, k := range keep {
+		args[i] = k
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE admin_keys SET approved = 1, revoked_at = NULL WHERE key_id IN (`+ph+`)`, args...)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); int(n) != len(keep) {
+		return ErrNotFound // a key isn't paired with this hub
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET approved = 0, revoked_at = ? WHERE key_id NOT IN (`+ph+`) AND (approved = 1 OR revoked_at IS NULL)`,
+		append([]any{ms(now)}, args...)...); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

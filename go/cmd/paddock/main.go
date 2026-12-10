@@ -30,10 +30,12 @@ const usage = `usage:
   paddock hub fingerprint [--raw]       print the hub's TLS key fingerprint (pin it on agents)
   paddock hub backup [--out FILE]       write an encrypted backup (database, hub key, settings)
   paddock hub restore [--force] FILE    restore a backup into the data directory (hub stopped)
+  paddock hub admins [reset --approve ID]   list admin Macs; recovery: make ID the only approved one
   paddock agent run [--dir D]           run the agent
   paddock agent enroll --hub URL --token T [--hub-fingerprint FP] [--admin-keys ID,ID] [--dir D]
   paddock agent status [--dir D]        show config, enrollment and buffer state
   paddock agent collect [--json]        collect and print inventory
+  paddock agent trust reset --admin-keys ID   recovery: trust only these admin keys (from this machine's hub)
   paddock agent service install|uninstall|start|stop|status   (Windows) manage the Paddock service
   paddock version
 
@@ -63,6 +65,10 @@ func main() {
 		err = hubBackup(ctx, os.Args[3:])
 	case "hub restore":
 		err = hubRestore(os.Args[3:])
+	case "hub admins":
+		err = hubAdmins(ctx, os.Args[3:])
+	case "agent trust":
+		err = agentTrust(ctx, os.Args[3:])
 	case "agent run":
 		err = agentRun(ctx, os.Args[3:])
 	case "agent enroll":

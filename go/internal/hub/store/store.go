@@ -184,6 +184,7 @@ type Store interface {
 	// ApplyKeySet stores set `version` (must be the current version + 1) and makes
 	// exactly `keep` the approved keys: others that were approved are revoked.
 	ApplyKeySet(ctx context.Context, version int, signed protocol.Signed, keep []string, now time.Time) error
+	ResetAdminKeys(ctx context.Context, keep []string, now time.Time) error
 	// DeclineAdminKey revokes a pending (never approved) key.
 	DeclineAdminKey(ctx context.Context, keyID string, now time.Time) error
 

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -120,5 +121,56 @@ func TestAdminDeviceApprovalAndRemoval(t *testing.T) {
 	}
 	if !strings.HasPrefix(strings.Join(got, ","), "admin.decline,admin.pair,admin.keyset,admin.keyset") {
 		t.Fatalf("audit: %v", got)
+	}
+}
+
+// Recovery: the only approved Mac lost its key. A new Mac pairs (pending), the
+// hub owner runs `paddock hub admins reset`, and agents can fetch the approved
+// public keys to re-pin locally.
+func TestAdminKeysResetRecovery(t *testing.T) {
+	h := newHarness(t)
+	lost, fresh := newSigner(t), newSigner(t)
+	prLost := h.pair(t, lost, "Old key")
+	prFresh := h.pair(t, fresh, "Same Mac, new key")
+	if prFresh.Approved {
+		t.Fatal("a second key must start pending")
+	}
+	enr := enrollMachine(t, h, "HW-R")
+
+	var got struct {
+		HubID     string              `json:"hubId"`
+		AdminKeys []protocol.AdminKey `json:"adminKeys"`
+	}
+	if c := h.do("GET", "/agent/v1/admin-keys", "", nil, &got); c != 401 {
+		t.Fatalf("no agent token: %d", c)
+	}
+	if c := h.do("GET", "/agent/v1/admin-keys", prLost.AdminToken, nil, &got); c != 401 {
+		t.Fatalf("an admin token is not an agent token: %d", c)
+	}
+
+	ctx := context.Background()
+	if err := h.st.ResetAdminKeys(ctx, []string{"not-paired"}, h.clock.Now()); err == nil {
+		t.Fatal("reset to an unpaired key")
+	}
+	if err := h.st.ResetAdminKeys(ctx, []string{fresh.keyID}, h.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if c := h.do("GET", "/agent/v1/admin-keys", enr.AgentToken, nil, &got); c != 200 || got.HubID != testHubID ||
+		len(got.AdminKeys) != 1 || got.AdminKeys[0].KeyID != fresh.keyID || got.AdminKeys[0].PublicKey != fresh.pub {
+		t.Fatalf("agent admin keys: %d %+v", c, got)
+	}
+	// The lost key is removed: its admin token no longer works.
+	if c := h.do("GET", "/api/v1/admin-devices", prLost.AdminToken, nil, nil); c != 401 {
+		t.Fatalf("lost key's token still works: %d", c)
+	}
+	var d protocol.AdminDevices
+	if c := h.do("GET", "/api/v1/admin-devices", prFresh.AdminToken, nil, &d); c != 200 {
+		t.Fatalf("fresh key: %d", c)
+	}
+	for _, dev := range d.Devices {
+		want := map[string]string{lost.keyID: "revoked", fresh.keyID: "approved"}[dev.KeyID]
+		if dev.Status != want {
+			t.Fatalf("%s: %s, want %s", dev.DeviceName, dev.Status, want)
+		}
 	}
 }
