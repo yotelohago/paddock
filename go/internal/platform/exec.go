@@ -7,14 +7,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"os/user"
-	"strconv"
+	"path/filepath"
 	"strings"
-	"syscall"
 )
-
-// extraPath covers tools installed outside a daemon's minimal PATH.
-var extraPath = []string{"/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"}
 
 // LookPath finds a tool on PATH or in common install locations.
 func LookPath(name string) (string, error) {
@@ -22,8 +17,8 @@ func LookPath(name string) (string, error) {
 		return p, nil
 	}
 	for _, dir := range extraPath {
-		p := dir + "/" + name
-		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0 {
+		p := filepath.Join(dir, name+exeSuffix)
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && executable(st) {
 			return p, nil
 		}
 	}
@@ -49,27 +44,8 @@ func Run(ctx context.Context, asUser string, name string, args ...string) ([]byt
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = []string{"PATH=" + strings.Join(extraPath, ":"), "LANG=C", "LC_ALL=C", "HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ANALYTICS=1"}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) } // whole group
-	if asUser != "" {
-		cur, _ := user.Current()
-		if cur == nil || cur.Username != asUser {
-			u, err := user.Lookup(asUser)
-			if err != nil {
-				return nil, err
-			}
-			if os.Geteuid() != 0 {
-				return nil, fmt.Errorf("running as %s requires root", asUser)
-			}
-			uid, _ := strconv.ParseUint(u.Uid, 10, 32)
-			gid, _ := strconv.ParseUint(u.Gid, 10, 32)
-			cmd.SysProcAttr.Credential = &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)}
-			cmd.Dir = u.HomeDir
-			cmd.Env = append(cmd.Env, "HOME="+u.HomeDir, "USER="+u.Username, "LOGNAME="+u.Username)
-		} else {
-			cmd.Env = append(cmd.Env, "HOME="+cur.HomeDir, "USER="+cur.Username)
-		}
+	if err := prepare(cmd, asUser); err != nil {
+		return nil, err
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

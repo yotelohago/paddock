@@ -13,7 +13,8 @@
     "os": {
       "enum": [
         "macos",
-        "linux"
+        "linux",
+        "windows"
       ]
     },
     "hostname": {

@@ -275,3 +275,43 @@ func ParseZypperListUpdates(out []byte) []protocol.SoftwareUpdate {
 	}
 	return ups
 }
+
+// ParseWindowsUpdates reads the JSON printed by the Windows Update query
+// script: an array (or, from older PowerShell, a single object) of
+// {id, title, kb, reboot, recommended}.
+func ParseWindowsUpdates(b []byte) ([]protocol.SoftwareUpdate, error) {
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 || string(b) == "null" {
+		return []protocol.SoftwareUpdate{}, nil
+	}
+	type wu struct {
+		ID          string `json:"id"`
+		Title       string `json:"title"`
+		KB          string `json:"kb"`
+		Reboot      bool   `json:"reboot"`
+		Recommended bool   `json:"recommended"`
+	}
+	var list []wu
+	if b[0] == '{' {
+		var one wu
+		if err := json.Unmarshal(b, &one); err != nil {
+			return nil, err
+		}
+		list = []wu{one}
+	} else if err := json.Unmarshal(b, &list); err != nil {
+		return nil, err
+	}
+	out := make([]protocol.SoftwareUpdate, 0, len(list))
+	for _, u := range list {
+		if u.ID == "" || u.Title == "" {
+			continue
+		}
+		su := protocol.SoftwareUpdate{Label: u.ID, Title: u.Title, RestartRequired: u.Reboot, Recommended: u.Recommended}
+		if u.KB != "" {
+			kb := "KB" + strings.ReplaceAll(u.KB, ",", ", KB")
+			su.Version = &kb
+		}
+		out = append(out, su)
+	}
+	return out, nil
+}

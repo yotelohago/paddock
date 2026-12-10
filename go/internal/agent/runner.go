@@ -8,14 +8,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -43,29 +40,11 @@ type Hooks struct {
 func defaultHooks() Hooks {
 	return Hooks{
 		PowerAction: func(ctx context.Context, action string) error {
-			var argv []string
-			switch {
-			case runtime.GOOS == "darwin" && action == "reboot":
-				argv = []string{"shutdown", "-r", "now"}
-			case runtime.GOOS == "darwin":
-				argv = []string{"shutdown", "-h", "now"}
-			case action == "reboot":
-				argv = []string{"systemctl", "reboot"}
-			default:
-				argv = []string{"systemctl", "poweroff"}
-			}
+			argv := powerArgv(action)
 			_, err := platform.Run(ctx, "", argv[0], argv[1:]...)
 			return err
 		},
-		Restart: func() {
-			exe, err := os.Executable()
-			if err == nil {
-				err = syscall.Exec(exe, os.Args, os.Environ())
-			}
-			// Exec only returns on failure; exiting lets launchd/systemd restart us.
-			fmt.Fprintln(os.Stderr, "re-exec failed, exiting for the service manager to restart:", err)
-			os.Exit(75)
-		},
+		Restart: restartSelf,
 	}
 }
 
@@ -229,6 +208,15 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 		if !o.All && len(o.Labels) == 0 {
 			return failed("args.labels or args.all is required")
 		}
+		if runtime.GOOS == "windows" {
+			res := r.installWindowsUpdates(ctx, v, o.Labels, o.All)
+			a.invalidateUpdates()
+			signal(a.invReq)
+			if res.status == protocol.CmdSucceeded && o.Restart {
+				res.afterSend = func() { r.power("reboot", 5*time.Second) }
+			}
+			return res
+		}
 		argv, env := installArgv(o.Labels, o.All, o.Restart)
 		if argv == nil {
 			return failed("no supported package manager")
@@ -266,6 +254,9 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 		return res
 
 	case protocol.KindLockScreen:
+		if runtime.GOOS == "windows" {
+			return failed("lockScreen is not supported on Windows yet")
+		}
 		if runtime.GOOS == "darwin" {
 			return r.runArgv(ctx, v, "", []string{"pmset", "displaysleepnow"})
 		}
@@ -406,10 +397,7 @@ func (r *runner) applyConfig(v verified, args map[string]json.RawMessage) cmdRes
 
 func (r *runner) runScript(ctx context.Context, v verified, script, shell string) cmdResult {
 	if shell == "" {
-		shell = "/bin/sh"
-		if runtime.GOOS == "darwin" {
-			shell = "/bin/zsh"
-		}
+		shell = defaultShell()
 	}
 	if !filepath.IsAbs(shell) {
 		return failed("args.shell must be an absolute path")
@@ -423,21 +411,19 @@ func (r *runner) runScript(ctx context.Context, v verified, script, shell string
 	}
 	// The script goes to a private temp file and is passed as an argument: never
 	// interpolated into a command line (SPEC §6, §10).
-	dir, err := os.MkdirTemp("", "paddock-cmd-")
+	dir, err := privateTempDir()
 	if err != nil {
 		return failed("temp dir: %v", err)
 	}
 	defer os.RemoveAll(dir)
-	path := filepath.Join(dir, "script")
+	path := filepath.Join(dir, scriptFileName(shell))
 	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
 		return failed("write script: %v", err)
 	}
-	if cred != nil {
-		os.Chown(dir, int(cred.Uid), int(cred.Gid))
-		os.Chown(path, int(cred.Uid), int(cred.Gid))
+	if err := giveTo(cred, dir, path); err != nil {
+		return failed("%v", err)
 	}
-	cmd := exec.Command(shell, path)
-	return r.runCmd(ctx, v, cmd, cred, home, uname, nil)
+	return r.runCmd(ctx, v, scriptCommand(shell, path), cred, home, uname, nil)
 }
 
 func (r *runner) runArgv(ctx context.Context, v verified, asUser string, argv []string) cmdResult {
@@ -460,50 +446,13 @@ func (r *runner) runArgvEnv(ctx context.Context, v verified, asUser string, argv
 	return r.runCmd(ctx, v, exec.Command(path, argv[1:]...), cred, home, uname, env)
 }
 
-// resolveUser maps runAs to process credentials. nil cred = run as the agent itself.
-func (r *runner) resolveUser(ctx context.Context, runAs string) (*syscall.Credential, string, string, *cmdResult) {
-	cur, _ := user.Current()
-	name := runAs
-	switch runAs {
-	case "", "root":
-		if os.Geteuid() != 0 {
-			res := failed("runAs root requires the agent to run as root (it runs as %s)", cur.Username)
-			return nil, "", "", &res
-		}
-		return nil, "/var/root", "root", nil
-	case "consoleUser":
-		s, _ := r.a.Platform.Sample(ctx)
-		if s.ConsoleUser == nil {
-			res := failed("noConsoleUser: nobody is logged in")
-			return nil, "", "", &res
-		}
-		name = *s.ConsoleUser
-	}
-	u, err := user.Lookup(name)
-	if err != nil {
-		res := failed("unknown user %s", name)
-		return nil, "", "", &res
-	}
-	if cur != nil && cur.Uid == u.Uid {
-		return nil, u.HomeDir, u.Username, nil
-	}
-	if os.Geteuid() != 0 {
-		res := failed("running as %s requires the agent to run as root", name)
-		return nil, "", "", &res
-	}
-	uid, _ := strconv.ParseUint(u.Uid, 10, 32)
-	gid, _ := strconv.ParseUint(u.Gid, 10, 32)
-	return &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)}, u.HomeDir, u.Username, nil
-}
-
-func (r *runner) runCmd(ctx context.Context, v verified, cmd *exec.Cmd, cred *syscall.Credential, home, uname string, env []string) cmdResult {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Credential: cred}
-	cmd.Env = append([]string{"PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "LANG=" + utf8Locale(),
-		"HOME=" + home, "USER=" + uname, "LOGNAME=" + uname}, env...)
+func (r *runner) runCmd(ctx context.Context, v verified, cmd *exec.Cmd, cred *credential, home, uname string, env []string) cmdResult {
+	setProcAttr(cmd, cred)
+	cmd.Env = append(baseEnv(home, uname), env...)
 	if st, err := os.Stat(home); err == nil && st.IsDir() {
 		cmd.Dir = home
 	} else {
-		cmd.Dir = "/"
+		cmd.Dir = rootDir()
 	}
 	stdout, _ := cmd.StdoutPipe()
 	stderr, _ := cmd.StderrPipe()
@@ -525,12 +474,11 @@ func (r *runner) runCmd(ctx context.Context, v verified, cmd *exec.Cmd, cred *sy
 	case waitErr = <-done:
 	case <-ctx.Done():
 		timedOut = errors.Is(ctx.Err(), context.DeadlineExceeded)
-		pg := -cmd.Process.Pid
-		syscall.Kill(pg, syscall.SIGTERM)
+		terminate(cmd)
 		select {
 		case waitErr = <-done:
 		case <-time.After(killGrace):
-			syscall.Kill(pg, syscall.SIGKILL)
+			kill(cmd)
 			waitErr = <-done
 		}
 	}

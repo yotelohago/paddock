@@ -179,7 +179,7 @@ public struct Envelope: Codable, Sendable, Hashable {
 // MARK: - agent -> hub
 
 public enum OSKind: String, LenientStringEnum {
-    case macos, linux, unknown
+    case macos, linux, windows, unknown
     public static var unknownCase: Self { .unknown }
 }
 
