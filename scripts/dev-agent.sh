@@ -125,6 +125,7 @@ cmd_install() {
 
 cmd_update() {
   [[ -f "$PLIST" ]] || die "not installed: run scripts/dev-agent.sh install"
+  remove_old_labels
   build
   install_binary
   sudo launchctl kickstart -k "system/$LABEL"
