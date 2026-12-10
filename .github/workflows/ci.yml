@@ -41,6 +41,31 @@ jobs:
             echo "== $t"; CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/paddock
           done
 
+  msi:
+    name: Windows MSI
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - run: dotnet tool install --global wix --version 5.0.2
+      - name: Build MSIs
+        shell: pwsh
+        run: |
+          $env:CGO_ENABLED = '0'
+          foreach ($a in @(@{go='amd64'; wix='x64'}, @{go='arm64'; wix='arm64'})) {
+            $env:GOARCH = $a.go
+            go -C go build -trimpath -ldflags "-s -w -X github.com/yotelohago/paddock/go/internal/agent.Version=0.0.0-ci" -o "../build/$($a.go)/paddock.exe" ./cmd/paddock
+            ./packaging/windows/build.ps1 -Version 0.0.0-ci -Arch $a.wix -Exe "build/$($a.go)/paddock.exe" -Out dist
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msi
+          path: dist/*.msi
+          retention-days: 7
+
   swift:
     name: Swift packages
     runs-on: macos-latest
