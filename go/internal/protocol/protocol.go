@@ -56,8 +56,9 @@ func NewEnvelope(typ string, ts time.Time, payload any) (Envelope, error) {
 // ---- agent -> hub ----
 
 const (
-	OSMacOS = "macos"
-	OSLinux = "linux"
+	OSMacOS   = "macos"
+	OSLinux   = "linux"
+	OSWindows = "windows"
 )
 
 type Hello struct {

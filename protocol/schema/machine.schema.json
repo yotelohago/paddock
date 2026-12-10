@@ -259,6 +259,7 @@
       "enum": [
         "macos",
         "linux",
+        "windows",
         null
       ]
     }

@@ -42,11 +42,22 @@ func DefaultPaths(dir string) Paths {
 	if dir != "" {
 		return Paths{ConfigFile: filepath.Join(dir, "agent.json"), StateDir: filepath.Join(dir, "state")}
 	}
+	if runtime.GOOS == "windows" {
+		base := filepath.Join(programData(), "Paddock")
+		return Paths{ConfigFile: filepath.Join(base, "agent.json"), StateDir: filepath.Join(base, "state")}
+	}
 	if runtime.GOOS == "darwin" {
 		base := "/Library/Application Support/Paddock"
 		return Paths{ConfigFile: filepath.Join(base, "agent.json"), StateDir: filepath.Join(base, "state")}
 	}
 	return Paths{ConfigFile: "/etc/paddock/agent.json", StateDir: "/var/lib/paddock"}
+}
+
+func programData() string {
+	if d := os.Getenv("ProgramData"); d != "" {
+		return d
+	}
+	return `C:\ProgramData`
 }
 
 // LoadConfig reads agent.json, filling defaults for missing fields.

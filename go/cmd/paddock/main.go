@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -33,6 +34,7 @@ const usage = `usage:
   paddock agent enroll --hub URL --token T [--hub-fingerprint FP] [--admin-keys ID,ID] [--dir D]
   paddock agent status [--dir D]        show config, enrollment and buffer state
   paddock agent collect [--json]        collect and print inventory
+  paddock agent service install|uninstall|start|stop|status   (Windows) manage the Paddock service
   paddock version
 
 --dir keeps config and state under D (development, unprivileged).
@@ -42,6 +44,10 @@ func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
+	}
+	if os.Args[1]+" "+arg(2) == "agent run" && runningAsService() {
+		runService()
+		return
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -65,6 +71,8 @@ func main() {
 		err = agentStatus(os.Args[3:])
 	case "agent collect":
 		err = agentCollect(ctx, os.Args[3:])
+	case "agent service":
+		err = agentService(os.Args[3:])
 	default:
 		if os.Args[1] == "version" {
 			fmt.Println("paddock", agent.Version)
@@ -86,12 +94,14 @@ func arg(i int) string {
 	return ""
 }
 
-func setupLog(json bool, level string) *slog.Logger {
+func setupLog(json bool, level string) *slog.Logger { return setupLogTo(os.Stderr, json, level) }
+
+func setupLogTo(w io.Writer, json bool, level string) *slog.Logger {
 	var lv slog.Level
 	_ = lv.UnmarshalText([]byte(level))
-	var h slog.Handler = slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lv})
+	var h slog.Handler = slog.NewTextHandler(w, &slog.HandlerOptions{Level: lv})
 	if json {
-		h = slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: lv})
+		h = slog.NewJSONHandler(w, &slog.HandlerOptions{Level: lv})
 	}
 	l := slog.New(h)
 	slog.SetDefault(l)
@@ -168,6 +178,9 @@ func agentRun(ctx context.Context, args []string) error {
 		return err
 	}
 	log := setupLog(false, os.Getenv("PADDOCK_LOG_LEVEL"))
+	if err := agent.SecureDataDir(paths); err != nil {
+		return fmt.Errorf("secure data directory: %w", err)
+	}
 	cfg, err := agent.LoadConfig(paths.ConfigFile)
 	if err != nil {
 		return err
@@ -193,6 +206,9 @@ func agentEnroll(ctx context.Context, args []string) error {
 	setupLog(false, "info")
 	if hub == "" || token == "" {
 		return fmt.Errorf("--hub and --token are required")
+	}
+	if err := agent.SecureDataDir(paths); err != nil {
+		return fmt.Errorf("secure data directory: %w", err)
 	}
 	cfg, err := agent.LoadConfig(paths.ConfigFile)
 	if err != nil {
