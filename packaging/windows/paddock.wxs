@@ -24,7 +24,10 @@
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Paddock">
         <Component Id="AgentExe" Guid="*">
-          <File Id="PaddockExe" Source="$(var.ExePath)" Name="paddock.exe" KeyPath="yes" />
+          <!-- Go binaries carry no version resource: without DefaultVersion,
+               Windows Installer keeps an existing "modified" unversioned file
+               instead of replacing it on upgrade. -->
+          <File Id="PaddockExe" Source="$(var.ExePath)" Name="paddock.exe" KeyPath="yes" DefaultVersion="$(var.Version)" />
           <ServiceInstall Id="PaddockService" Name="Paddock" DisplayName="Paddock Agent"
                           Description="Reports this machine's status and inventory to your Paddock hub and runs commands signed by your admin Macs."
                           Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem"
