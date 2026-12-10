@@ -1,6 +1,10 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestPublicMode(t *testing.T) {
 	for _, tc := range []struct {
@@ -28,6 +32,18 @@ func TestPublicMode(t *testing.T) {
 		}
 		if tc.ok && (c.PublicURL != tc.wantURL || c.ACMEDirectory != tc.wantDir) {
 			t.Errorf("%q: url=%q dir=%q", tc.domain, c.PublicURL, c.ACMEDirectory)
+		}
+	}
+}
+
+func TestExpandHome(t *testing.T) {
+	home, _ := os.UserHomeDir()
+	if got := ExpandHome("~/Library/Paddock/hub/paddock.db"); got != filepath.Join(home, "Library/Paddock/hub/paddock.db") {
+		t.Fatal(got)
+	}
+	for _, p := range []string{"/var/lib/paddock-hub/paddock.db", "paddock.db", "~user/x", "a/~/b"} {
+		if ExpandHome(p) != p {
+			t.Fatalf("%s changed", p)
 		}
 	}
 }

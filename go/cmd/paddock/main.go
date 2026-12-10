@@ -124,10 +124,7 @@ func hubRun(ctx context.Context) error {
 }
 
 func hubPairingCode(ctx context.Context) error {
-	dbPath := os.Getenv("PADDOCK_DB_PATH")
-	if dbPath == "" {
-		dbPath = "paddock.db"
-	}
+	dbPath := hubDBPath()
 	st, err := store.OpenSQLite(ctx, dbPath)
 	if err != nil {
 		return err
@@ -150,10 +147,7 @@ func hubPairingCode(ctx context.Context) error {
 
 func hubFingerprint(args []string) error {
 	raw := len(args) > 0 && args[0] == "--raw"
-	dbPath := os.Getenv("PADDOCK_DB_PATH")
-	if dbPath == "" {
-		dbPath = "paddock.db"
-	}
+	dbPath := hubDBPath()
 	_, fp, err := tlspin.LoadOrCreate(filepath.Dir(dbPath))
 	if err != nil {
 		return err

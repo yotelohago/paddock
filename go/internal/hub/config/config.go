@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -28,7 +29,7 @@ type Config struct {
 func FromEnv() (Config, error) {
 	c := Config{
 		Listen:        env("PADDOCK_LISTEN", ":8080"),
-		DBPath:        env("PADDOCK_DB_PATH", "paddock.db"),
+		DBPath:        ExpandHome(env("PADDOCK_DB_PATH", "paddock.db")),
 		AdminToken:    os.Getenv("PADDOCK_ADMIN_TOKEN"),
 		PublicURL:     os.Getenv("PADDOCK_PUBLIC_URL"),
 		PublicDomain:  strings.ToLower(strings.TrimSuffix(strings.TrimSpace(os.Getenv("PADDOCK_PUBLIC_DOMAIN")), ".")),
@@ -128,4 +129,15 @@ func dur(k string, def time.Duration) (time.Duration, error) {
 		return 0, fmt.Errorf("%s: %w", k, err)
 	}
 	return d, nil
+}
+
+// ExpandHome turns a leading "~/" into the user's home directory: launchd and
+// systemd unit files can't expand it (the Mac app's "This Mac" hub uses it).
+func ExpandHome(p string) string {
+	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+	return p
 }
