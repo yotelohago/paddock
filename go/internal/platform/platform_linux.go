@@ -269,6 +269,12 @@ func (linux) Collectors(opts Options) []Collector {
 		collector{"system", defaultTimeout, collectSystemLinux},
 		collector{"disks", defaultTimeout, collectDisksLinux},
 		collector{"interfaces", defaultTimeout, collectInterfaces},
+		collector{"networkMounts", defaultTimeout, func(ctx context.Context, inv *protocol.Inventory) error {
+			ms := ParseProcMountsNetwork([]byte(readTrim("/proc/mounts")))
+			ProbeMounts(ms, statfsSize)
+			inv.NetworkMounts = ms
+			return nil
+		}},
 		collector{"virtualization", defaultTimeout, collectVirtLinux},
 		NewUpdatesCollector("softwareUpdates", 3*time.Minute, 6*time.Hour, linuxUpdates),
 		collector{"diskEncryption", defaultTimeout, func(ctx context.Context, inv *protocol.Inventory) error {
@@ -442,6 +448,14 @@ func collectDisksLinux(ctx context.Context, inv *protocol.Inventory) error {
 		inv.Disks = append(inv.Disks, protocol.Disk{Mount: f[1], TotalBytes: int64(st.Blocks) * int64(st.Bsize), FreeBytes: int64(st.Bavail) * int64(st.Bsize)})
 	}
 	return nil
+}
+
+func statfsSize(path string) (int64, int64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return 0, 0, err
+	}
+	return int64(st.Blocks) * int64(st.Bsize), int64(st.Bavail) * int64(st.Bsize), nil
 }
 
 func isTailscaleIface(name string, v4 []net.IP) bool {

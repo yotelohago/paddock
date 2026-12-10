@@ -134,6 +134,19 @@ type Disk struct {
 	FreeBytes  int64  `json:"freeBytes"`
 }
 
+// NetworkMount is a network or shared filesystem mounted on the machine
+// (NFS, SMB, AFP, WebDAV, SSHFS, a VM's host share…).
+type NetworkMount struct {
+	Type   string `json:"type"`   // nfs | smb | afp | webdav | sshfs | 9p | virtiofs | ceph | glusterfs | fuse | other
+	Source string `json:"source"` // server:/export, //server/share, \\server\share
+	Mount  string `json:"mount"`  // where it is mounted (a drive letter on Windows)
+	// Sizes are omitted when the share didn't answer in time.
+	TotalBytes *int64 `json:"totalBytes,omitempty"`
+	FreeBytes  *int64 `json:"freeBytes,omitempty"`
+	// NotResponding: asking the share for its size timed out (a hung mount).
+	NotResponding bool `json:"notResponding,omitempty"`
+}
+
 type Interface struct {
 	Name        string   `json:"name"`
 	IPv4        []string `json:"ipv4"`
@@ -189,6 +202,7 @@ type Inventory struct {
 	UptimeSec                int64             `json:"uptimeSec,omitempty"`
 	BootTime                 *time.Time        `json:"bootTime,omitempty"`
 	Disks                    []Disk            `json:"disks,omitempty"`
+	NetworkMounts            []NetworkMount    `json:"networkMounts,omitempty"`
 	Interfaces               []Interface       `json:"interfaces,omitempty"`
 	SoftwareUpdates          []SoftwareUpdate  `json:"softwareUpdates,omitempty"`
 	SoftwareUpdatesCheckedAt *time.Time        `json:"softwareUpdatesCheckedAt,omitempty"`

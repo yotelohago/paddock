@@ -29,6 +29,21 @@
         "freeBytes": 312456789012
       }
     ],
+    "networkMounts": [
+      {
+        "type": "nfs",
+        "source": "nas01:/exports/builds",
+        "mount": "/Volumes/builds",
+        "totalBytes": 2000000000000,
+        "freeBytes": 640000000000
+      },
+      {
+        "type": "smb",
+        "source": "//files.example/team",
+        "mount": "/Volumes/team",
+        "notResponding": true
+      }
+    ],
     "interfaces": [
       {
         "name": "en0",

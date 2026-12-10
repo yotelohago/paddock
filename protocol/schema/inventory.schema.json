@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "inventory.schema.json",
-  "title": "inventory (agent -> hub), SPEC §5",
+  "title": "inventory (agent -> hub), SPEC \u00a75",
   "type": "object",
   "required": [
     "agentVersion",
@@ -48,7 +48,7 @@
     },
     "arch": {
       "type": "string",
-      "description": "arm64 | x86_64 | …"
+      "description": "arm64 | x86_64 | \u2026"
     },
     "virtualization": {
       "$ref": "virtualization.schema.json"
@@ -88,6 +88,53 @@
           "freeBytes": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      }
+    },
+    "networkMounts": {
+      "type": "array",
+      "description": "Network and shared filesystems (NFS, SMB, AFP, WebDAV, SSHFS, VM host shares). Sizes are omitted when the share didn't answer in time.",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "source",
+          "mount"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "nfs",
+              "smb",
+              "afp",
+              "webdav",
+              "sshfs",
+              "9p",
+              "virtiofs",
+              "ceph",
+              "glusterfs",
+              "fuse",
+              "other"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "mount": {
+            "type": "string"
+          },
+          "totalBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "freeBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notResponding": {
+            "type": "boolean"
           }
         }
       }
