@@ -1,0 +1,66 @@
+<!--
+  Paddock agent MSI (WiX 5). Build: see packaging/windows/build.ps1.
+
+  Silent install with enrollment (Ansible win_package, SSM, Intune, GPO…):
+    msiexec /i paddock.msi /qn HUB_URL=https://hub:8080 ENROLL_TOKEN=et_… HUB_FINGERPRINT=… ADMIN_KEYS=…
+  Without HUB_URL/ENROLL_TOKEN it installs the service, which starts once the
+  machine is enrolled (`paddock agent enroll …`, then `sc start Paddock`).
+  Upgrades keep enrollment and state in %ProgramData%\Paddock; uninstall
+  removes the service and program files, not that state.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="Paddock Agent" Manufacturer="Paddock" Version="$(var.Version)"
+           UpgradeCode="6c1f4a2e-6a4f-4c0b-9a8f-0f2d6d1c7a51" Scope="perMachine" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer Paddock agent is already installed." Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="HUB_URL" Secure="yes" />
+    <Property Id="ENROLL_TOKEN" Secure="yes" Hidden="yes" />
+    <Property Id="HUB_FINGERPRINT" Secure="yes" />
+    <Property Id="ADMIN_KEYS" Secure="yes" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/yotelohago/paddock" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Paddock">
+        <Component Id="AgentExe" Guid="*">
+          <File Id="PaddockExe" Source="$(var.ExePath)" Name="paddock.exe" KeyPath="yes" />
+          <ServiceInstall Id="PaddockService" Name="Paddock" DisplayName="Paddock Agent"
+                          Description="Reports this machine's status and inventory to your Paddock hub and runs commands signed by your admin Macs."
+                          Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem"
+                          Arguments="agent run" Vital="yes">
+            <!-- Restart after a crash or a non-zero exit (e.g. applying a new config). -->
+            <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart"
+                                ThirdFailureActionType="restart" RestartServiceDelayInSeconds="5"
+                                ResetPeriodInDays="1" />
+          </ServiceInstall>
+          <!-- Started by the StartIfEnrolled action below, not here: an
+               unenrolled agent would just fail and be restarted. -->
+          <ServiceControl Id="PaddockServiceControl" Name="Paddock" Stop="both" Remove="uninstall" Wait="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <!-- Enroll when HUB_URL and ENROLL_TOKEN are given. CreateProcess-style
+         arguments to paddock.exe (no shell); paddock validates every value.
+         ENROLL_TOKEN is Hidden: not written to the MSI log. -->
+    <SetProperty Id="EnrollAgent" Before="EnrollAgent" Sequence="execute"
+                 Value="&quot;[INSTALLFOLDER]paddock.exe&quot; agent enroll --hub &quot;[HUB_URL]&quot; --token &quot;[ENROLL_TOKEN]&quot; --hub-fingerprint &quot;[HUB_FINGERPRINT]&quot; --admin-keys &quot;[ADMIN_KEYS]&quot;"
+                 Condition="HUB_URL AND ENROLL_TOKEN AND NOT REMOVE" />
+    <CustomAction Id="EnrollAgent" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
+
+    <!-- Start the service if this machine is (now) enrolled; on upgrades this
+         restarts it with the new binary. -->
+    <SetProperty Id="StartIfEnrolled" Before="StartIfEnrolled" Sequence="execute"
+                 Value="&quot;[INSTALLFOLDER]paddock.exe&quot; agent service start-if-enrolled"
+                 Condition="NOT REMOVE" />
+    <CustomAction Id="StartIfEnrolled" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="EnrollAgent" After="InstallServices" Condition="HUB_URL AND ENROLL_TOKEN AND NOT REMOVE" />
+      <Custom Action="StartIfEnrolled" After="EnrollAgent" Condition="NOT REMOVE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

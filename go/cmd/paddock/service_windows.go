@@ -200,7 +200,7 @@ var _ io.WriteCloser = (*rotatingLog)(nil)
 
 func agentService(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: paddock agent service install [--dir D] | uninstall | start | stop | status")
+		return errors.New("usage: paddock agent service install [--dir D] | uninstall | start | stop | status | start-if-enrolled")
 	}
 	switch args[0] {
 	case "install":
@@ -209,6 +209,18 @@ func agentService(args []string) error {
 		return serviceUninstall()
 	case "start":
 		return withService(func(s *mgr.Service) error { return s.Start() })
+	case "start-if-enrolled":
+		// Used by the MSI: start (or, after an upgrade, restart) the service
+		// only once this machine is enrolled.
+		paths := agent.DefaultPaths("")
+		if _, err := agent.LoadCredentials(paths); err != nil {
+			fmt.Println("not enrolled yet: the service starts after `paddock agent enroll …` and `sc start Paddock`")
+			return nil
+		}
+		return withService(func(s *mgr.Service) error {
+			stopAndWait(s)
+			return s.Start()
+		})
 	case "stop":
 		return withService(func(s *mgr.Service) error { return stopAndWait(s) })
 	case "status":
