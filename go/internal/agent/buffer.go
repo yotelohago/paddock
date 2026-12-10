@@ -230,7 +230,9 @@ func (b *Buffer) Close() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.appendF != nil {
-		return b.appendF.Close()
+		err := b.appendF.Close()
+		b.appendF = nil
+		return err
 	}
 	return nil
 }
