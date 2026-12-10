@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -229,6 +230,12 @@ func (a *Agent) applyWelcomeTrust(w protocol.Welcome) {
 func (a *Agent) applyKeySet(s protocol.Signed) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	// The hub resends its latest key set on every connect. One we already have
+	// (or an older one) is skipped before verifying: after a local trust reset
+	// its signer may no longer be trusted, and that's not worth an error.
+	if v, ok := keySetVersion(s); ok && v <= a.trust.KeySetVersion {
+		return false
+	}
 	kr, err := signing.NewKeyring(a.trust.AdminKeys)
 	if err != nil || len(kr) == 0 {
 		a.Log.Warn("ignoring admin key set: no trusted admin keys to check it with")
@@ -253,6 +260,22 @@ func (a *Agent) applyKeySet(s protocol.Signed) bool {
 	}
 	a.Log.Info("admin keys updated", "version", p.Version, "signedBy", s.KeyID, "before", before, "now", keyIDs(p.Keys))
 	return true
+}
+
+// keySetVersion reads the version from an unverified key set (only used to
+// skip old ones; anything newer is fully verified).
+func keySetVersion(s protocol.Signed) (int, bool) {
+	raw, err := base64.StdEncoding.DecodeString(s.Payload)
+	if err != nil {
+		return 0, false
+	}
+	var p struct {
+		Version int `json:"version"`
+	}
+	if json.Unmarshal(raw, &p) != nil {
+		return 0, false
+	}
+	return p.Version, true
 }
 
 func keyIDs(ks []protocol.AdminKey) []string {
