@@ -27,6 +27,8 @@ const usage = `usage:
   paddock hub run                       run the hub (config from PADDOCK_* env vars)
   paddock hub pairing-code              print a one-time code to pair an admin Mac (valid 15 min)
   paddock hub fingerprint [--raw]       print the hub's TLS key fingerprint (pin it on agents)
+  paddock hub backup [--out FILE]       write an encrypted backup (database, hub key, settings)
+  paddock hub restore [--force] FILE    restore a backup into the data directory (hub stopped)
   paddock agent run [--dir D]           run the agent
   paddock agent enroll --hub URL --token T [--hub-fingerprint FP] [--admin-keys ID,ID] [--dir D]
   paddock agent status [--dir D]        show config, enrollment and buffer state
@@ -51,6 +53,10 @@ func main() {
 		err = hubPairingCode(ctx)
 	case "hub fingerprint":
 		err = hubFingerprint(os.Args[3:])
+	case "hub backup":
+		err = hubBackup(ctx, os.Args[3:])
+	case "hub restore":
+		err = hubRestore(os.Args[3:])
 	case "agent run":
 		err = agentRun(ctx, os.Args[3:])
 	case "agent enroll":

@@ -51,6 +51,8 @@ cd go && go build -o .bin/ ./cmd/paddock
 PADDOCK_DB_PATH=/var/lib/paddock/paddock.db go/.bin/paddock hub run
 go/.bin/paddock hub fingerprint      # the key agents pin
 go/.bin/paddock hub pairing-code     # one-time code for an admin app
+go/.bin/paddock hub backup           # encrypted backup: database, hub key, settings
+go/.bin/paddock hub restore FILE     # on the new host, with the hub stopped
 
 # Agent (as root), with an enrollment token from an admin
 sudo go/.bin/paddock agent enroll --hub https://hub.example:8080 --token et_… --hub-fingerprint <fp> --admin-keys <ids>
