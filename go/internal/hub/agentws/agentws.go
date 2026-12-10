@@ -133,6 +133,9 @@ func (h *Handler) Disconnect(machineID string) {
 	}
 }
 
+// Authenticate returns the machine id for a valid agent token.
+func (h *Handler) Authenticate(r *http.Request) (string, bool) { return h.authenticate(r) }
+
 func (h *Handler) authenticate(r *http.Request) (string, bool) {
 	id, secret, ok := auth.ParseToken(auth.PrefixAgent, auth.BearerToken(r))
 	if !ok {

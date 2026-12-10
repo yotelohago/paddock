@@ -66,6 +66,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/enroll", s.enroll)
 	mux.HandleFunc("POST /api/v1/pair", s.pair)
 	mux.Handle("GET /agent/v1/connect", s.Agents)
+	mux.HandleFunc("GET /agent/v1/admin-keys", s.agentAdminKeys)
 
 	mux.Handle("GET /api/v1/machines", s.admin(s.listMachines))
 	mux.Handle("GET /api/v1/machines/{id}", s.admin(s.getMachine))
@@ -737,6 +738,17 @@ func (s *Server) tailscaleDisable(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: action, Targets: []string{}})
 	writeJSON(w, http.StatusOK, s.Tailnet.Status())
+}
+
+// agentAdminKeys lets an enrolled agent fetch the approved admin public keys
+// (for `paddock agent trust reset`). Public keys only; the agent still decides
+// locally which ones to trust.
+func (s *Server) agentAdminKeys(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.Agents.Authenticate(r); !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"hubId": s.Commands.HubID, "adminKeys": s.Commands.ApprovedKeys(r.Context())})
 }
 
 func (s *Server) hubInfo(w http.ResponseWriter, r *http.Request) {
