@@ -40,6 +40,11 @@ that you run yourself. There's no cloud service in between and no telemetry.
 The macOS admin app is a separate product built on this repository's protocol
 and Swift packages.
 
+## Install
+
+See [docs/install.md](docs/install.md): a one-line installer for Linux and
+macOS, deb/rpm/apk packages, a Windows MSI, and how to run a hub.
+
 ## Build and run
 
 Requires Go (see `go/go.mod`).

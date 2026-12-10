@@ -1,0 +1,102 @@
+# Installing Paddock
+
+Paddock has two parts: the **hub** (one per fleet, on an always-on machine)
+and the **agent** (on every machine you want to see). Both are the same
+`paddock` binary. Releases: https://github.com/yotelohago/paddock/releases
+
+Every release has `checksums.txt` (SHA-256 of every file) and SBOMs.
+
+## Agent
+
+The admin app's **Add Machine** shows the exact command for the machine,
+with a one-time enrollment token, the hub's key fingerprint (agents pin it)
+and the admin keys allowed to run commands. The commands below are what it
+generates.
+
+### Linux and macOS: one line
+
+```sh
+curl -fsSL https://github.com/yotelohago/paddock/releases/latest/download/install.sh |
+  sudo sh -s -- --hub https://hub.example:8080 --token et_… \
+    --hub-fingerprint 0ffdb443… --admin-keys 42e85a6e…
+```
+
+`install.sh` picks the package for the machine (deb, rpm or apk; a plain
+binary elsewhere; a LaunchDaemon on macOS), checks its SHA-256 against
+`checksums.txt`, enrolls and starts the agent. Read it first if you like:
+it is short. Options: `--version vX.Y.Z`, `--file PATH` (offline install).
+
+### Linux packages
+
+```sh
+sudo dpkg -i paddock_X.Y.Z_amd64.deb      # Debian, Ubuntu
+sudo dnf install ./paddock_X.Y.Z_amd64.rpm # Fedora, RHEL, Rocky, Alma; zypper on openSUSE
+sudo apk add --allow-untrusted paddock_X.Y.Z_amd64.apk  # Alpine (OpenRC)
+sudo paddock agent enroll --hub https://hub.example:8080 --token et_… --hub-fingerprint … --admin-keys …
+sudo systemctl enable --now paddock-agent  # Alpine: rc-update add paddock-agent default && rc-service paddock-agent start
+```
+
+**Unattended** (Ansible, cloud-init, golden images): write
+`/etc/paddock/enroll.env` before installing the package; it enrolls and
+starts the agent, then deletes the file (the token is single-use):
+
+```sh
+HUB_URL=https://hub.example:8080
+ENROLL_TOKEN=et_…
+HUB_FINGERPRINT=0ffdb443…
+ADMIN_KEYS=42e85a6e…
+```
+
+Upgrades restart the agent and keep its enrollment. Removing the package
+stops it and keeps `/var/lib/paddock` (delete it to forget the machine).
+
+### Windows
+
+**MSI** (Windows 10 1809+/11, Server 2016–2025; x64 and ARM64), e.g. with
+Intune, GPO, Ansible `win_package` or SSM:
+
+```bat
+msiexec /i paddock_X.Y.Z_windows_amd64.msi /qn HUB_URL=https://hub.example:8080 ENROLL_TOKEN=et_… HUB_FINGERPRINT=… ADMIN_KEYS=…
+```
+
+It installs the **Paddock** service (LocalSystem, starts with Windows,
+restarts on failure) and enrolls; the token is not written to MSI logs. A
+wrong token fails the install and rolls it back. Without the properties it
+installs the service, which starts after `paddock agent enroll …` and
+`sc start Paddock`. Upgrades keep enrollment; uninstall keeps
+`%ProgramData%\Paddock`.
+
+Without the MSI: from the release zip, in an Administrator PowerShell:
+
+```powershell
+.\paddock.exe agent enroll --hub https://hub.example:8080 --token et_… --hub-fingerprint … --admin-keys …
+.\paddock.exe agent service install   # copies itself to Program Files and starts the service
+```
+
+## Hub
+
+Any always-on Linux machine, a Mac, or a VM. The Linux packages include a
+`paddock-hub` systemd unit (not started automatically; it runs as the
+unprivileged `paddock` user, data in `/var/lib/paddock-hub`):
+
+```sh
+sudo systemctl enable --now paddock-hub
+sudo -u paddock PADDOCK_DB_PATH=/var/lib/paddock-hub/paddock.db paddock hub pairing-code
+```
+
+Settings go in `/etc/paddock/hub.env` (`PADDOCK_LISTEN`, `PADDOCK_TAILSCALE`,
+`PADDOCK_PUBLIC_DOMAIN`, …; see `go/internal/hub/config`). Pair the admin app
+with the printed code, then add machines from the app.
+
+**Backups**: `paddock hub backup` writes an encrypted backup (database, the
+hub's key so agents keep trusting it, settings); `paddock hub restore FILE`
+on the new machine.
+
+## Recovery: no approved admin Mac left
+
+If the only approved admin Mac is lost or its key is unusable: pair a Mac
+again (it shows as pending), then on the hub's machine run
+`paddock hub admins reset --approve <its key id>`, and on each machine, as
+administrator/root, `paddock agent trust reset --admin-keys <key id>` and
+restart the agent. Both need local administrator access, so the hub alone
+can never make machines trust a key.
