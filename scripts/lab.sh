@@ -95,12 +95,23 @@ build_agent_windows() {
   echo "$root/go/.bin/windows-arm64/paddock.exe"
 }
 
+# Run PowerShell in a Windows VM. Lima's remote shell there is cmd.exe, which
+# mangles quoting, so the script goes as -EncodedCommand (UTF-16LE base64).
+winps() { # name  (script on stdin)
+  local enc=$( { echo "\$ProgressPreference='SilentlyContinue'"; cat; } | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
+  ssh -F ~/.lima/$1/ssh.config lima-$1 "powershell -NoProfile -NonInteractive -EncodedCommand $enc" 2>&1 | grep -v '^#< CLIXML\|^<Objs '
+}
+
 # Windows: enroll, then install the service (it copies itself to Program Files).
 install_windows() { # name binary
   local n=$1 bin=$2 out id
   limactl copy "$bin" $n:paddock.exe
-  out=$(limactl shell $n powershell -NoProfile -NonInteractive -Command \
-    "\$ErrorActionPreference='Stop'; .\\paddock.exe agent service stop 2>\$null; .\\paddock.exe agent enroll $(enroll_args); .\\paddock.exe agent service install" 2>&1) || true
+  out=$(winps $n <<PS
+.\\paddock.exe agent service stop 2>\$null | Out-Null
+.\\paddock.exe agent enroll $(enroll_args) 2>&1 | % { "\$_" }
+.\\paddock.exe agent service install 2>&1 | % { "\$_" }
+PS
+)
   print -r -- "$out"
   id=$(print -r -- "$out" | sed -n 's/^enrolled as \([^;]*\);.*/\1/p')
   [[ -n $id ]] && echo "   enrolled $id"
@@ -108,7 +119,7 @@ install_windows() { # name binary
 
 update_windows() { # name binary
   limactl copy "$2" $1:paddock.exe
-  limactl shell $1 powershell -NoProfile -NonInteractive -Command ".\\paddock.exe agent service install"
+  winps $1 <<<'.\paddock.exe agent service install 2>&1 | % { "$_" }'
 }
 
 build_agent() {
@@ -268,7 +279,7 @@ status() {
       openrc) echo "$n agent: $(limactl shell $n sudo rc-service paddock-agent status 2>/dev/null | tail -1 || true)" ;;
       docker) limactl shell $n sudo docker ps --format '{{.Names}}: {{.Status}}' 2>/dev/null | sed "s/^/$n: /" ;;
       podman) limactl shell $n sudo podman ps --format '{{.Names}}: {{.Status}}' 2>/dev/null | sed "s/^/$n: /" ;;
-      windows) echo "$n agent: $(limactl shell $n powershell -NoProfile -Command '.\\paddock.exe agent service status' 2>/dev/null || true)" ;;
+      windows) echo "$n agent: $(winps $n <<<'& "$env:ProgramFiles\Paddock\paddock.exe" agent service status' || true)" ;;
     esac
   done
 }
