@@ -9,6 +9,12 @@
 #   scripts/lab.sh stop [name…]     stop VMs (keeps them)
 #   scripts/lab.sh destroy [name…]  delete VMs (asks first)
 #
+# Windows (opt-in, name it explicitly: scripts/lab.sh up paddock-windows):
+# Windows 11 ARM64 under QEMU (brew install qemu swtpm). Download the ISO
+# (English (United States), Arm64) from Microsoft and point PADDOCK_WIN_ISO at
+# it, or save it as ~/Downloads/Win11_25H2_English_Arm64_v2.iso. The first boot
+# installs Windows unattended (takes a while).
+#
 # Needs: the dev hub running (scripts/dev.sh) and PADDOCK_ADMIN_TOKEN exported.
 # Agents pin the hub key and the admin keys of the paired admin Mac(s).
 set -euo pipefail
@@ -24,6 +30,7 @@ LAB=(
   "paddock-rocky|rocky|1|0.75|systemd"
   "paddock-docker|docker-rootful|1|1|docker"
   "paddock-podman|podman-rootful|1|1|podman"
+  "paddock-windows|windows-11|2|4|windows"
 )
 # Arch Linux is x86_64-only (its ARM image doesn't boot under Apple Virtualization);
 # it needs an emulated x86_64 VM (brew install qemu), not part of the default lab.
@@ -40,13 +47,17 @@ CONTAINERS=(
 # From inside a Lima VM the host's loopback is the user-mode gateway.
 HUB_FROM_VM=${PADDOCK_LAB_HUB:-https://192.168.5.2:8080}
 HUB_LOCAL=${PADDOCK_LAB_HUB_LOCAL:-https://127.0.0.1:8080}
-export PADDOCK_DB_PATH=${PADDOCK_DB_PATH:-$root/go/paddock.db}
+export PADDOCK_DB_PATH=${PADDOCK_DB_PATH:-$HOME/Library/Application Support/Paddock-dev-hub/paddock.db}
 
 field() { echo "$1" | cut -d'|' -f$2; }
 selected() {
   local names=("$@") e
   for e in $LAB; do
-    if (( ${#names} == 0 )) || (( ${names[(Ie)$(field $e 1)]} )); then echo $e; fi
+    if (( ${#names} == 0 )); then
+      [[ $(field $e 5) == windows ]] || echo $e # Windows only when named
+    elif (( ${names[(Ie)$(field $e 1)]} )); then
+      echo $e
+    fi
   done
 }
 vm_status() { limactl list --format '{{.Status}}' "$1" 2>/dev/null || echo "Missing"; }
@@ -58,12 +69,46 @@ up() {
     case $(vm_status $n) in
       Missing)
         echo "== creating $n ($t, ${c} CPU, ${m} GiB)"
+        if [[ $(field $e 5) == windows ]]; then up_windows $n $t $c $m; continue; fi
         { limactl create --name=$n --cpus=$c --memory=$m --disk=12 --network=vzNAT --plain --tty=false template:$t >/dev/null &&
           limactl start --tty=false $n >/dev/null; } || echo "!! $n failed to start (see ~/.lima/$n/ha.stderr.log)" ;;
       Stopped) echo "== starting $n"; limactl start --tty=false $n >/dev/null || echo "!! $n failed to start" ;;
       *) echo "== $n already running" ;;
     esac
   done
+}
+
+up_windows() { # name template cpus mem
+  local args=(--name=$1 --cpus=$3 --memory=$4 --disk=64 --tty=false)
+  if [[ -n ${PADDOCK_WIN_ISO:-} ]]; then
+    [[ -f $PADDOCK_WIN_ISO ]] || { echo "!! PADDOCK_WIN_ISO: $PADDOCK_WIN_ISO not found"; return; }
+    args+=(--set ".images = [{\"location\": \"$PADDOCK_WIN_ISO\", \"arch\": \"aarch64\"}]")
+  fi
+  command -v qemu-system-aarch64 >/dev/null && command -v swtpm >/dev/null || { echo "!! needs: brew install qemu swtpm"; return; }
+  echo "   installing Windows unattended; this takes a while (watch: tail -f ~/.lima/$1/serial*.log)"
+  { limactl create $args template:$2 >/dev/null && limactl start --tty=false --timeout=60m $1; } ||
+    echo "!! $1 failed (see ~/.lima/$1/ha.stderr.log)"
+}
+
+build_agent_windows() {
+  (cd "$root/go" && CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -o .bin/windows-arm64/paddock.exe ./cmd/paddock)
+  echo "$root/go/.bin/windows-arm64/paddock.exe"
+}
+
+# Windows: enroll, then install the service (it copies itself to Program Files).
+install_windows() { # name binary
+  local n=$1 bin=$2 out id
+  limactl copy "$bin" $n:paddock.exe
+  out=$(limactl shell $n powershell -NoProfile -NonInteractive -Command \
+    "\$ErrorActionPreference='Stop'; .\\paddock.exe agent service stop 2>\$null; .\\paddock.exe agent enroll $(enroll_args); .\\paddock.exe agent service install" 2>&1) || true
+  print -r -- "$out"
+  id=$(print -r -- "$out" | sed -n 's/^enrolled as \([^;]*\);.*/\1/p')
+  [[ -n $id ]] && echo "   enrolled $id"
+}
+
+update_windows() { # name binary
+  limactl copy "$2" $1:paddock.exe
+  limactl shell $1 powershell -NoProfile -NonInteractive -Command ".\\paddock.exe agent service install"
 }
 
 build_agent() {
@@ -180,6 +225,7 @@ enroll() {
     [[ $(vm_status $n) == Running ]] || { echo "== $n is not running (scripts/lab.sh up $n)"; continue; }
     echo "== enrolling $n ($kind)"
     case $kind in
+      windows) install_windows $n $(build_agent_windows) ;;
       systemd|openrc) install_vm $n $kind $bin ;;
       docker|podman) install_containers $n $kind $bin ;;
     esac
@@ -194,6 +240,7 @@ update() {
     n=$(field $e 1) kind=$(field $e 5)
     [[ $(vm_status $n) == Running ]] || { echo "== $n is not running"; continue; }
     echo "== updating $n ($kind)"
+    if [[ $kind == windows ]]; then update_windows $n $(build_agent_windows); continue; fi
     limactl copy "$bin" $n:/tmp/paddock
     case $kind in
       systemd) limactl shell $n sudo sh -eu -c 'install -m 0755 /tmp/paddock /usr/bin/paddock && systemctl restart paddock-agent' ;;
@@ -221,6 +268,7 @@ status() {
       openrc) echo "$n agent: $(limactl shell $n sudo rc-service paddock-agent status 2>/dev/null | tail -1 || true)" ;;
       docker) limactl shell $n sudo docker ps --format '{{.Names}}: {{.Status}}' 2>/dev/null | sed "s/^/$n: /" ;;
       podman) limactl shell $n sudo podman ps --format '{{.Names}}: {{.Status}}' 2>/dev/null | sed "s/^/$n: /" ;;
+      windows) echo "$n agent: $(limactl shell $n powershell -NoProfile -Command '.\\paddock.exe agent service status' 2>/dev/null || true)" ;;
     esac
   done
 }
@@ -236,5 +284,5 @@ destroy() {
 cmd=${1:-}; shift || true
 case $cmd in
   up|enroll|update|status|stop|destroy) $cmd "$@" ;;
-  *) sed -n '2,14p' "$0"; exit 2 ;;
+  *) sed -n '2,20p' "$0"; exit 2 ;;
 esac
