@@ -296,6 +296,22 @@ public struct Disk: Codable, Sendable, Hashable {
     public var freeBytes: Int64
 }
 
+/// A network or shared filesystem (NFS, SMB, AFP, WebDAV, SSHFS, a VM host share).
+public struct NetworkMount: Codable, Sendable, Hashable {
+    public var type: String
+    public var source: String
+    public var mount: String
+    public var totalBytes: Int64?
+    public var freeBytes: Int64?
+    /// Asking the share for its size timed out (a hung mount).
+    public var notResponding: Bool?
+
+    public init(type: String, source: String, mount: String, totalBytes: Int64? = nil, freeBytes: Int64? = nil, notResponding: Bool? = nil) {
+        self.type = type; self.source = source; self.mount = mount
+        self.totalBytes = totalBytes; self.freeBytes = freeBytes; self.notResponding = notResponding
+    }
+}
+
 public struct NetworkInterface: Codable, Sendable, Hashable {
     public var name: String
     public var ipv4: [String]
@@ -345,6 +361,7 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var uptimeSec: Int64?
     public var bootTime: Date?
     public var disks: [Disk]?
+    public var networkMounts: [NetworkMount]?
     public var interfaces: [NetworkInterface]?
     public var softwareUpdates: [SoftwareUpdate]?
     public var softwareUpdatesCheckedAt: Date?

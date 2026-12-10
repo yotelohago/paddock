@@ -4,6 +4,7 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"runtime"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -29,6 +31,8 @@ var (
 	procGlobalMemoryStatusEx   = kernel32.NewProc("GlobalMemoryStatusEx")
 	procGetSystemTimes         = kernel32.NewProc("GetSystemTimes")
 	procGetSystemFirmwareTable = kernel32.NewProc("GetSystemFirmwareTable")
+	mpr                        = windows.NewLazySystemDLL("mpr.dll")
+	procWNetGetConnection      = mpr.NewProc("WNetGetConnectionW")
 	wtsapi32                   = windows.NewLazySystemDLL("wtsapi32.dll")
 	procWTSQuerySessionInfo    = wtsapi32.NewProc("WTSQuerySessionInformationW")
 	procWTSFreeMemory          = wtsapi32.NewProc("WTSFreeMemory")
@@ -299,6 +303,7 @@ func (win) Collectors(opts Options) []Collector {
 		collector{"system", defaultTimeout, collectSystemWindows},
 		collector{"disks", defaultTimeout, collectDisksWindows},
 		collector{"interfaces", defaultTimeout, collectInterfaces},
+		collector{"networkMounts", defaultTimeout, collectNetworkMountsWindows},
 		collector{"virtualization", defaultTimeout, func(ctx context.Context, inv *protocol.Inventory) error {
 			inv.Arch = NormalizeArch(nativeArch())
 			fw := firmware()
@@ -348,7 +353,7 @@ func collectDisksWindows(ctx context.Context, inv *protocol.Inventory) error {
 	}
 	sys := strings.ToUpper(systemDrive())
 	var disks []protocol.Disk
-	for _, root := range strings.Split(windows.UTF16ToString(buf[:n]), "\x00") {
+	for _, root := range driveRoots(buf[:n]) {
 		if root == "" {
 			continue
 		}
@@ -371,6 +376,54 @@ func collectDisksWindows(ctx context.Context, inv *protocol.Inventory) error {
 	}
 	inv.Disks = append(inv.Disks, disks...)
 	return nil
+}
+
+// collectNetworkMountsWindows lists mapped network drives. The service runs
+// as LocalSystem: drives a user mapped in their own session aren't visible.
+func collectNetworkMountsWindows(ctx context.Context, inv *protocol.Inventory) error {
+	buf := make([]uint16, 512)
+	n, err := windows.GetLogicalDriveStrings(uint32(len(buf)), &buf[0])
+	if err != nil {
+		return err
+	}
+	var ms []protocol.NetworkMount
+	for _, root := range driveRoots(buf[:n]) {
+		if root == "" {
+			continue
+		}
+		p, _ := windows.UTF16PtrFromString(root)
+		if windows.GetDriveType(p) != windows.DRIVE_REMOTE {
+			continue
+		}
+		drive := strings.TrimSuffix(root, `\`)
+		ms = append(ms, protocol.NetworkMount{Type: "smb", Source: uncOf(drive), Mount: drive})
+	}
+	ProbeMounts(ms, func(path string) (int64, int64, error) {
+		t, f, ok := diskSpace(path + `\`)
+		if !ok {
+			return 0, 0, errors.New("no size")
+		}
+		return t, f, nil
+	})
+	inv.NetworkMounts = ms
+	return nil
+}
+
+// uncOf returns the \\server\share a drive letter is mapped to.
+func uncOf(drive string) string {
+	local, _ := windows.UTF16PtrFromString(drive)
+	buf := make([]uint16, 1024)
+	size := uint32(len(buf))
+	r, _, _ := procWNetGetConnection.Call(uintptr(unsafe.Pointer(local)), uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
+	if r != 0 {
+		return ""
+	}
+	return windows.UTF16ToString(buf)
+}
+
+// driveRoots splits GetLogicalDriveStrings' NUL-separated list ("C:\\\x00D:\\\x00\x00").
+func driveRoots(buf []uint16) []string {
+	return strings.Split(string(utf16.Decode(buf)), "\x00")
 }
 
 // serviceRunning reports whether a Windows service is running.

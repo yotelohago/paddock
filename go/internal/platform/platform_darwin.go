@@ -163,6 +163,7 @@ func (darwin) Collectors(opts Options) []Collector {
 		collector{"system", defaultTimeout, collectSystemDarwin},
 		collector{"disks", defaultTimeout, collectDisksDarwin},
 		collector{"interfaces", defaultTimeout, collectInterfaces},
+		collector{"networkMounts", defaultTimeout, collectNetworkMountsDarwin},
 		collector{"virtualization", defaultTimeout, func(ctx context.Context, inv *protocol.Inventory) error {
 			inv.Arch = "x86_64"
 			if v, err := syscall.SysctlUint32("hw.optional.arm64"); err == nil && v == 1 {
@@ -256,24 +257,67 @@ func collectSystemDarwin(ctx context.Context, inv *protocol.Inventory) error {
 	return nil
 }
 
+// mounts lists filesystems without refreshing their statistics (MNT_NOWAIT):
+// refreshing (MNT_WAIT) blocks on a hung network mount.
+func mounts() ([]syscall.Statfs_t, error) {
+	const mntNoWait = 2
+	n, err := syscall.Getfsstat(nil, mntNoWait)
+	if err != nil {
+		return nil, err
+	}
+	buf := make([]syscall.Statfs_t, n)
+	n, err = syscall.Getfsstat(buf, mntNoWait)
+	if err != nil {
+		return nil, err
+	}
+	return buf[:n], nil
+}
+
 func collectDisksDarwin(ctx context.Context, inv *protocol.Inventory) error {
-	n, err := syscall.Getfsstat(nil, 1 /* MNT_WAIT */)
+	all, err := mounts()
 	if err != nil {
 		return err
 	}
-	buf := make([]syscall.Statfs_t, n)
-	if _, err := syscall.Getfsstat(buf, 1); err != nil {
-		return err
-	}
-	for _, st := range buf {
+	for _, st := range all {
 		mount := cStr(st.Mntonname[:])
 		const mntLocal = 0x00001000
 		if st.Flags&mntLocal == 0 || (mount != "/" && !strings.HasPrefix(mount, "/Volumes/")) {
 			continue
 		}
-		inv.Disks = append(inv.Disks, protocol.Disk{Mount: mount, TotalBytes: int64(st.Blocks) * int64(st.Bsize), FreeBytes: int64(st.Bavail) * int64(st.Bsize)})
+		// Local disks never hang: read fresh numbers for them.
+		total, free, err := statfsSize(mount)
+		if err != nil {
+			continue
+		}
+		inv.Disks = append(inv.Disks, protocol.Disk{Mount: mount, TotalBytes: total, FreeBytes: free})
 	}
 	return nil
+}
+
+func collectNetworkMountsDarwin(ctx context.Context, inv *protocol.Inventory) error {
+	all, err := mounts()
+	if err != nil {
+		return err
+	}
+	var ms []protocol.NetworkMount
+	for _, st := range all {
+		typ := NetFSType(cStr(st.Fstypename[:]))
+		if typ == "" {
+			continue
+		}
+		ms = append(ms, protocol.NetworkMount{Type: typ, Source: cStr(st.Mntfromname[:]), Mount: cStr(st.Mntonname[:])})
+	}
+	ProbeMounts(ms, statfsSize)
+	inv.NetworkMounts = ms
+	return nil
+}
+
+func statfsSize(path string) (int64, int64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return 0, 0, err
+	}
+	return int64(st.Blocks) * int64(st.Bsize), int64(st.Bavail) * int64(st.Bsize), nil
 }
 
 func cStr(b []int8) string {
