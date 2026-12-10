@@ -14,6 +14,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/yotelohago/paddock/go/internal/hub/backup"
+	"github.com/yotelohago/paddock/go/internal/hub/config"
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/tlspin"
@@ -21,7 +22,7 @@ import (
 
 func hubDBPath() string {
 	if p := os.Getenv("PADDOCK_DB_PATH"); p != "" {
-		return p
+		return config.ExpandHome(p)
 	}
 	return "paddock.db"
 }
