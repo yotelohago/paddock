@@ -67,10 +67,30 @@ func scriptFileName(shell string) string {
 	return "script"
 }
 
+// psWrapper runs the user's script with UTF-8 output (Windows PowerShell 5.1
+// otherwise writes in the console's legacy code page) and passes its exit
+// code through. Fixed text; the script path arrives as an argument.
+const psWrapper = "\ufeffparam([string]$Script)\r\n" +
+	"[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\r\n" +
+	"$OutputEncoding = [Text.UTF8Encoding]::new($false)\r\n" +
+	"$global:LASTEXITCODE = 0\r\n" +
+	"& $Script\r\n" +
+	"if (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 } }\r\n" +
+	"exit $LASTEXITCODE\r\n"
+
 func scriptCommand(shell, path string) *exec.Cmd {
 	switch shellKind(shell) {
 	case "powershell":
-		return exec.Command(shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path)
+		// Windows PowerShell 5.1 reads BOM-less .ps1 files in the legacy code
+		// page: re-save the script with a UTF-8 BOM.
+		if b, err := os.ReadFile(path); err == nil && !strings.HasPrefix(string(b), "\ufeff") {
+			os.WriteFile(path, append([]byte("\ufeff"), b...), 0o600)
+		}
+		wrapper := filepath.Join(filepath.Dir(path), "run.ps1")
+		if err := os.WriteFile(wrapper, []byte(psWrapper), 0o600); err != nil {
+			return exec.Command(shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path)
+		}
+		return exec.Command(shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", wrapper, path)
 	case "cmd":
 		return exec.Command(shell, "/d", "/c", path)
 	}

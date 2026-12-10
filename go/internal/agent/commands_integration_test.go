@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -107,7 +108,7 @@ func TestSignedCommandEndToEnd(t *testing.T) {
 	now := time.Now().UTC()
 	payload, _ := json.Marshal(protocol.BatchPayload{T: protocol.BatchPayloadType, BatchID: "B-E2E", HubID: pr.HubID,
 		Targets: []protocol.Target{{MachineID: creds.AgentID, CommandID: "C-E2E"}}, Kind: "shell",
-		Args: json.RawMessage(`{"script":"echo hello-from-paddock; uname -s","shell":"/bin/sh"}`), RunAs: u.Username,
+		Args: e2eScript(), RunAs: e2eRunAs(u.Username),
 		TimeoutSec: 30, IssuedAt: now, ExpiresAt: now.Add(5 * time.Minute)})
 	sum := sha256.Sum256(payload)
 	sig, _ := ecdsa.SignASN1(rand.Reader, key, sum[:])
@@ -121,7 +122,7 @@ func TestSignedCommandEndToEnd(t *testing.T) {
 		adminGetTok(t, addr, pr.AdminToken, "/api/v1/commands/C-E2E", &d)
 		return d.Command.Status == "succeeded"
 	})
-	if !strings.HasPrefix(d.Stdout, "hello-from-paddock\n") || d.Command.ExitCode == nil || *d.Command.ExitCode != 0 || d.Command.AcceptedAt == nil {
+	if !strings.HasPrefix(strings.ReplaceAll(d.Stdout, "\r\n", "\n"), "hello-from-paddock\n") || d.Command.ExitCode == nil || *d.Command.ExitCode != 0 || d.Command.AcceptedAt == nil {
 		t.Fatalf("detail %+v", d)
 	}
 
@@ -149,7 +150,7 @@ func TestSignedCommandEndToEnd(t *testing.T) {
 		now := time.Now().UTC()
 		return protocol.BatchPayload{T: protocol.BatchPayloadType, BatchID: "B-" + id, HubID: pr.HubID,
 			Targets: []protocol.Target{{MachineID: creds.AgentID, CommandID: id}}, Kind: "shell",
-			Args: json.RawMessage(`{"script":"echo second-mac","shell":"/bin/sh"}`), RunAs: u.Username,
+			Args: e2eScript(), RunAs: e2eRunAs(u.Username),
 			TimeoutSec: 30, IssuedAt: now, ExpiresAt: now.Add(5 * time.Minute)}
 	}
 	if c := post(t, hub+"/api/v1/commands", pr2.AdminToken, protocol.CommandsRequest{Batch: signWith(key2, shell("C-PENDING"))}, nil); c != 403 {
@@ -193,4 +194,20 @@ func adminGetTok(t *testing.T, addr, token, path string, out any) {
 	}
 	defer resp.Body.Close()
 	json.NewDecoder(resp.Body).Decode(out)
+}
+
+// The end-to-end command: a POSIX shell script, or PowerShell on Windows
+// (where commands run as LocalSystem, the service account).
+func e2eScript() json.RawMessage {
+	if runtime.GOOS == "windows" {
+		return json.RawMessage(`{"script":"Write-Output hello-from-paddock; $PSVersionTable.PSVersion.Major"}`)
+	}
+	return json.RawMessage(`{"script":"echo hello-from-paddock; uname -s","shell":"/bin/sh"}`)
+}
+
+func e2eRunAs(me string) string {
+	if runtime.GOOS == "windows" {
+		return "root"
+	}
+	return me
 }

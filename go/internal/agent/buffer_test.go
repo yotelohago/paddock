@@ -25,6 +25,7 @@ func add(t *testing.T, b *Buffer, pad string) Rec {
 func TestBufferPersistsSeqAndRecords(t *testing.T) {
 	dir := t.TempDir()
 	b, err := OpenBuffer(dir, time.Hour, 1<<20)
+	closeLater(t, b) // Windows can't delete open files in TempDir
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,6 +37,7 @@ func TestBufferPersistsSeqAndRecords(t *testing.T) {
 	b.Close()
 
 	b2, err := OpenBuffer(dir, time.Hour, 1<<20)
+	closeLater(t, b2) // Windows can't delete open files in TempDir
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +58,7 @@ func TestBufferPersistsSeqAndRecords(t *testing.T) {
 
 func TestBufferCapsCountDropped(t *testing.T) {
 	b, _ := OpenBuffer(t.TempDir(), time.Hour, 2000)
+	closeLater(t, b) // Windows can't delete open files in TempDir
 	pad := string(make([]byte, 300))
 	for i := 0; i < 20; i++ {
 		add(t, b, pad)
@@ -74,6 +77,7 @@ func TestBufferCapsCountDropped(t *testing.T) {
 	// Age cap.
 	now := time.Now().UTC()
 	b2, _ := OpenBuffer(t.TempDir(), time.Minute, 1<<20)
+	closeLater(t, b2) // Windows can't delete open files in TempDir
 	b2.now = func() time.Time { return now.Add(-2 * time.Minute) }
 	add(t, b2, "")
 	b2.now = func() time.Time { return now }
@@ -86,15 +90,25 @@ func TestBufferCapsCountDropped(t *testing.T) {
 func TestBufferCorruptStateStartsNewEpoch(t *testing.T) {
 	dir := t.TempDir()
 	b, _ := OpenBuffer(dir, time.Hour, 1<<20)
+	closeLater(t, b) // Windows can't delete open files in TempDir
 	old := b.Epoch()
 	add(t, b, "")
 	b.Close()
 	os.WriteFile(filepath.Join(dir, "seq.json"), []byte("{garbage"), 0o600)
 	b2, err := OpenBuffer(dir, time.Hour, 1<<20)
+	closeLater(t, b2) // Windows can't delete open files in TempDir
 	if err != nil {
 		t.Fatal(err)
 	}
 	if b2.Epoch() == old || b2.LastSeq() != 0 || len(b2.After(0, 10)) != 0 {
 		t.Fatalf("expected fresh state: epoch=%s last=%d", b2.Epoch(), b2.LastSeq())
 	}
+}
+
+func closeLater(t *testing.T, b *Buffer) {
+	t.Cleanup(func() {
+		if b != nil {
+			b.Close()
+		}
+	})
 }
