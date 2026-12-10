@@ -1,0 +1,120 @@
+# Release builds: goreleaser release --clean (CI on a v* tag); local check:
+#   goreleaser release --snapshot --clean --skip=publish
+# Runs on macOS: the darwin agent uses cgo (IOKit/SystemConfiguration).
+version: 2
+project_name: paddock
+
+builds:
+  - id: paddock
+    dir: go
+    main: ./cmd/paddock
+    binary: paddock
+    env: [CGO_ENABLED=0]
+    goos: [linux, windows]
+    goarch: [amd64, arm64, arm]
+    goarm: ["7"]
+    ignore:
+      - goos: windows
+        goarch: arm
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/yotelohago/paddock/go/internal/agent.Version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - id: paddock-darwin
+    dir: go
+    main: ./cmd/paddock
+    binary: paddock
+    env: [CGO_ENABLED=1]
+    goos: [darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/yotelohago/paddock/go/internal/agent.Version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+universal_binaries:
+  - id: paddock-darwin
+    ids: [paddock-darwin]
+    replace: true
+
+archives:
+  - id: binaries
+    ids: [paddock, paddock-darwin]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: >-
+      paddock_{{ .Version }}_{{ .Os }}_{{ if eq .Os "darwin" }}universal{{ else }}{{ .Arch }}{{ with .Arm }}v{{ . }}{{ end }}{{ end }}
+    files: [LICENSE, README.md, SECURITY.md]
+
+nfpms:
+  - id: linux
+    ids: [paddock]
+    package_name: paddock
+    file_name_template: >-
+      {{ .PackageName }}_{{ .Version }}_{{ .Arch }}{{ with .Arm }}v{{ . }}{{ end }}
+    vendor: Paddock
+    homepage: https://github.com/yotelohago/paddock
+    maintainer: Paddock maintainers <noreply@github.com>
+    description: |-
+      Paddock agent and hub: self-hosted fleet status, inventory and signed
+      commands for macOS, Linux and Windows machines.
+    license: Apache-2.0
+    formats: [deb, rpm, apk]
+    bindir: /usr/bin
+    section: admin
+    contents:
+      - src: packaging/linux/paddock-agent.service
+        dst: /usr/lib/systemd/system/paddock-agent.service
+        packager: deb
+      - src: packaging/linux/paddock-agent.service
+        dst: /usr/lib/systemd/system/paddock-agent.service
+        packager: rpm
+      - src: packaging/linux/paddock-hub.service
+        dst: /usr/lib/systemd/system/paddock-hub.service
+        packager: deb
+      - src: packaging/linux/paddock-hub.service
+        dst: /usr/lib/systemd/system/paddock-hub.service
+        packager: rpm
+      - src: packaging/linux/paddock-agent.openrc
+        dst: /etc/init.d/paddock-agent
+        packager: apk
+        file_info:
+          mode: 0755
+      - dst: /etc/paddock
+        type: dir
+        file_info:
+          mode: 0700
+      - dst: /var/lib/paddock
+        type: dir
+        file_info:
+          mode: 0700
+    scripts:
+      postinstall: packaging/linux/postinstall.sh
+      preremove: packaging/linux/preremove.sh
+    apk:
+      scripts:
+        postupgrade: packaging/linux/postinstall.sh
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+sboms:
+  - artifacts: archive
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-dev+{{ .ShortCommit }}"
+
+changelog:
+  sort: asc
+  filters:
+    exclude: ["^docs:", "^test:", "^ci:"]
+
+release:
+  github:
+    owner: yotelohago
+    name: paddock
+  draft: true
+  prerelease: auto

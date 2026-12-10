@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+name="paddock-agent"
+description="Paddock agent"
+command=/usr/bin/paddock
+command_args="agent run"
+supervisor=supervise-daemon
+respawn_delay=5
+output_log=/var/log/paddock-agent.log
+error_log=/var/log/paddock-agent.log
+
+depend() {
+	need net
+}
