@@ -76,7 +76,8 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 
 	bus := events.NewBus()
-	vl := views.Loader{Store: st}
+	dups := &agentws.Duplicates{}
+	vl := views.Loader{Store: st, Dups: dups, Now: clk.Now}
 	engine = &status.Engine{Store: st, Clock: clk, Config: statusConfig(hubSettings.Get())}
 	if prevAlive != nil {
 		slog.Info("hub was offline", "since", prevAlive.Format(time.RFC3339), "for", now.Sub(*prevAlive).Round(time.Second).String())
@@ -85,7 +86,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		}
 	}
 	cmds := &commands.Service{Store: st, Clock: clk, Bus: bus, HubID: hubID}
-	agents := &agentws.Handler{Store: st, Clock: clk, Engine: engine, Bus: bus, Views: vl, Commands: cmds}
+	agents := &agentws.Handler{Store: st, Clock: clk, Engine: engine, Bus: bus, Views: vl, Commands: cmds, Dups: dups}
 	cmds.Deliver = agents.Send
 	admin := &auth.Tokens{Store: st}
 	if cfg.AdminToken != "" {

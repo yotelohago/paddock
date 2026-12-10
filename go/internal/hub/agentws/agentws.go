@@ -7,7 +7,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -35,6 +37,8 @@ type Handler struct {
 	Views  views.Loader
 	// Commands relays command messages; HubID and admin keys go into welcome.
 	Commands *commands.Service
+	// Dups flags machines whose identity is used by two agents at once.
+	Dups *Duplicates
 
 	mu       sync.Mutex
 	sessions map[string]*session // machineID -> current session
@@ -55,6 +59,8 @@ func (h *Handler) Wait(timeout time.Duration) {
 
 type session struct {
 	machineID string
+	remote    string
+	lastMsg   atomic.Int64 // unix nanos of the last message received
 	conn      *websocket.Conn
 	writeMu   sync.Mutex
 	hello     bool
@@ -153,7 +159,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn.SetReadLimit(maxMessageBytes)
-	s := &session{machineID: machineID, conn: conn, seen: map[string]struct{}{}}
+	s := &session{machineID: machineID, remote: r.RemoteAddr, conn: conn, seen: map[string]struct{}{}}
+	s.lastMsg.Store(h.Clock.Now().UnixNano())
 
 	ctx := r.Context()
 
@@ -164,8 +171,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.sessions == nil {
 		h.sessions = map[string]*session{}
 	}
+	flagged := false
 	if old := h.sessions[machineID]; old != nil {
-		old.conn.Close(websocket.StatusGoingAway, "replaced by new connection")
+		now := h.Clock.Now()
+		if h.Dups != nil && now.Sub(time.Unix(0, old.lastMsg.Load())) < dupAliveWithin {
+			flagged = h.Dups.Replaced(machineID, old.remote, r.RemoteAddr, now)
+		}
+		old.conn.Close(websocket.StatusGoingAway, protocol.CloseReasonReplaced)
 	}
 	h.sessions[machineID] = s
 	_, err = h.Store.UpdateMachine(ctx, machineID, func(m *store.Machine) error {
@@ -188,6 +200,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.Info("agent connected", "machine", machineID, "remote", r.RemoteAddr)
+	if flagged {
+		h.reportDuplicate(ctx, machineID)
+	}
 	h.Engine.Recompute(ctx, machineID)
 
 	err = h.readLoop(ctx, s)
@@ -230,6 +245,7 @@ func (h *Handler) readLoop(ctx context.Context, s *session) error {
 		if err != nil {
 			return err
 		}
+		s.lastMsg.Store(h.Clock.Now().UnixNano())
 		if typ != websocket.MessageText {
 			continue
 		}
@@ -489,6 +505,18 @@ func (h *Handler) publishMachine(ctx context.Context, m store.Machine) {
 		return
 	}
 	h.Bus.Publish(protocol.TypeMachineHeartbeat, protocol.MachineHeartbeatEvent{Machine: v})
+}
+
+// reportDuplicate logs, audits and publishes a machine whose identity two agents share.
+func (h *Handler) reportDuplicate(ctx context.Context, machineID string) {
+	remotes := h.Dups.Remotes(machineID)
+	slog.Warn("two agents are using the same machine identity and keep replacing each other's connection; stop one of them (a cloned VM or an old agent service)",
+		"machine", machineID, "from", remotes)
+	summary := "two agents are using this machine's identity (connections from " + strings.Join(remotes, ", ") + ")"
+	h.Store.AddAudit(ctx, store.Audit{At: h.Clock.Now(), Actor: "hub", Action: "machine.duplicateAgent", Targets: []string{machineID}, Summary: &summary})
+	if m, err := h.Store.GetMachine(ctx, machineID); err == nil {
+		h.publishMachine(ctx, m)
+	}
 }
 
 func absDur(d time.Duration) time.Duration {

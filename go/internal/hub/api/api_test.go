@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"encoding/json"
 	"github.com/yotelohago/paddock/go/internal/hub/alarms"
 	"net/http"
@@ -53,10 +54,11 @@ func newHarness(t *testing.T) *harness {
 	t.Cleanup(func() { st.Close() })
 	clk := clock.NewFake(time.Date(2026, 12, 7, 22, 0, 0, 0, time.UTC))
 	bus := events.NewBus()
-	vl := views.Loader{Store: st}
+	dups := &agentws.Duplicates{}
+	vl := views.Loader{Store: st, Dups: dups, Now: clk.Now}
 	eng := &status.Engine{Store: st, Clock: clk, Config: status.DefaultConfig()}
 	cmds := &commands.Service{Store: st, Clock: clk, Bus: bus, HubID: testHubID}
-	agents := &agentws.Handler{Store: st, Clock: clk, Engine: eng, Bus: bus, Views: vl, Commands: cmds}
+	agents := &agentws.Handler{Store: st, Clock: clk, Engine: eng, Bus: bus, Views: vl, Commands: cmds, Dups: dups}
 	cmds.Deliver = agents.Send
 	var eng2 *status.Engine
 	hs, err := settings.Open(t.TempDir(), protocol.DefaultHubSettings(), func(h protocol.HubSettings) {
@@ -315,6 +317,56 @@ func TestInventoryAndHeartbeatDedupe(t *testing.T) {
 
 // TestReconnectRaceStaysOnline reproduces wake-from-sleep: the agent drops its old
 // socket and reconnects within the same millisecond (the fake clock never moves).
+func TestDuplicateAgentFlagged(t *testing.T) {
+	h := newHarness(t)
+	var et protocol.EnrollmentTokenResponse
+	h.do("POST", "/api/v1/enrollment-tokens", adminToken, protocol.EnrollmentTokenRequest{Uses: 1, ExpiresInHours: 1}, &et)
+	var enr protocol.EnrollResponse
+	h.do("POST", "/api/v1/enroll", "", protocol.EnrollRequest{EnrollmentToken: et.Token, HardwareUUID: "HW-D", Hostname: "clone"}, &enr)
+	machine := func() protocol.Machine {
+		var d protocol.MachineDetail
+		h.do("GET", "/api/v1/machines/"+enr.AgentID, adminToken, nil, &d)
+		return d.Machine
+	}
+	ctx := context.Background()
+	prev := h.dial("/agent/v1/connect", enr.AgentToken)
+	for i := 0; i < 6; i++ {
+		send(t, prev, protocol.TypeHeartbeat, protocol.Heartbeat{Seq: int64(i + 1)})
+		time.Sleep(20 * time.Millisecond)
+		next := h.dial("/agent/v1/connect", enr.AgentToken)
+		// The replaced agent is told why, so it can back off.
+		var err error
+		for err == nil {
+			_, _, err = prev.Read(ctx)
+		}
+		var ce websocket.CloseError
+		if !errors.As(err, &ce) || ce.Code != websocket.StatusGoingAway || ce.Reason != protocol.CloseReasonReplaced {
+			t.Fatalf("replaced agent got %v", err)
+		}
+		prev = next
+		h.clock.Advance(30 * time.Second)
+	}
+	m := machine()
+	if m.DuplicateAgentSince == nil {
+		t.Fatal("duplicateAgentSince not set")
+	}
+	var audit []protocol.AuditEntry
+	h.do("GET", "/api/v1/audit", adminToken, nil, &audit)
+	found := false
+	for _, a := range audit {
+		found = found || a.Action == "machine.duplicateAgent"
+	}
+	if !found {
+		t.Fatal("no machine.duplicateAgent audit entry")
+	}
+	// Calm for a whole window: cleared.
+	h.clock.Advance(11 * time.Minute)
+	if m := machine(); m.DuplicateAgentSince != nil {
+		t.Fatal("still flagged after a quiet window")
+	}
+	prev.CloseNow()
+}
+
 func TestReconnectRaceStaysOnline(t *testing.T) {
 	h := newHarness(t)
 	var et protocol.EnrollmentTokenResponse

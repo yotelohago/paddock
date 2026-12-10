@@ -32,6 +32,7 @@
   "lastBootAt": "2026-12-01T08:15:30Z",
   "lastUserActivityAt": "2026-12-07T21:59:48Z",
   "lastInventoryAt": "2026-12-07T21:59:41Z",
+  "duplicateAgentSince": "2026-12-07T21:58:00Z",
   "summary": {
     "pendingUpdates": 2,
     "limaRunning": 1,

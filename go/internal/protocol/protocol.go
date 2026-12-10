@@ -444,39 +444,46 @@ type EnrollmentTokenResponse struct {
 }
 
 // Machine is the admin API view of a machine (machine.schema.json).
+// CloseReasonReplaced is the WebSocket close reason an agent gets when another
+// connection with its identity took over.
+const CloseReasonReplaced = "replaced by new connection"
+
 type Machine struct {
-	ID                 string         `json:"id"`
-	HardwareUUID       string         `json:"hardwareUUID"`
-	Serial             string         `json:"serial"`
-	Hostname           string         `json:"hostname"`
-	DisplayName        string         `json:"displayName"`
-	Tags               []string       `json:"tags"`
-	Notes              string         `json:"notes"`
-	ScreenSharingHost  *string        `json:"screenSharingHost,omitempty"`
-	Kind               string         `json:"kind"`
-	OS                 *string        `json:"os,omitempty"`
-	Status             string         `json:"status"`
-	StatusChangedAt    *time.Time     `json:"statusChangedAt,omitempty"`
-	Activity           string         `json:"activity"`
-	ConsoleUser        *string        `json:"consoleUser,omitempty"`
-	IdleSeconds        *int64         `json:"idleSeconds,omitempty"`
-	OSVersion          *string        `json:"osVersion,omitempty"`
-	OSBuild            *string        `json:"osBuild,omitempty"`
-	AgentVersion       *string        `json:"agentVersion,omitempty"`
-	UptimeSec          *int64         `json:"uptimeSec,omitempty"`
-	Load1              *float64       `json:"load1,omitempty"`
-	MemoryPressure     *string        `json:"memoryPressure,omitempty"`
-	DiskFreeBytes      *int64         `json:"diskFreeBytes,omitempty"`
-	LastPowerEvent     *string        `json:"lastPowerEvent,omitempty"`
-	FirstSeenAt        time.Time      `json:"firstSeenAt"`
-	LastSeenAt         *time.Time     `json:"lastSeenAt,omitempty"`
-	LastHeartbeatAt    *time.Time     `json:"lastHeartbeatAt,omitempty"`
-	ConnectedAt        *time.Time     `json:"connectedAt,omitempty"`
-	DisconnectedAt     *time.Time     `json:"disconnectedAt,omitempty"`
-	LastBootAt         *time.Time     `json:"lastBootAt,omitempty"`
-	LastUserActivityAt *time.Time     `json:"lastUserActivityAt,omitempty"`
-	LastInventoryAt    *time.Time     `json:"lastInventoryAt,omitempty"`
-	Summary            MachineSummary `json:"summary"`
+	ID                 string     `json:"id"`
+	HardwareUUID       string     `json:"hardwareUUID"`
+	Serial             string     `json:"serial"`
+	Hostname           string     `json:"hostname"`
+	DisplayName        string     `json:"displayName"`
+	Tags               []string   `json:"tags"`
+	Notes              string     `json:"notes"`
+	ScreenSharingHost  *string    `json:"screenSharingHost,omitempty"`
+	Kind               string     `json:"kind"`
+	OS                 *string    `json:"os,omitempty"`
+	Status             string     `json:"status"`
+	StatusChangedAt    *time.Time `json:"statusChangedAt,omitempty"`
+	Activity           string     `json:"activity"`
+	ConsoleUser        *string    `json:"consoleUser,omitempty"`
+	IdleSeconds        *int64     `json:"idleSeconds,omitempty"`
+	OSVersion          *string    `json:"osVersion,omitempty"`
+	OSBuild            *string    `json:"osBuild,omitempty"`
+	AgentVersion       *string    `json:"agentVersion,omitempty"`
+	UptimeSec          *int64     `json:"uptimeSec,omitempty"`
+	Load1              *float64   `json:"load1,omitempty"`
+	MemoryPressure     *string    `json:"memoryPressure,omitempty"`
+	DiskFreeBytes      *int64     `json:"diskFreeBytes,omitempty"`
+	LastPowerEvent     *string    `json:"lastPowerEvent,omitempty"`
+	FirstSeenAt        time.Time  `json:"firstSeenAt"`
+	LastSeenAt         *time.Time `json:"lastSeenAt,omitempty"`
+	LastHeartbeatAt    *time.Time `json:"lastHeartbeatAt,omitempty"`
+	ConnectedAt        *time.Time `json:"connectedAt,omitempty"`
+	DisconnectedAt     *time.Time `json:"disconnectedAt,omitempty"`
+	LastBootAt         *time.Time `json:"lastBootAt,omitempty"`
+	LastUserActivityAt *time.Time `json:"lastUserActivityAt,omitempty"`
+	LastInventoryAt    *time.Time `json:"lastInventoryAt,omitempty"`
+	// DuplicateAgentSince is set while two agents use this machine's identity
+	// and keep replacing each other's connection (a cloned VM, an old service).
+	DuplicateAgentSince *time.Time     `json:"duplicateAgentSince,omitempty"`
+	Summary             MachineSummary `json:"summary"`
 }
 
 type MachineSummary struct {
