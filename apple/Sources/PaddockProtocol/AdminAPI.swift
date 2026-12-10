@@ -68,6 +68,9 @@ public struct Machine: Codable, Sendable, Hashable, Identifiable {
     public var lastBootAt: Date?
     public var lastUserActivityAt: Date?
     public var lastInventoryAt: Date?
+    /// Set while two agents use this machine's identity and keep replacing
+    /// each other's connection (a cloned VM, an old agent service).
+    public var duplicateAgentSince: Date?
     public var summary: MachineSummary
 
     public init(id: String, hardwareUUID: String = "", serial: String = "", hostname: String, displayName: String? = nil,
@@ -78,7 +81,7 @@ public struct Machine: Codable, Sendable, Hashable, Identifiable {
                 diskFreeBytes: Int64? = nil, lastPowerEvent: PowerEvent? = nil, firstSeenAt: Date = .now,
                 lastSeenAt: Date? = nil, lastHeartbeatAt: Date? = nil, connectedAt: Date? = nil, disconnectedAt: Date? = nil,
                 lastBootAt: Date? = nil, lastUserActivityAt: Date? = nil, lastInventoryAt: Date? = nil,
-                summary: MachineSummary = MachineSummary()) {
+                duplicateAgentSince: Date? = nil, summary: MachineSummary = MachineSummary()) {
         self.id = id; self.hardwareUUID = hardwareUUID; self.serial = serial; self.hostname = hostname
         self.displayName = displayName ?? hostname; self.tags = tags; self.notes = notes; self.screenSharingHost = screenSharingHost
         self.kind = kind; self.os = os; self.status = status; self.statusChangedAt = statusChangedAt; self.activity = activity
@@ -87,7 +90,7 @@ public struct Machine: Codable, Sendable, Hashable, Identifiable {
         self.diskFreeBytes = diskFreeBytes; self.lastPowerEvent = lastPowerEvent; self.firstSeenAt = firstSeenAt
         self.lastSeenAt = lastSeenAt; self.lastHeartbeatAt = lastHeartbeatAt; self.connectedAt = connectedAt
         self.disconnectedAt = disconnectedAt; self.lastBootAt = lastBootAt; self.lastUserActivityAt = lastUserActivityAt
-        self.lastInventoryAt = lastInventoryAt; self.summary = summary
+        self.lastInventoryAt = lastInventoryAt; self.duplicateAgentSince = duplicateAgentSince; self.summary = summary
     }
 
     /// Name to show: displayName, falling back to hostname.

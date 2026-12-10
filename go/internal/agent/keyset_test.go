@@ -3,10 +3,14 @@ package agent
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"testing"
+
+	"github.com/coder/websocket"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
@@ -74,3 +78,13 @@ func TestApplyKeySet(t *testing.T) {
 }
 
 func base64Decode(s string) ([]byte, error) { return base64.StdEncoding.DecodeString(s) }
+
+func TestReplacedByOther(t *testing.T) {
+	replaced := websocket.CloseError{Code: websocket.StatusGoingAway, Reason: protocol.CloseReasonReplaced}
+	if !replacedByOther(fmt.Errorf("read: %w", replaced)) {
+		t.Fatal("wrapped replaced close not detected")
+	}
+	if replacedByOther(websocket.CloseError{Code: websocket.StatusGoingAway, Reason: "shutting down"}) || replacedByOther(errors.New("eof")) {
+		t.Fatal("other errors detected as replaced")
+	}
+}

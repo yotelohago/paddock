@@ -178,6 +178,10 @@
     "lastInventoryAt": {
       "$ref": "#/$defs/ts"
     },
+    "duplicateAgentSince": {
+      "$ref": "#/$defs/ts",
+      "description": "Set while two agents use this machine's identity and keep replacing each other's connection."
+    },
     "summary": {
       "type": "object",
       "additionalProperties": false,

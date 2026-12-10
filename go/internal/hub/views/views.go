@@ -6,13 +6,30 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/yotelohago/paddock/go/internal/hub/status"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
-type Loader struct{ Store store.Store }
+type Loader struct {
+	Store store.Store
+	// Dups, when set, marks machines whose identity two agents share.
+	Dups DuplicateSource
+	Now  func() time.Time
+}
+
+type DuplicateSource interface {
+	Since(machineID string, now time.Time) *time.Time
+}
+
+// Decorate adds the hub's live, in-memory facts about a machine to its view.
+func (l Loader) Decorate(v *protocol.Machine) {
+	if l.Dups != nil && l.Now != nil {
+		v.DuplicateAgentSince = l.Dups.Since(v.ID, l.Now())
+	}
+}
 
 // Inventory returns the decoded latest inventory, or nil if none.
 func (l Loader) Inventory(ctx context.Context, machineID string) (*protocol.Inventory, error) {
@@ -36,7 +53,9 @@ func (l Loader) Machine(ctx context.Context, m store.Machine) (protocol.Machine,
 	if err != nil {
 		return protocol.Machine{}, err
 	}
-	return Machine(m, inv), nil
+	v := Machine(m, inv)
+	l.Decorate(&v)
+	return v, nil
 }
 
 func Machine(m store.Machine, inv *protocol.Inventory) protocol.Machine {

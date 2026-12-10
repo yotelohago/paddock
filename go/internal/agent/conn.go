@@ -65,7 +65,16 @@ func (a *Agent) connectLoop(ctx context.Context) {
 			continue
 		}
 		wait := backoff/2 + time.Duration(rand.Int64N(int64(backoff/2)+1))
-		a.Log.Warn("hub connection ended", "err", err, "retryIn", wait.Round(time.Millisecond).String())
+		if replacedByOther(err) {
+			// Another agent with this identity took over the connection: a cloned
+			// VM or an old agent service still running. Back off so the two don't
+			// fight every second; the hub flags the machine for the admin.
+			wait = max(wait, replacedBackoff+time.Duration(rand.Int64N(int64(replacedBackoff))))
+			a.Log.Warn("another agent with this machine's identity connected to the hub; if this keeps happening, stop the other one (a cloned VM or an old agent service)",
+				"retryIn", wait.Round(time.Second).String())
+		} else {
+			a.Log.Warn("hub connection ended", "err", err, "retryIn", wait.Round(time.Millisecond).String())
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -75,6 +84,13 @@ func (a *Agent) connectLoop(ctx context.Context) {
 			backoff = min(backoff*2, a.Config.ReconnectMax())
 		}
 	}
+}
+
+const replacedBackoff = 30 * time.Second
+
+func replacedByOther(err error) bool {
+	var ce websocket.CloseError
+	return errors.As(err, &ce) && ce.Code == websocket.StatusGoingAway && ce.Reason == protocol.CloseReasonReplaced
 }
 
 func wsURL(hub string) string {

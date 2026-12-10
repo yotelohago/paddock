@@ -230,7 +230,9 @@ func (s *Server) getMachine(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, protocol.MachineDetail{Machine: views.Machine(m, inv), Inventory: inv})
+	v := views.Machine(m, inv)
+	s.Views.Decorate(&v)
+	writeJSON(w, http.StatusOK, protocol.MachineDetail{Machine: v, Inventory: inv})
 }
 
 func (s *Server) patchMachine(w http.ResponseWriter, r *http.Request) {
@@ -368,7 +370,9 @@ func (s *Server) publishMachine(ctx context.Context, m store.Machine) protocol.M
 	v, err := s.Views.Machine(ctx, m)
 	if err != nil {
 		slog.Error("machine view", "err", err)
-		return views.Machine(m, nil)
+		v = views.Machine(m, nil)
+		s.Views.Decorate(&v)
+		return v
 	}
 	s.Bus.Publish(protocol.TypeMachineHeartbeat, protocol.MachineHeartbeatEvent{Machine: v})
 	return v
