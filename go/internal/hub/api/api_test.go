@@ -3,11 +3,13 @@ package api
 import (
 	"bytes"
 	"context"
-	"errors"
 	"encoding/json"
+	"errors"
 	"github.com/yotelohago/paddock/go/internal/hub/alarms"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +20,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/clock"
 	"github.com/yotelohago/paddock/go/internal/hub/agentws"
 	"github.com/yotelohago/paddock/go/internal/hub/auth"
+	"github.com/yotelohago/paddock/go/internal/hub/backup"
 	"github.com/yotelohago/paddock/go/internal/hub/commands"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
@@ -72,6 +75,11 @@ func newHarness(t *testing.T) *harness {
 	s := &Server{Store: st, Clock: clk, Admin: &auth.Tokens{Store: st, Static: auth.NewStaticAdmin(adminToken)}, Bus: bus, Engine: eng,
 		Agents: agents, Views: vl, Commands: cmds, Settings: hs}
 	s.Alarms = &alarms.Service{Store: st, Views: vl, Clock: clk, Bus: bus}
+	backupDir := t.TempDir()
+	os.WriteFile(filepath.Join(backupDir, "hub-tls.key"), []byte("TEST KEY"), 0o600)
+	s.Backup = func(ctx context.Context, w io.Writer, h backup.Header, pass string) error {
+		return backup.Write(w, backup.Source{DataDir: backupDir, Header: h, Snapshot: func(d string) error { return st.Snapshot(ctx, d) }}, pass)
+	}
 	eng2 = eng
 	eng.OnTransition = s.OnTransition
 	srv := httptest.NewServer(s.Routes())
@@ -459,5 +467,57 @@ func TestTailscaleEndpoints(t *testing.T) {
 	}
 	if strings.Join(got, ",") != "tailscale.signOut,tailscale.enable" {
 		t.Fatalf("audit: %v", got)
+	}
+}
+
+func TestHubBackupExport(t *testing.T) {
+	h := newHarness(t)
+	var et protocol.EnrollmentTokenResponse
+	h.do("POST", "/api/v1/enrollment-tokens", adminToken, protocol.EnrollmentTokenRequest{Uses: 1, ExpiresInHours: 1}, &et)
+	var enr protocol.EnrollResponse
+	h.do("POST", "/api/v1/enroll", "", protocol.EnrollRequest{EnrollmentToken: et.Token, HardwareUUID: "HW-B", Hostname: "backed-up"}, &enr)
+
+	if code := h.do("POST", "/api/v1/hub/backup", adminToken, map[string]string{"passphrase": "short"}, nil); code != http.StatusBadRequest {
+		t.Fatalf("short passphrase: %d", code)
+	}
+	if code := h.do("POST", "/api/v1/hub/backup", "", map[string]string{"passphrase": "long enough pass"}, nil); code != http.StatusUnauthorized {
+		t.Fatalf("no token: %d", code)
+	}
+	body, _ := json.Marshal(map[string]string{"passphrase": "long enough pass"})
+	req, _ := http.NewRequest("POST", h.srv.URL+"/api/v1/hub/backup", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Disposition"), ".paddockbackup") {
+		t.Fatalf("export: %d %v", resp.StatusCode, resp.Header)
+	}
+	hd, err := backup.ReadHeader(bytes.NewReader(data))
+	if err != nil || hd.Machines != 1 || hd.HubID != testHubID {
+		t.Fatalf("header %+v %v", hd, err)
+	}
+	dst := t.TempDir()
+	if _, err := backup.Restore(bytes.NewReader(data), "long enough pass", dst, false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.OpenSQLite(context.Background(), filepath.Join(dst, backup.DBFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ms, _ := st.ListMachines(context.Background())
+	if len(ms) != 1 || ms[0].Hostname != "backed-up" {
+		t.Fatalf("restored machines %+v", ms)
+	}
+	if k, _ := os.ReadFile(filepath.Join(dst, "hub-tls.key")); string(k) != "TEST KEY" {
+		t.Fatal("hub key not restored")
+	}
+	var audit []protocol.AuditEntry
+	h.do("GET", "/api/v1/audit", adminToken, nil, &audit)
+	if len(audit) == 0 || audit[0].Action != "hub.backup" {
+		t.Fatalf("audit %+v", audit)
 	}
 }

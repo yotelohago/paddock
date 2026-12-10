@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/yotelohago/paddock/go/internal/hub/alarms"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/clock"
 	"github.com/yotelohago/paddock/go/internal/hub/agentws"
 	"github.com/yotelohago/paddock/go/internal/hub/auth"
+	"github.com/yotelohago/paddock/go/internal/hub/backup"
 	"github.com/yotelohago/paddock/go/internal/hub/commands"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
@@ -49,6 +51,8 @@ type Server struct {
 	Alarms *alarms.Service
 	// Tailnet controls the hub's Tailscale node (nil: not available).
 	Tailnet Tailnet
+	// Backup streams an encrypted hub backup (nil: not available).
+	Backup func(ctx context.Context, w io.Writer, h backup.Header, passphrase string) error
 
 	pairMu       sync.Mutex
 	pairFailures []time.Time // for rate limiting POST /pair
@@ -85,6 +89,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/v1/tailscale/disable", s.admin(s.tailscaleDisable))
 	s.alarmRoutes(mux)
 	s.adminDeviceRoutes(mux)
+	mux.Handle("POST /api/v1/hub/backup", s.admin(s.postBackup))
 	return logRequests(mux)
 }
 

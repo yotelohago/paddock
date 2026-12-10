@@ -578,3 +578,10 @@ func (s *SQLite) HubDowntime(ctx context.Context, from, to time.Time) ([]Interva
 	}
 	return out, rows.Err()
 }
+
+// Snapshot writes a consistent copy of the database to dest (which must not
+// exist), while the hub keeps running. Used by hub backups.
+func (s *SQLite) Snapshot(ctx context.Context, dest string) error {
+	_, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, dest)
+	return err
+}
