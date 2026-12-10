@@ -118,3 +118,5 @@ release:
     name: paddock
   draft: true
   prerelease: auto
+  extra_files:
+    - glob: ./install.sh
