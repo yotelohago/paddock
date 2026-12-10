@@ -61,35 +61,7 @@ selected() {
     fi
   done
 }
-vm_# Recovery after losing the only approved admin key (see `paddock hub admins reset`).
-retrust() {
-  local keys=${1:?usage: scripts/lab.sh retrust KEYID[,KEYID] [name…]}; shift
-  [[ $keys =~ '^[0-9a-f,]+$' ]] || { echo "key ids are hex, comma-separated"; exit 2; }
-  local e n kind c name
-  for e in $(selected "$@"); do
-    n=$(field $e 1) kind=$(field $e 5)
-    [[ $(vm_status $n) == Running ]] || { echo "== $n is not running"; continue; }
-    echo "== $n ($kind)"
-    case $kind in
-      systemd) limactl shell $n sudo sh -c "paddock agent trust reset --admin-keys $keys --yes && systemctl restart paddock-agent" ;;
-      openrc) limactl shell $n sudo sh -c "paddock agent trust reset --admin-keys $keys --yes && rc-service paddock-agent restart >/dev/null" ;;
-      windows) winps $n <<PS
-\$exe = "\$env:ProgramFiles\\Paddock\\paddock.exe"
-& \$exe agent trust reset --admin-keys $keys --yes 2>&1 | % { "\$_" }
-Restart-Service Paddock
-PS
-        ;;
-      docker|podman)
-        for c in $CONTAINERS; do
-          [[ $(field $c 1) == $kind ]] || continue
-          name=$(field $c 2)
-          limactl shell $n sh -c "sudo $kind exec $name /usr/bin/paddock agent trust reset --admin-keys $keys --yes && sudo $kind restart $name >/dev/null && echo '   $name restarted'"
-        done ;;
-    esac
-  done
-}
-
-status() { limactl list --format '{{.Status}}' "$1" 2>/dev/null || echo "Missing"; }
+vm_status() { limactl list --format '{{.Status}}' "$1" 2>/dev/null || echo "Missing"; }
 
 up() {
   for e in $(selected "$@"); do
