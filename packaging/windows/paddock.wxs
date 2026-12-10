@@ -12,7 +12,7 @@
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="Paddock Agent" Manufacturer="Paddock" Version="$(var.Version)"
            UpgradeCode="6c1f4a2e-6a4f-4c0b-9a8f-0f2d6d1c7a51" Scope="perMachine" Compressed="yes">
-    <MajorUpgrade DowngradeErrorMessage="A newer Paddock agent is already installed." Schedule="afterInstallInitialize" />
+    <MajorUpgrade DowngradeErrorMessage="A newer Paddock agent is already installed." Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" />
     <MediaTemplate EmbedCab="yes" />
 
     <Property Id="HUB_URL" Secure="yes" />
