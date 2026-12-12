@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -28,6 +29,7 @@ const usage = `usage:
   paddock hub run                       run the hub (config from PADDOCK_* env vars)
   paddock hub pairing-code              print a one-time code to pair an admin Mac (valid 15 min)
   paddock hub fingerprint [--raw]       print the hub's TLS key fingerprint (pin it on agents)
+  paddock hub enroll-token [--uses N] [--hours H]   print an enrollment token and the agent's enroll flags
   paddock hub backup [--out FILE]       write an encrypted backup (database, hub key, settings)
   paddock hub restore [--force] FILE    restore a backup into the data directory (hub stopped)
   paddock hub admins [reset --approve ID]   list admin Macs; recovery: make ID the only approved one
@@ -65,6 +67,8 @@ func main() {
 		err = hubBackup(ctx, os.Args[3:])
 	case "hub restore":
 		err = hubRestore(os.Args[3:])
+	case "hub enroll-token":
+		err = hubEnrollToken(ctx, os.Args[3:])
 	case "hub admins":
 		err = hubAdmins(ctx, os.Args[3:])
 	case "agent trust":
@@ -181,6 +185,51 @@ func hubPairingCode(ctx context.Context) error {
 		return err
 	}
 	fmt.Printf("Pairing code: %s\nValid for 15 minutes, one use. In the admin app click + (Add Hub) in the hub rail and enter it.\n", code)
+	return nil
+}
+
+// hubEnrollToken creates an enrollment token from the hub's own machine
+// (headless hubs, scripts), like the admin app's Add Machine.
+func hubEnrollToken(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("hub enroll-token", flag.ContinueOnError)
+	uses := fs.Int("uses", 1, "how many machines may enroll with it")
+	hours := fs.Int("hours", 2, "hours until it expires")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *uses < 1 || *hours < 1 {
+		return errors.New("--uses and --hours must be at least 1")
+	}
+	dbPath := hubDBPath()
+	st, err := store.OpenSQLite(ctx, dbPath)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	now := time.Now().UTC()
+	tok, rec := auth.NewToken(auth.PrefixEnrollment)
+	rec.CreatedAt = now
+	if err := st.CreateEnrollmentToken(ctx, store.EnrollmentToken{TokenRecord: rec, UsesRemaining: *uses, ExpiresAt: now.Add(time.Duration(*hours) * time.Hour)}); err != nil {
+		return err
+	}
+	flags := "--token " + tok
+	if config.TLSEnabled() {
+		if _, fp, err := tlspin.LoadOrCreate(filepath.Dir(dbPath)); err == nil {
+			flags += " --hub-fingerprint " + fp
+		}
+	}
+	var keys []string
+	if ks, err := st.ListAdminKeys(ctx); err == nil {
+		for _, k := range ks {
+			if k.Approved && k.RevokedAt == nil {
+				keys = append(keys, k.KeyID)
+			}
+		}
+	}
+	if len(keys) > 0 {
+		flags += " --admin-keys " + strings.Join(keys, ",")
+	}
+	fmt.Printf("Enrollment token (%d use(s), expires in %d h):\n  %s\nOn the machine: sudo paddock agent enroll --hub https://<this hub's address> %s\n", *uses, *hours, tok, flags)
 	return nil
 }
 
