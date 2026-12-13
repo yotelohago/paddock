@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package main
 
@@ -9,5 +9,5 @@ func runningAsService() bool { return false }
 func runService() {}
 
 func agentService([]string) error {
-	return errors.New("`paddock agent service` is for Windows; on macOS and Linux the agent runs under launchd or systemd")
+	return errors.New("`paddock agent service` is for Windows and macOS; on Linux the packages install a systemd or OpenRC service")
 }

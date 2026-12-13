@@ -38,7 +38,8 @@ const usage = `usage:
   paddock agent status [--dir D]        show config, enrollment and buffer state
   paddock agent collect [--json]        collect and print inventory
   paddock agent trust reset --admin-keys ID   recovery: trust only these admin keys (from this machine's hub)
-  paddock agent service install|uninstall|start|stop|status   (Windows) manage the Paddock service
+  paddock agent service install|uninstall|start|stop|status   (Windows, macOS) install and manage the agent service
+      macOS: install [--hub URL --token T …] also enrolls; uninstall [--forget] also drops the enrollment
   paddock version
 
 --dir keeps config and state under D (development, unprivileged).

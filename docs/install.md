@@ -26,6 +26,22 @@ binary elsewhere; a LaunchDaemon on macOS), checks its SHA-256 against
 `checksums.txt`, enrolls and starts the agent. Read it first if you like:
 it is short. Options: `--version vX.Y.Z`, `--file PATH` (offline install).
 
+### macOS by hand
+
+From the release tarball (`paddock_X.Y.Z_darwin_universal.tar.gz`):
+
+```sh
+sudo ./paddock agent service install --hub https://hub.example:8080 --token et_… \
+  --hub-fingerprint 0ffdb443… --admin-keys 42e85a6e…
+```
+
+It copies the binary to `/Library/Application Support/Paddock/bin`, installs
+the `com.yotelohago.paddock.agent` LaunchDaemon, enrolls and starts it. Run
+it again with a newer binary (no flags) to update; `sudo paddock agent
+service uninstall [--forget]` removes it (`--forget` also drops the
+enrollment). The Paddock app does this for the Mac it runs on ("Monitor this
+Mac too?").
+
 ### Linux packages
 
 ```sh

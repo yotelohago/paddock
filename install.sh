@@ -47,7 +47,6 @@ if { [ -n "$HUB" ] && [ -z "$TOKEN" ]; } || { [ -z "$HUB" ] && [ -n "$TOKEN" ]; 
 fi
 [ "$(id -u)" = 0 ] || die "run as root (sudo sh -s -- …)"
 
-need() { command -v "$1" >/dev/null 2>&1 || die "needs $1"; }
 fetch() { # url, output file
 	if command -v curl >/dev/null 2>&1; then curl -fsSL --proto '=https' --tlsv1.2 -o "$2" "$1"
 	elif command -v wget >/dev/null 2>&1; then wget -q -O "$2" "$1"
@@ -149,45 +148,16 @@ Linux)
 	esac
 	;;
 Darwin)
-	need launchctl
 	if [ -n "$FILE" ]; then P="$FILE"; else P=$(download "paddock_${V}_darwin_universal.tar.gz"); fi
-	BASE="/Library/Application Support/Paddock"
-	LABEL="com.yotelohago.paddock.agent"
-	PLIST="/Library/LaunchDaemons/$LABEL.plist"
-	say "installing $BASE/bin/paddock"
 	tar -xzf "$P" -C "$TMP" paddock
-	mkdir -p "$BASE/bin" /Library/Logs/Paddock
-	install -m 0755 "$TMP/paddock" "$BASE/bin/paddock"
-	chown -R root:wheel "$BASE" && chmod 755 "$BASE" "$BASE/bin"
-	cat > "$TMP/agent.plist" <<PLIST_EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>$LABEL</string>
-  <key>ProgramArguments</key>
-  <array><string>$BASE/bin/paddock</string><string>agent</string><string>run</string></array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>ThrottleInterval</key><integer>10</integer>
-  <key>ProcessType</key><string>Background</string>
-  <key>StandardOutPath</key><string>/Library/Logs/Paddock/agent.log</string>
-  <key>StandardErrorPath</key><string>/Library/Logs/Paddock/agent.log</string>
-</dict>
-</plist>
-PLIST_EOF
-	plutil -lint "$TMP/agent.plist" >/dev/null
-	install -m 0644 "$TMP/agent.plist" "$PLIST"
-	chown root:wheel "$PLIST"
-	enroll_now "$BASE/bin/paddock"
-	launchctl bootout "system/$LABEL" 2>/dev/null || true
-	if [ -s "$BASE/state/credentials.json" ]; then
-		launchctl bootstrap system "$PLIST"
-		say "started the Paddock agent (logs: /Library/Logs/Paddock/agent.log)"
-	else
-		echo "Installed. Enroll it, then start it: sudo launchctl bootstrap system $PLIST"
-	fi
+	# Copies the binary to /Library/Application Support/Paddock/bin, writes the
+	# LaunchDaemon, enrolls (when --hub is given) and starts the agent.
+	set -- "$TMP/paddock" agent service install
+	if [ -n "$HUB" ]; then set -- "$@" --hub "$HUB" --token "$TOKEN"; fi
+	if [ -n "$FP" ]; then set -- "$@" --hub-fingerprint "$FP"; fi
+	if [ -n "$KEYS" ]; then set -- "$@" --admin-keys "$KEYS"; fi
+	"$@"
 	;;
-*) die "unsupported OS $OS (Windows: use the MSI or 'paddock.exe agent service install')" ;;
+	*) die "unsupported OS $OS (Windows: use the MSI or 'paddock.exe agent service install')" ;;
 esac
 say "done"
