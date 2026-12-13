@@ -27,6 +27,9 @@ func hubHealthcheck(ctx context.Context) error {
 	client, scheme := &http.Client{Timeout: 5 * time.Second}, "http"
 	if cfg.TLS {
 		fp, err := tlspin.ReadFingerprint(filepath.Dir(cfg.DBPath))
+		if cfg.TLSCert != "" {
+			fp, err = tlspin.CertFileFingerprint(cfg.TLSCert)
+		}
 		if err != nil {
 			return fmt.Errorf("hub key: %w", err)
 		}

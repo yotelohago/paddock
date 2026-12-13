@@ -4,8 +4,12 @@ import "fmt"
 
 // AgentConfig is agent.json (agentConfig.schema.json). It never contains secrets.
 type AgentConfig struct {
-	HubURL               string `json:"hubURL"`
-	HubCertFingerprint   string `json:"hubCertFingerprint,omitempty"`
+	HubURL             string `json:"hubURL"`
+	HubCertFingerprint string `json:"hubCertFingerprint,omitempty"`
+	// HubCA: trust the hub by certificate authority instead of a pinned key
+	// (corporate certificate, or TLS ended at a load balancer): "system" (the
+	// OS store) or a PEM file path. Ignored when HubCertFingerprint is set.
+	HubCA                string `json:"hubCA,omitempty"`
 	LimaUser             string `json:"limaUser,omitempty"`
 	BrewUser             string `json:"brewUser,omitempty"`
 	HeartbeatIntervalSec int    `json:"heartbeatIntervalSec"`

@@ -124,7 +124,16 @@ func Run(ctx context.Context, cfg config.Config) error {
 	httpSrv := &http.Server{Addr: cfg.Listen, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	fingerprint := ""
-	if cfg.TLS {
+	if cfg.TLS && cfg.TLSCert != "" {
+		// A corporate certificate instead of the hub's own key (SPEC C1).
+		cf := &tlspin.CertFiles{CertPath: cfg.TLSCert, KeyPath: cfg.TLSKey}
+		fp, err := cf.Load()
+		if err != nil {
+			return err
+		}
+		fingerprint = fp
+		httpSrv.TLSConfig = &tls.Config{GetCertificate: cf.GetCertificate, MinVersion: tls.VersionTLS12}
+	} else if cfg.TLS {
 		cert, fp, err := tlspin.LoadOrCreate(dataDir)
 		if err != nil {
 			return err

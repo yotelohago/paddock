@@ -8,6 +8,8 @@
 # installs it (deb, rpm or apk package on Linux; a LaunchDaemon on macOS),
 # enrolls with the given hub and starts the agent. Without --hub/--token it
 # only installs. Options:
+#   --hub-ca system|FILE  trust the hub by certificate authority instead of a
+#                      pinned key (corporate certificate, TLS ended at a load balancer)
 #   --read-only        install the read-only agent (no command runner: it
 #                      reports status and inventory but can't change the machine)
 #   --version vX.Y.Z   install that release instead of the latest
@@ -16,7 +18,7 @@
 set -eu
 
 REPO="yotelohago/paddock"
-HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE="" NAME="paddock"
+HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE="" NAME="paddock" CA=""
 
 die() { echo "paddock install: $*" >&2; exit 1; }
 say() { echo "==> $*" >&2; }
@@ -26,11 +28,12 @@ while [ $# -gt 0 ]; do
 		--hub) HUB="${2:-}"; shift 2 ;;
 		--token) TOKEN="${2:-}"; shift 2 ;;
 		--hub-fingerprint) FP="${2:-}"; shift 2 ;;
+		--hub-ca) CA="${2:-}"; shift 2 ;;
 		--admin-keys) KEYS="${2:-}"; shift 2 ;;
 		--version) VERSION="${2:-}"; shift 2 ;;
 		--file) FILE="${2:-}"; shift 2 ;;
 		--read-only) NAME="paddock-readonly"; shift ;;
-		-h|--help) sed -n '2,17p' "$0" 2>/dev/null || true; exit 0 ;;
+		-h|--help) sed -n '2,19p' "$0" 2>/dev/null || true; exit 0 ;;
 		*) die "unknown option $1 (see --help)" ;;
 	esac
 done
@@ -43,6 +46,7 @@ only() { # value, allowed characters, name
 only "$HUB" ']A-Za-z0-9:/._[-' "--hub"
 only "$TOKEN" 'A-Za-z0-9_.-' "--token"
 only "$FP" '0-9a-fA-F' "--hub-fingerprint"
+only "$CA" '/A-Za-z0-9._-' "--hub-ca"
 only "$KEYS" '0-9a-fA-F,' "--admin-keys"
 only "$VERSION" 'A-Za-z0-9.+-' "--version"
 if { [ -n "$HUB" ] && [ -z "$TOKEN" ]; } || { [ -z "$HUB" ] && [ -n "$TOKEN" ]; }; then
@@ -108,6 +112,7 @@ write_enroll_env() {
 		echo "HUB_URL=$HUB"
 		echo "ENROLL_TOKEN=$TOKEN"
 		if [ -n "$FP" ]; then echo "HUB_FINGERPRINT=$FP"; fi
+		if [ -n "$CA" ]; then echo "HUB_CA=$CA"; fi
 		if [ -n "$KEYS" ]; then echo "ADMIN_KEYS=$KEYS"; fi
 	} > /etc/paddock/enroll.env
 }
@@ -116,6 +121,7 @@ enroll_now() { # paddock binary
 	[ -n "$HUB" ] || return 0
 	set -- "$1" agent enroll --hub "$HUB" --token "$TOKEN"
 	if [ -n "$FP" ]; then set -- "$@" --hub-fingerprint "$FP"; fi
+	if [ -n "$CA" ]; then set -- "$@" --hub-ca "$CA"; fi
 	if [ -n "$KEYS" ]; then set -- "$@" --admin-keys "$KEYS"; fi
 	"$@"
 }
@@ -158,6 +164,7 @@ Darwin)
 	set -- "$TMP/paddock" agent service install
 	if [ -n "$HUB" ]; then set -- "$@" --hub "$HUB" --token "$TOKEN"; fi
 	if [ -n "$FP" ]; then set -- "$@" --hub-fingerprint "$FP"; fi
+	if [ -n "$CA" ]; then set -- "$@" --hub-ca "$CA"; fi
 	if [ -n "$KEYS" ]; then set -- "$@" --admin-keys "$KEYS"; fi
 	"$@"
 	;;

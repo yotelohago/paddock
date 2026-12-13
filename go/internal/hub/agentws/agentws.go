@@ -26,6 +26,7 @@ import (
 )
 
 const (
+	pingInterval    = 30 * time.Second
 	maxMessageBytes = 4 << 20 // inventory can be large
 	dedupeWindow    = 512
 )
@@ -210,6 +211,25 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.reportDuplicate(ctx, machineID)
 	}
 	h.Engine.Recompute(ctx, machineID)
+
+	// Ping every 30 s: load balancers drop idle connections (an AWS ALB after
+	// 60 s by default), and agents may heartbeat as rarely as every 5 minutes.
+	pingCtx, stopPing := context.WithCancel(ctx)
+	defer stopPing()
+	go func() {
+		t := time.NewTicker(pingInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-pingCtx.Done():
+				return
+			case <-t.C:
+				pctx, cancel := context.WithTimeout(pingCtx, 10*time.Second)
+				_ = conn.Ping(pctx) // a dead connection ends readLoop on its own
+				cancel()
+			}
+		}
+	}()
 
 	err = h.readLoop(ctx, s)
 

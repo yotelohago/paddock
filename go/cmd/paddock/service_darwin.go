@@ -17,7 +17,6 @@ import (
 
 	"github.com/yotelohago/paddock/go/internal/agent"
 	"github.com/yotelohago/paddock/go/internal/platform"
-	"github.com/yotelohago/paddock/go/internal/tlspin"
 )
 
 // The agent on macOS: a LaunchDaemon (root) running a copy of the binary in a
@@ -117,6 +116,7 @@ func daemonInstall(args []string) error {
 	token := fs.String("token", "", "enrollment token (et_…)")
 	hubFP := fs.String("hub-fingerprint", "", "hub TLS key fingerprint to pin")
 	keys := fs.String("admin-keys", "", "admin key ids to trust (comma-separated)")
+	hubCA := fs.String("hub-ca", "", "trust the hub by certificate authority: system or a PEM file")
 	replace := fs.Bool("replace", false, "drop an existing enrollment first (e.g. its hub was reset)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -174,7 +174,9 @@ func daemonInstall(args []string) error {
 		if err != nil {
 			return err
 		}
-		cfg.HubCertFingerprint = tlspin.Normalize(*hubFP)
+		if err := applyHubTrust(&cfg, paths, *hub, *hubFP, *hubCA); err != nil {
+			return err
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		creds, err := agent.Enroll(ctx, paths, cfg, *hub, *token, splitIDs(*keys), platform.New())

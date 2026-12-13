@@ -14,7 +14,8 @@ if ! getent passwd paddock >/dev/null 2>&1; then
 fi
 
 # Unattended enrollment (configuration management): put HUB_URL, ENROLL_TOKEN
-# and optionally HUB_FINGERPRINT and ADMIN_KEYS in /etc/paddock/enroll.env
+# and optionally HUB_FINGERPRINT (or HUB_CA: "system" or a CA file path) and
+# ADMIN_KEYS in /etc/paddock/enroll.env
 # before installing. The file is deleted once used (the token is single-use).
 # The file is parsed, never executed, and every value is checked.
 envval() { sed -n "s/^$1=//p" /etc/paddock/enroll.env | head -n 1 | tr -d '\r"'"'"; }
@@ -24,15 +25,16 @@ safe() { # value, allowed characters
 }
 if ! enrolled && [ -r /etc/paddock/enroll.env ]; then
 	HUB_URL=$(envval HUB_URL) ENROLL_TOKEN=$(envval ENROLL_TOKEN)
-	HUB_FINGERPRINT=$(envval HUB_FINGERPRINT) ADMIN_KEYS=$(envval ADMIN_KEYS)
+	HUB_FINGERPRINT=$(envval HUB_FINGERPRINT) ADMIN_KEYS=$(envval ADMIN_KEYS) HUB_CA=$(envval HUB_CA)
 	if ! safe "$HUB_URL" ']A-Za-z0-9:/._[-' || ! safe "$ENROLL_TOKEN" 'A-Za-z0-9_.-' ||
-		! safe "$HUB_FINGERPRINT" '0-9a-fA-F' || ! safe "$ADMIN_KEYS" '0-9a-fA-F,'; then
+		! safe "$HUB_FINGERPRINT" '0-9a-fA-F' || ! safe "$ADMIN_KEYS" '0-9a-fA-F,' || ! safe "$HUB_CA" '/A-Za-z0-9._-'; then
 		echo "paddock: /etc/paddock/enroll.env has unexpected characters; not enrolling" >&2
 		HUB_URL=""
 	fi
 	if [ -n "$HUB_URL" ] && [ -n "$ENROLL_TOKEN" ]; then
 		set -- agent enroll --hub "$HUB_URL" --token "$ENROLL_TOKEN"
 		[ -n "$HUB_FINGERPRINT" ] && set -- "$@" --hub-fingerprint "$HUB_FINGERPRINT"
+		[ -n "$HUB_CA" ] && set -- "$@" --hub-ca "$HUB_CA"
 		[ -n "$ADMIN_KEYS" ] && set -- "$@" --admin-keys "$ADMIN_KEYS"
 		if /usr/bin/paddock "$@"; then
 			rm -f /etc/paddock/enroll.env

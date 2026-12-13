@@ -94,7 +94,7 @@ func hubBackup(ctx context.Context, args []string) error {
 	}
 	fp := ""
 	if _, err := os.Stat(filepath.Join(dir, "hub-tls.key")); err == nil {
-		if _, fp, err = tlspin.LoadOrCreate(dir); err != nil {
+		if fp, err = hubKeyFingerprint(filepath.Join(dir, "paddock.db")); err != nil {
 			return err
 		}
 	}

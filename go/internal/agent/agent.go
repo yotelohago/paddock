@@ -386,7 +386,11 @@ func Enroll(ctx context.Context, paths Paths, cfg Config, hubURL, token string, 
 	hubURL = strings.TrimRight(hubURL, "/")
 	req, _ := http.NewRequestWithContext(ctx, "POST", hubURL+"/api/v1/enroll", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := tlspin.HTTPClient(cfg.HubCertFingerprint, 30*time.Second).Do(req)
+	client, err := tlspin.Client(cfg.HubCertFingerprint, cfg.HubCA, 30*time.Second)
+	if err != nil {
+		return Credentials{}, err
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return Credentials{}, err
 	}

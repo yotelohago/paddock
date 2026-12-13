@@ -42,6 +42,9 @@ and Swift packages.
 
 ## Install
 
+Corporate certificates, load balancers that end TLS, CA trust instead of
+key pinning: [docs/corporate-tls.md](docs/corporate-tls.md).
+
 Hub in a container (distroless, non-root, `PADDOCK_OFFLINE=on` for sites
 without internet): [docs/container.md](docs/container.md).
 

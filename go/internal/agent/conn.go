@@ -102,10 +102,15 @@ func wsURL(hub string) string {
 }
 
 func (a *Agent) runSession(ctx context.Context) error {
+	// Pinned hub key, or (hubCA) the hub's certificate authority.
+	client, err := tlspin.Client(a.Config.HubCertFingerprint, a.Config.HubCA, 0)
+	if err != nil {
+		return err
+	}
 	dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	conn, resp, err := websocket.Dial(dctx, wsURL(a.Config.HubURL), &websocket.DialOptions{
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + a.Creds.AgentToken}},
-		HTTPClient: tlspin.HTTPClient(a.Config.HubCertFingerprint, 0), // trusts only the pinned hub key
+		HTTPClient: client,
 	})
 	cancel()
 	if resp != nil && resp.StatusCode == http.StatusUnauthorized {

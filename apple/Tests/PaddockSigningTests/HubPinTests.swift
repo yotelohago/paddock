@@ -19,6 +19,16 @@ final class HubPinTests: XCTestCase {
         XCTAssertEqual(HubPin.pinPart(f.fingerprint), f.pinPart)
     }
 
+    /// An RSA corporate certificate: same fingerprint as Go (sha256 of PKCS#1).
+    func testRSAFingerprintMatchesGo() throws {
+        let pem = try String(contentsOf: Self.dir.appendingPathComponent("corp-cert.pem"), encoding: .utf8)
+        let b64 = pem.split(separator: "\n").filter { !$0.hasPrefix("-----") }.joined()
+        let cert = try XCTUnwrap(SecCertificateCreateWithData(nil, Data(base64Encoded: b64)! as CFData))
+        struct F: Decodable { var fingerprint: String }
+        let f = try JSONDecoder().decode(F.self, from: Data(contentsOf: Self.dir.appendingPathComponent("corp-cert.json")))
+        XCTAssertEqual(HubPin.fingerprint(of: cert), f.fingerprint)
+    }
+
     func testPinPartVectorsMatchGo() {
         XCTAssertEqual(HubPin.pinPart("0000000000" + String(repeating: "f", count: 54)), "00000000")
         XCTAssertEqual(HubPin.pinPart("ffffffffff" + String(repeating: "0", count: 54)), "ZZZZZZZZ")

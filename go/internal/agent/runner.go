@@ -357,7 +357,7 @@ func (r *runner) applyConfig(v verified, args map[string]json.RawMessage) cmdRes
 			return failed("args.patch must be an object")
 		}
 		for k := range fields {
-			if k == "hubURL" || k == "hubCertFingerprint" {
+			if k == "hubURL" || k == "hubCertFingerprint" || k == "hubCA" {
 				return failed("%s can only be changed with the 'Move to new hub' flow", k)
 			}
 		}
@@ -369,7 +369,7 @@ func (r *runner) applyConfig(v verified, args map[string]json.RawMessage) cmdRes
 		}
 	}
 	// The hub address and pin always survive (SPEC §6: reset keeps the machine connected).
-	next.HubURL, next.HubCertFingerprint = cur.HubURL, cur.HubCertFingerprint
+	next.HubURL, next.HubCertFingerprint, next.HubCA = cur.HubURL, cur.HubCertFingerprint, cur.HubCA
 	if err := next.Validate(); err != nil {
 		return failed("%v", err)
 	}
