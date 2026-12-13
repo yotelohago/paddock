@@ -252,6 +252,10 @@
             "integer",
             "null"
           ]
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "read-only agent: it refuses every command"
         }
       }
     },

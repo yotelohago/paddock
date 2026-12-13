@@ -22,7 +22,8 @@
         "notYetValid",
         "replay",
         "malformed",
-        "unsupportedKind"
+        "unsupportedKind",
+        "readOnly"
       ]
     },
     "detail": {

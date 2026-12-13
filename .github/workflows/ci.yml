@@ -30,6 +30,8 @@ jobs:
       - run: go vet ./...
       - name: test
         run: go test ./... -timeout 10m
+      - name: test (read-only agent build)
+        run: go vet -tags readonly ./... && go test -tags readonly ./internal/agent/ ./cmd/... -timeout 10m
       - name: test (race)
         if: runner.os == 'Linux'
         run: go test -race ./... -timeout 15m
@@ -59,6 +61,8 @@ jobs:
             $env:GOARCH = $a.go
             go -C go build -trimpath -ldflags "-s -w -X github.com/yotelohago/paddock/go/internal/agent.Version=0.0.0-ci" -o "../build/$($a.go)/paddock.exe" ./cmd/paddock
             ./packaging/windows/build.ps1 -Version 0.0.0-ci -Arch $a.wix -Exe "build/$($a.go)/paddock.exe" -Out dist
+            go -C go build -trimpath -tags readonly -ldflags "-s -w -X github.com/yotelohago/paddock/go/internal/agent.Version=0.0.0-ci" -o "../build/$($a.go)-ro/paddock.exe" ./cmd/paddock
+            ./packaging/windows/build.ps1 -Version 0.0.0-ci -Arch $a.wix -Exe "build/$($a.go)-ro/paddock.exe" -Out dist -ReadOnly
           }
       - uses: actions/upload-artifact@v4
         with:

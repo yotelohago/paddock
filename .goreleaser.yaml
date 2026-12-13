@@ -32,9 +32,43 @@ builds:
       - -s -w -X github.com/yotelohago/paddock/go/internal/agent.Version={{ .Version }}
     mod_timestamp: "{{ .CommitTimestamp }}"
 
+  # Read-only agents (SPEC C1): built with -tags readonly, so the command
+  # runner (scripts, updates, power, config) isn't in the binary at all.
+  - id: paddock-readonly
+    dir: go
+    main: ./cmd/paddock
+    binary: paddock
+    env: [CGO_ENABLED=0]
+    tags: [readonly]
+    goos: [linux, windows]
+    goarch: [amd64, arm64, arm]
+    goarm: ["7"]
+    ignore:
+      - goos: windows
+        goarch: arm
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/yotelohago/paddock/go/internal/agent.Version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - id: paddock-readonly-darwin
+    dir: go
+    main: ./cmd/paddock
+    binary: paddock
+    env: [CGO_ENABLED=1]
+    tags: [readonly]
+    goos: [darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/yotelohago/paddock/go/internal/agent.Version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
 universal_binaries:
   - id: paddock-darwin
     ids: [paddock-darwin]
+    replace: true
+  - id: paddock-readonly-darwin
+    ids: [paddock-readonly-darwin]
     replace: true
 
 archives:
@@ -47,11 +81,22 @@ archives:
     name_template: >-
       paddock_{{ .Version }}_{{ .Os }}_{{ if eq .Os "darwin" }}universal{{ else }}{{ .Arch }}{{ with .Arm }}v{{ . }}{{ end }}{{ end }}
     files: [LICENSE, README.md, SECURITY.md]
+  - id: binaries-readonly
+    ids: [paddock-readonly, paddock-readonly-darwin]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: >-
+      paddock-readonly_{{ .Version }}_{{ .Os }}_{{ if eq .Os "darwin" }}universal{{ else }}{{ .Arch }}{{ with .Arm }}v{{ . }}{{ end }}{{ end }}
+    files: [LICENSE, README.md, SECURITY.md]
 
 nfpms:
-  - id: linux
+  - &linuxpkg
+    id: linux
     ids: [paddock]
     package_name: paddock
+    conflicts: [paddock-readonly]
     file_name_template: >-
       {{ .PackageName }}_{{ .Version }}_{{ .Arch }}{{ with .Arm }}v{{ . }}{{ end }}
     vendor: Paddock
@@ -96,6 +141,15 @@ nfpms:
     apk:
       scripts:
         postupgrade: packaging/linux/postinstall.sh
+  - <<: *linuxpkg
+    id: linux-readonly
+    ids: [paddock-readonly]
+    package_name: paddock-readonly
+    conflicts: [paddock]
+    replaces: [paddock]
+    description: |-
+      Paddock read-only agent: reports status, inventory and services to your
+      Paddock hub. Built without a command runner: it cannot change the machine.
 
 checksum:
   name_template: checksums.txt

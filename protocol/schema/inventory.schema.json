@@ -349,6 +349,10 @@
           }
         }
       }
+    },
+    "readOnly": {
+      "type": "boolean",
+      "description": "the agent was built without a command runner (read-only agent)"
     }
   }
 }

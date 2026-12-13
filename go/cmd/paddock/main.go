@@ -86,7 +86,11 @@ func main() {
 		err = agentService(os.Args[3:])
 	default:
 		if os.Args[1] == "version" {
-			fmt.Println("paddock", agent.Version)
+			if agent.ReadOnly {
+				fmt.Println("paddock", agent.Version, "(read-only agent: no command runner)")
+			} else {
+				fmt.Println("paddock", agent.Version)
+			}
 			return
 		}
 		fmt.Fprint(os.Stderr, usage)
