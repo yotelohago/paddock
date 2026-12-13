@@ -168,8 +168,21 @@ public struct HubSettings: Codable, Sendable, Hashable {
     public var unresponsiveAfterSec: Int
     public var offlineAfterSec: Int
     public var disconnectGraceSec: Int
-    public init(unresponsiveAfterSec: Int, offlineAfterSec: Int, disconnectGraceSec: Int) {
+    /// Days to keep finished commands / audit entries; 0 keeps everything.
+    public var commandRetentionDays: Int
+    public var auditRetentionDays: Int
+    public init(unresponsiveAfterSec: Int, offlineAfterSec: Int, disconnectGraceSec: Int, commandRetentionDays: Int = 0, auditRetentionDays: Int = 0) {
         self.unresponsiveAfterSec = unresponsiveAfterSec; self.offlineAfterSec = offlineAfterSec; self.disconnectGraceSec = disconnectGraceSec
+        self.commandRetentionDays = commandRetentionDays; self.auditRetentionDays = auditRetentionDays
+    }
+    // Older hubs don't send the retention settings.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        unresponsiveAfterSec = try c.decode(Int.self, forKey: .unresponsiveAfterSec)
+        offlineAfterSec = try c.decode(Int.self, forKey: .offlineAfterSec)
+        disconnectGraceSec = try c.decode(Int.self, forKey: .disconnectGraceSec)
+        commandRetentionDays = try c.decodeIfPresent(Int.self, forKey: .commandRetentionDays) ?? 0
+        auditRetentionDays = try c.decodeIfPresent(Int.self, forKey: .auditRetentionDays) ?? 0
     }
 }
 
@@ -223,6 +236,12 @@ public enum SettingsSchema {
         SettingField(key: "disconnectGraceSec", title: "Reconnect grace",
                      help: "After a connection closes, wait this long before showing the machine offline, so a quick reconnect (for example on wake) does not appear as an outage.",
                      min: 0, max: 60, defaultValue: 3, unit: "s", display: 1),
+        SettingField(key: "commandRetentionDays", title: "Keep command history",
+                     help: "Finished commands and their output older than this are deleted. 0 keeps them until the machine is removed.",
+                     min: 0, max: 3650, defaultValue: 0, unit: "days", display: 1),
+        SettingField(key: "auditRetentionDays", title: "Keep audit log",
+                     help: "Audit log entries older than this are deleted. 0 keeps them forever.",
+                     min: 0, max: 3650, defaultValue: 0, unit: "days", display: 1),
     ]
 
     /// Text settings in the Agent tab (no numeric range).
@@ -264,6 +283,8 @@ extension HubSettings {
             case "unresponsiveAfterSec": unresponsiveAfterSec
             case "offlineAfterSec": offlineAfterSec
             case "disconnectGraceSec": disconnectGraceSec
+            case "commandRetentionDays": commandRetentionDays
+            case "auditRetentionDays": auditRetentionDays
             default: 0
             }
         }
@@ -272,6 +293,8 @@ extension HubSettings {
             case "unresponsiveAfterSec": unresponsiveAfterSec = newValue
             case "offlineAfterSec": offlineAfterSec = newValue
             case "disconnectGraceSec": disconnectGraceSec = newValue
+            case "commandRetentionDays": commandRetentionDays = newValue
+            case "auditRetentionDays": auditRetentionDays = newValue
             default: break
             }
         }

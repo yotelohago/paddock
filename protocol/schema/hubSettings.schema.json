@@ -36,6 +36,24 @@
       "default": 3,
       "x-unit": "s",
       "description": "After a connection closes, wait this long before showing the machine offline, so a quick reconnect (for example on wake) does not appear as an outage."
+    },
+    "commandRetentionDays": {
+      "type": "integer",
+      "title": "Keep command history",
+      "minimum": 0,
+      "maximum": 3650,
+      "default": 0,
+      "x-unit": "days",
+      "description": "Finished commands and their output older than this are deleted. 0 keeps them until the machine is removed."
+    },
+    "auditRetentionDays": {
+      "type": "integer",
+      "title": "Keep audit log",
+      "minimum": 0,
+      "maximum": 3650,
+      "default": 0,
+      "x-unit": "days",
+      "description": "Audit log entries older than this are deleted. 0 keeps them forever."
     }
   }
 }

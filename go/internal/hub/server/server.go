@@ -104,6 +104,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	go engine.Run(ctx, 5*time.Second)
 	go cmds.Run(ctx, 10*time.Second)
 	go alarmSvc.Run(ctx, 15*time.Second)
+	go pruneHistory(ctx, st, hubSettings.Get, clk.Now)
 	go func() { // hub liveness, used to find hub-offline windows after a crash
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
@@ -254,4 +255,34 @@ func Run(ctx context.Context, cfg config.Config) error {
 		return err
 	}
 	return nil
+}
+
+// pruneHistory applies the command and audit retention settings (0 = keep)
+// shortly after start and then every hour.
+func pruneHistory(ctx context.Context, st store.Store, get func() protocol.HubSettings, now func() time.Time) {
+	t := time.NewTimer(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		h := get()
+		if d := h.CommandRetentionDays; d > 0 {
+			if n, err := st.PruneCommands(ctx, now().AddDate(0, 0, -d)); err != nil {
+				slog.Error("prune command history", "err", err)
+			} else if n > 0 {
+				slog.Info("pruned command history", "commands", n, "olderThanDays", d)
+			}
+		}
+		if d := h.AuditRetentionDays; d > 0 {
+			if n, err := st.PruneAudit(ctx, now().AddDate(0, 0, -d)); err != nil {
+				slog.Error("prune audit log", "err", err)
+			} else if n > 0 {
+				slog.Info("pruned audit log", "entries", n, "olderThanDays", d)
+			}
+		}
+		t.Reset(time.Hour)
+	}
 }

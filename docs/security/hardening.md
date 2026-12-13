@@ -36,6 +36,8 @@ A checklist for a locked-down deployment. Each item names the setting.
 - [ ] **Back up regularly** with an encrypted backup (`paddock hub backup`
       or Export Backup in the app); store the passphrase separately. The
       hub's key is in the backup: whoever restores it can be your hub.
+- [ ] **Set retention** for command history and the audit log (hub
+      Settings → History) to match your policy; 0 keeps everything.
 - [ ] **Watch the audit log** (Settings → Hubs → Audit): pairings,
       approvals, rule changes, removals.
 
