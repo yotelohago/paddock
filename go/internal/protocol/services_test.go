@@ -33,3 +33,33 @@ func TestServiceRuleValidate(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckRuleValidate(t *testing.T) {
+	mid := "m1"
+	str := func(s string) *string { return &s }
+	file := AlarmRuleRequest{MachineID: &mid, Metric: MetricFileAge, Op: ">", Threshold: 7200, Severity: SeverityWarning, Target: str("/data/out")}
+	port := AlarmRuleRequest{MachineID: &mid, Metric: MetricPort, Op: ">=", Threshold: 1, Severity: SeverityCritical, Target: str("8080")}
+	for _, r := range []AlarmRuleRequest{file, port} {
+		if err := r.Validate(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	win := file
+	win.Target = str(`C:\Data\out`)
+	if err := win.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, r := range map[string]AlarmRuleRequest{
+		"relative path":  func() AlarmRuleRequest { r := file; r.Target = str("data/out"); return r }(),
+		"newline":        func() AlarmRuleRequest { r := file; r.Target = str("/data/\nout"); return r }(),
+		"fleet file":     func() AlarmRuleRequest { r := file; r.MachineID = nil; return r }(),
+		"under a minute": func() AlarmRuleRequest { r := file; r.Threshold = 10; return r }(),
+		"remote host":    func() AlarmRuleRequest { r := port; r.Target = str("10.0.0.5:22"); return r }(),
+		"port 0":         func() AlarmRuleRequest { r := port; r.Target = str("0"); return r }(),
+		"states":         func() AlarmRuleRequest { r := port; r.States = []string{"stopped"}; return r }(),
+	} {
+		if r.Validate() == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

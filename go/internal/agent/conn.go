@@ -205,6 +205,7 @@ func (a *Agent) readLoop(ctx context.Context, s *session) error {
 			var w protocol.Watch
 			if json.Unmarshal(env.Payload, &w) == nil {
 				a.services.set(w.Services)
+				a.services.setChecks(w.Files, w.Ports)
 				go a.recordHeartbeat(ctx) // report the new list now, not at the next tick
 			}
 		case protocol.TypeCommand:

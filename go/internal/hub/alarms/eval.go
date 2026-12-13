@@ -60,6 +60,33 @@ func ValueFor(r protocol.AlarmRule, m protocol.Machine, now time.Time) *float64 
 			return f(0)
 		}
 		return nil // not reported (yet): unknown
+	case protocol.MetricFileAge:
+		if r.Target == nil {
+			return nil
+		}
+		for _, fs := range m.Files {
+			if fs.Path == *r.Target && fs.Error == "" {
+				return f(float64(fs.AgeSec))
+			}
+		}
+		return nil
+	case protocol.MetricPort:
+		if r.Target == nil {
+			return nil
+		}
+		port, err := protocol.ParsePort(*r.Target)
+		if err != nil {
+			return nil
+		}
+		for _, ps := range m.Ports {
+			if ps.Port == port {
+				if ps.Open {
+					return f(0)
+				}
+				return f(1)
+			}
+		}
+		return nil
 	case protocol.MetricLoadPerCore:
 		if m.Load1 != nil && m.Summary.CPUCores != nil && *m.Summary.CPUCores > 0 {
 			return f(*m.Load1 / float64(*m.Summary.CPUCores))
@@ -105,7 +132,7 @@ func compare(op string, v, t float64) bool {
 // resolves, so a value hovering at the threshold doesn't flap. Coming back
 // online is unambiguous, so "offline" clears at once.
 func ClearAfter(r protocol.AlarmRule) time.Duration {
-	if r.Metric == protocol.MetricOffline || r.Metric == protocol.MetricService {
+	if r.Metric == protocol.MetricOffline || r.Metric == protocol.MetricService || r.Metric == protocol.MetricPort || r.Metric == protocol.MetricFileAge {
 		return 0 // unambiguous: back online, or the service is fine again
 	}
 	d := time.Duration(r.ForSec) * time.Second / 2

@@ -16,6 +16,8 @@ type serviceWatch struct {
 	mu    sync.Mutex
 	list  []protocol.WatchService
 	track map[string]*svcTrack
+	files []protocol.WatchFile
+	ports []protocol.WatchPort
 }
 
 type svcTrack struct {

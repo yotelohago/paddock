@@ -94,6 +94,63 @@
         }
       },
       "description": "watched services (see watch)"
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "exists"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "ageSec": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "seconds since it last changed (a folder: its newest entry); missing: 2^40"
+          },
+          "folder": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "watched paths (fileAge rules)"
+    },
+    "ports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "port",
+          "open"
+        ],
+        "properties": {
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "latencyMs": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "description": "watched local TCP ports (port rules)"
     }
   }
 }

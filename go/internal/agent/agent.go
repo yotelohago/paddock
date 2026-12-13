@@ -142,10 +142,12 @@ func (a *Agent) recordHeartbeat(ctx context.Context) {
 		a.Log.Warn("sample", "err", err)
 		return
 	}
-	svcs := a.services.sample(ctx, a.Platform, time.Now())
+	now := time.Now()
+	svcs := a.services.sample(ctx, a.Platform, now)
+	files, ports := a.services.sampleChecks(ctx, now)
 	_, err = a.Buffer.Add(protocol.TypeHeartbeat, func(seq int64, at time.Time) any {
 		return protocol.Heartbeat{Seq: seq, SampledAt: at, UptimeSec: s.UptimeSec, IdleSeconds: s.IdleSeconds, ConsoleUser: s.ConsoleUser,
-			Load1: s.Load1, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes, Services: svcs}
+			Load1: s.Load1, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes, Services: svcs, Files: files, Ports: ports}
 	})
 	if err != nil {
 		a.Log.Error("buffer heartbeat", "err", err)

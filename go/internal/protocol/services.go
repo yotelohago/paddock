@@ -64,6 +64,8 @@ type WatchService struct {
 // Watch is the TypeWatch payload.
 type Watch struct {
 	Services []WatchService `json:"services"`
+	Files    []WatchFile    `json:"files,omitempty"`
+	Ports    []WatchPort    `json:"ports,omitempty"`
 }
 
 // ValidServiceName accepts the characters service names use on every OS

@@ -10,6 +10,7 @@ import (
 
 	"github.com/yotelohago/paddock/go/internal/hub/status"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/hub/svcstate"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
@@ -23,7 +24,7 @@ type Loader struct {
 }
 
 type ServiceSource interface {
-	States(machineID string) []protocol.ServiceState
+	Get(machineID string) svcstate.Snapshot
 }
 
 type DuplicateSource interface {
@@ -36,7 +37,8 @@ func (l Loader) Decorate(v *protocol.Machine) {
 		v.DuplicateAgentSince = l.Dups.Since(v.ID, l.Now())
 	}
 	if l.Services != nil {
-		v.Services = l.Services.States(v.ID)
+		s := l.Services.Get(v.ID)
+		v.Services, v.Files, v.Ports = s.Services, s.Files, s.Ports
 	}
 }
 

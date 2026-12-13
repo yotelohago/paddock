@@ -1,0 +1,13 @@
+{
+  "id": "01JEKZ00000000000000RULE04",
+  "machineId": "01JEKY000000000000000MAC01",
+  "metric": "fileAge",
+  "op": ">",
+  "threshold": 7200,
+  "forSec": 0,
+  "severity": "critical",
+  "enabled": true,
+  "target": "/data/out",
+  "createdAt": "2026-12-13T18:00:00Z",
+  "updatedAt": "2026-12-13T18:00:00Z"
+}

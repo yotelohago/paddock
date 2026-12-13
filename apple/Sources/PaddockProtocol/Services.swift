@@ -45,7 +45,34 @@ public struct WatchService: Codable, Sendable, Hashable {
     public var stallSec: Int?
 }
 
-/// hub → agent: the services to report in heartbeats.
+public struct WatchFile: Codable, Sendable, Hashable { public var path: String }
+public struct WatchPort: Codable, Sendable, Hashable { public var port: Int }
+
+/// hub → agent: the services, paths and local ports to report in heartbeats.
 public struct Watch: Codable, Sendable, Hashable {
     public var services: [WatchService]
+    public var files: [WatchFile]?
+    public var ports: [WatchPort]?
+}
+
+/// A watched path (fileAge rules): seconds since it changed; a folder's newest entry.
+public struct FileState: Codable, Sendable, Hashable, Identifiable {
+    public var path: String
+    public var exists: Bool
+    public var ageSec: Int64?
+    public var folder: Bool?
+    public var error: String?
+    public var id: String { path }
+    public init(path: String, exists: Bool, ageSec: Int64? = nil, folder: Bool? = nil, error: String? = nil) {
+        self.path = path; self.exists = exists; self.ageSec = ageSec; self.folder = folder; self.error = error
+    }
+}
+
+/// A watched local TCP port (port rules).
+public struct PortState: Codable, Sendable, Hashable, Identifiable {
+    public var port: Int
+    public var open: Bool
+    public var latencyMs: Int64?
+    public var id: Int { port }
+    public init(port: Int, open: Bool, latencyMs: Int64? = nil) { self.port = port; self.open = open; self.latencyMs = latencyMs }
 }

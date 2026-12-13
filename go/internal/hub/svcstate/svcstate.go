@@ -14,34 +14,55 @@ import (
 
 type Tracker struct {
 	mu sync.RWMutex
-	m  map[string][]protocol.ServiceState
+	m  map[string]Snapshot
 }
 
-// Update replaces a machine's watched-service states (nil: none watched).
-func (t *Tracker) Update(machineID string, states []protocol.ServiceState) {
+// Snapshot is what a machine's last heartbeat said about its watched things.
+type Snapshot struct {
+	Services []protocol.ServiceState
+	Files    []protocol.FileState
+	Ports    []protocol.PortState
+}
+
+// Update replaces a machine's watched states from a heartbeat.
+func (t *Tracker) Update(machineID string, hb protocol.Heartbeat) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.m == nil {
-		t.m = map[string][]protocol.ServiceState{}
+		t.m = map[string]Snapshot{}
 	}
-	if len(states) == 0 {
+	if len(hb.Services)+len(hb.Files)+len(hb.Ports) == 0 {
 		delete(t.m, machineID)
 		return
 	}
-	cp := append([]protocol.ServiceState(nil), states...)
-	sort.Slice(cp, func(i, j int) bool { return cp[i].Name < cp[j].Name })
-	t.m[machineID] = cp
+	s := Snapshot{
+		Services: append([]protocol.ServiceState(nil), hb.Services...),
+		Files:    append([]protocol.FileState(nil), hb.Files...),
+		Ports:    append([]protocol.PortState(nil), hb.Ports...),
+	}
+	sort.Slice(s.Services, func(i, j int) bool { return s.Services[i].Name < s.Services[j].Name })
+	sort.Slice(s.Files, func(i, j int) bool { return s.Files[i].Path < s.Files[j].Path })
+	sort.Slice(s.Ports, func(i, j int) bool { return s.Ports[i].Port < s.Ports[j].Port })
+	t.m[machineID] = s
 }
 
-// States returns a copy of a machine's watched-service states.
-func (t *Tracker) States(machineID string) []protocol.ServiceState {
+// Get returns a machine's watched states (slices are copies).
+func (t *Tracker) Get(machineID string) Snapshot {
 	if t == nil {
-		return nil
+		return Snapshot{}
 	}
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	return append([]protocol.ServiceState(nil), t.m[machineID]...)
+	s := t.m[machineID]
+	return Snapshot{
+		Services: append([]protocol.ServiceState(nil), s.Services...),
+		Files:    append([]protocol.FileState(nil), s.Files...),
+		Ports:    append([]protocol.PortState(nil), s.Ports...),
+	}
 }
+
+// States returns a machine's watched-service states.
+func (t *Tracker) States(machineID string) []protocol.ServiceState { return t.Get(machineID).Services }
 
 // WatchList is what a machine's agent should watch: the services of its
 // enabled service rules, with the longest stall time any of them asks for.
@@ -52,8 +73,27 @@ func WatchList(ctx context.Context, st store.Store, machineID string) (protocol.
 	}
 	stall := map[string]int{}
 	var names []string
+	files, ports := map[string]bool{}, map[int]bool{}
+	w := protocol.Watch{Services: []protocol.WatchService{}}
 	for _, r := range rules {
-		if r.Metric != protocol.MetricService || !r.Enabled || r.Target == nil || r.MachineID == nil || *r.MachineID != machineID {
+		if !r.Enabled || r.Target == nil || r.MachineID == nil || *r.MachineID != machineID {
+			continue
+		}
+		switch r.Metric {
+		case protocol.MetricFileAge:
+			if !files[*r.Target] {
+				files[*r.Target] = true
+				w.Files = append(w.Files, protocol.WatchFile{Path: *r.Target})
+			}
+			continue
+		case protocol.MetricPort:
+			if p, err := protocol.ParsePort(*r.Target); err == nil && !ports[p] {
+				ports[p] = true
+				w.Ports = append(w.Ports, protocol.WatchPort{Port: p})
+			}
+			continue
+		case protocol.MetricService:
+		default:
 			continue
 		}
 		if _, ok := stall[*r.Target]; !ok {
@@ -62,7 +102,6 @@ func WatchList(ctx context.Context, st store.Store, machineID string) (protocol.
 		stall[*r.Target] = max(stall[*r.Target], r.StallSec)
 	}
 	sort.Strings(names)
-	w := protocol.Watch{Services: []protocol.WatchService{}}
 	for _, n := range names {
 		w.Services = append(w.Services, protocol.WatchService{Name: n, StallSec: stall[n]})
 	}

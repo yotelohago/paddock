@@ -117,7 +117,8 @@ func (s *Server) deleteAlarmRule(w http.ResponseWriter, r *http.Request) {
 
 // rewatch sends the machine's agent its new watch list after a service rule changed.
 func (s *Server) rewatch(rule protocol.AlarmRule) {
-	if rule.Metric != protocol.MetricService || rule.MachineID == nil || s.Agents == nil {
+	watched := rule.Metric == protocol.MetricService || rule.Metric == protocol.MetricFileAge || rule.Metric == protocol.MetricPort
+	if !watched || rule.MachineID == nil || s.Agents == nil {
 		return
 	}
 	go s.Agents.SendWatch(context.Background(), *rule.MachineID)

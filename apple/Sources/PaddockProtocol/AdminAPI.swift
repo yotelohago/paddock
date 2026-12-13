@@ -77,6 +77,9 @@ public struct Machine: Codable, Sendable, Hashable, Identifiable {
     public var duplicateAgentSince: Date?
     /// The watched services' latest states (service alarm rules).
     public var services: [ServiceState]?
+    /// Watched paths and local ports (fileAge / port rules).
+    public var files: [FileState]?
+    public var ports: [PortState]?
     public var summary: MachineSummary
 
     public init(id: String, hardwareUUID: String = "", serial: String = "", hostname: String, displayName: String? = nil,

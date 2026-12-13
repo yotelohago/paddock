@@ -308,3 +308,37 @@ func TestEffectiveServiceRules(t *testing.T) {
 		t.Fatalf("two services and the fleet offline rule should all apply: %+v", got)
 	}
 }
+
+func TestFileAgeAndPortRules(t *testing.T) {
+	t0 := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	mid, path, port := "m1", "/data/out", "8080"
+	fileRule := protocol.AlarmRule{ID: "f", MachineID: &mid, Metric: protocol.MetricFileAge, Op: ">", Threshold: 7200, Severity: "critical", Enabled: true, Target: &path}
+	portRule := protocol.AlarmRule{ID: "p", MachineID: &mid, Metric: protocol.MetricPort, Op: ">=", Threshold: 1, Severity: "critical", Enabled: true, Target: &port}
+	m := protocol.Machine{ID: mid, Status: "online",
+		Files: []protocol.FileState{{Path: path, Exists: true, AgeSec: 9000}},
+		Ports: []protocol.PortState{{Port: 8080, Open: false}}}
+	a, ev := Step(fileRule, m, nil, t0)
+	if a == nil || ev != Fired {
+		t.Fatalf("stale file: %+v %q", a, ev)
+	}
+	m.Files[0].AgeSec = 30
+	if a2, ev := Step(fileRule, m, a, t0.Add(time.Minute)); a2 != nil || ev != Resolved {
+		t.Fatalf("fresh again clears at once: %+v %q", a2, ev)
+	}
+	m.Files[0] = protocol.FileState{Path: path, AgeSec: protocol.MissingFileAgeSec}
+	if a, ev := Step(fileRule, m, nil, t0); a == nil || ev != Fired {
+		t.Fatalf("missing file fires: %+v %q", a, ev)
+	}
+	m.Files[0] = protocol.FileState{Path: path, Error: "permission denied"}
+	if v := ValueFor(fileRule, m, t0); v != nil {
+		t.Fatalf("unreadable is unknown, got %v", *v)
+	}
+	a, ev = Step(portRule, m, nil, t0)
+	if a == nil || ev != Fired {
+		t.Fatalf("closed port: %+v %q", a, ev)
+	}
+	m.Ports[0].Open = true
+	if a2, ev := Step(portRule, m, a, t0.Add(time.Minute)); a2 != nil || ev != Resolved {
+		t.Fatalf("open again: %+v %q", a2, ev)
+	}
+}
