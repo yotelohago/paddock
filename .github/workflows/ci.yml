@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: No PEM private keys, key or certificate-bundle files
         run: |
-          bad=$(git grep -lE -e '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' -e 'PuTTY-User-Key-File' || true)
+          bad=$(git grep -lE -e '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' -e 'PuTTY-User-Key-File' -- . ':!.github/workflows' || true)
           files=$(git ls-files | grep -iE '\.(key|p12|pfx|jks|keystore)$' || true)
           if [ -n "$bad$files" ]; then echo "private key material committed:"; echo "$bad $files"; exit 1; fi
 
