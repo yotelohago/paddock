@@ -22,6 +22,7 @@ public enum MessageType {
     public static let command = "command"
     public static let cancel = "cancel"
     public static let requestInventory = "requestInventory"
+    public static let watch = "watch"
     // hub -> admin
     public static let machineStatus = "machine.status"
     public static let machineHeartbeat = "machine.heartbeat"
@@ -50,6 +51,7 @@ public enum Message: Sendable, Hashable {
     case command(Command)
     case cancel(Cancel)
     case requestInventory
+    case watch(Watch)
     case machineStatus(MachineStatusEvent)
     case machineHeartbeat(MachineHeartbeatEvent)
     case machineInventory(MachineInventoryEvent)
@@ -94,6 +96,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .command: MessageType.command
         case .cancel: MessageType.cancel
         case .requestInventory: MessageType.requestInventory
+        case .watch: MessageType.watch
         case .machineStatus: MessageType.machineStatus
         case .machineHeartbeat: MessageType.machineHeartbeat
         case .machineInventory: MessageType.machineInventory
@@ -129,6 +132,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.command: message = .command(try p(Command.self))
         case MessageType.cancel: message = .cancel(try p(Cancel.self))
         case MessageType.requestInventory: message = .requestInventory
+        case MessageType.watch: message = .watch(try p(Watch.self))
         case MessageType.machineStatus: message = .machineStatus(try p(MachineStatusEvent.self))
         case MessageType.machineHeartbeat: message = .machineHeartbeat(try p(MachineHeartbeatEvent.self))
         case MessageType.machineInventory: message = .machineInventory(try p(MachineInventoryEvent.self))
@@ -162,6 +166,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .ack(let x): try c.encode(x, forKey: .payload)
         case .command(let x): try c.encode(x, forKey: .payload)
         case .cancel(let x): try c.encode(x, forKey: .payload)
+        case .watch(let x): try c.encode(x, forKey: .payload)
         case .machineStatus(let x): try c.encode(x, forKey: .payload)
         case .machineHeartbeat(let x): try c.encode(x, forKey: .payload)
         case .machineInventory(let x): try c.encode(x, forKey: .payload)
@@ -208,9 +213,10 @@ public struct Heartbeat: Codable, Sendable, Hashable {
     public var load1: Double
     public var memoryPressure: MemoryPressure
     public var diskFreeBytes: Int64
-    public init(seq: Int64, sampledAt: Date, uptimeSec: Int64, idleSeconds: Int64, consoleUser: String?, load1: Double, memoryPressure: MemoryPressure, diskFreeBytes: Int64) {
+    public var services: [ServiceState]?
+    public init(seq: Int64, sampledAt: Date, uptimeSec: Int64, idleSeconds: Int64, consoleUser: String?, load1: Double, memoryPressure: MemoryPressure, diskFreeBytes: Int64, services: [ServiceState]? = nil) {
         self.seq = seq; self.sampledAt = sampledAt; self.uptimeSec = uptimeSec; self.idleSeconds = idleSeconds; self.consoleUser = consoleUser
-        self.load1 = load1; self.memoryPressure = memoryPressure; self.diskFreeBytes = diskFreeBytes
+        self.load1 = load1; self.memoryPressure = memoryPressure; self.diskFreeBytes = diskFreeBytes; self.services = services
     }
     // consoleUser is required-but-nullable on the wire: always encode it.
     public func encode(to encoder: any Encoder) throws {
@@ -223,6 +229,7 @@ public struct Heartbeat: Codable, Sendable, Hashable {
         try c.encode(load1, forKey: .load1)
         try c.encode(memoryPressure, forKey: .memoryPressure)
         try c.encode(diskFreeBytes, forKey: .diskFreeBytes)
+        try c.encodeIfPresent(services, forKey: .services)
     }
 }
 
@@ -371,6 +378,7 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var remoteLoginEnabled: Bool?
     public var autoLoginUser: String?
     public var limaVMs: [LimaVM]?
+    public var services: [ServiceInfo]?
     public var homebrew: Homebrew?
     public var agentConfig: AgentConfig?
     public var agentVersion: String
