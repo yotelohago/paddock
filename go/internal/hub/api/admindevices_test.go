@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -172,5 +174,18 @@ func TestAdminKeysResetRecovery(t *testing.T) {
 		if dev.Status != want {
 			t.Fatalf("%s: %s, want %s", dev.DeviceName, dev.Status, want)
 		}
+	}
+}
+
+func TestPairRefusesPublishedTestKey(t *testing.T) {
+	h := newHarness(t)
+	raw, err := os.ReadFile("../../../../protocol/fixtures/signing/batch.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct{ PublicKey string }
+	json.Unmarshal(raw, &f)
+	if c := h.do("POST", "/api/v1/pair", "", protocol.PairRequest{Code: h.pairingCode(t), AdminPublicKey: f.PublicKey, DeviceName: "x"}, nil); c != 400 {
+		t.Fatalf("pairing the published test key: %d", c)
 	}
 }

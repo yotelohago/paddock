@@ -1,0 +1,94 @@
+# Data inventory
+
+Exactly what Paddock reads on a machine, what it sends, and where it's kept.
+The authoritative definition is the protocol schema in
+[`protocol/schema`](../../protocol/schema); this page explains it.
+
+**Never collected:** file contents, documents, email, browser data,
+keystrokes, screen contents, clipboard, passwords or credentials of the
+machine's users, process lists beyond the services you choose to watch,
+network traffic. There is no telemetry: nothing is sent anywhere except to
+your own hub.
+
+## What the agent sends
+
+### At enrollment (once)
+
+| Field | Purpose |
+|---|---|
+| Hardware UUID, firmware UUID, OS machine-id, serial number | A stable identity, so a reinstalled or renamed machine keeps its record |
+| Hostname, OS | Display |
+| The enrollment token | Proves the admin allowed this machine to join (single use, expires) |
+
+### On every connection
+
+Agent version, hostname, OS name/version/build, boot time.
+
+### Every heartbeat (default every 15 seconds)
+
+| Field | Notes |
+|---|---|
+| Uptime | |
+| Console user name, idle seconds | The user logged in at the screen (if any) and seconds since their last input; no keystrokes or content |
+| 1-minute load average, memory pressure level, free space on the system disk | |
+| Watched services | Only services named in an alarm rule: state, main process ID, last restart time, seconds without CPU use (if asked) |
+| Watched files and folders | Only paths named in an alarm rule: exists or not, seconds since last modification. **Never contents** |
+| Watched ports | Only ports named in an alarm rule, on the machine itself: answering or not, connect time |
+
+Power events (going to sleep, waking, shutting down) are sent when they happen.
+
+### Inventory (on connect, then every few hours, and on request)
+
+| Area | Fields |
+|---|---|
+| Hardware | Model identifier, chip, memory size, CPU cores, architecture, serial, hardware UUID, virtualization type (physical, VM, container, cloud) |
+| OS | Name, version, build, boot time, uptime, computer name, local host name |
+| Disks | Mount point, total and free bytes per local volume |
+| Network mounts | Type (NFS, SMB, …), source (server and share), mount point, size, whether it answers |
+| Network interfaces | Name, IPv4 and IPv6 addresses (not link-local), MAC address, whether it's Tailscale or carries the default route |
+| Software updates | Pending OS updates: label, title, version, restart required |
+| Security settings | Disk encryption (FileVault/LUKS on), SIP (macOS), whether Screen Sharing / Remote Login (SSH) are enabled, auto-login user name (macOS) |
+| Services | Every service's name, display name and state (systemd, OpenRC, launchd, Windows services), to choose which to watch |
+| Development tools (macOS) | Lima VMs (name, status, size), Homebrew (installed, number of outdated packages) |
+| Agent | Version, configuration (intervals, buffer size), read-only or not |
+
+### Commands (only when an admin runs one)
+
+Accepted/rejected, exit code, duration, and the command's standard output
+and error, **up to 1 MB per stream**. A command's output is whatever the
+admin's script prints; Paddock doesn't add anything.
+
+Read-only agents never run commands; they only report "rejected: read-only".
+
+## What the agent stores on the machine
+
+| Where (macOS / Linux / Windows) | What | Protection |
+|---|---|---|
+| `/Library/Application Support/Paddock` / `/etc/paddock`, `/var/lib/paddock` / `%ProgramData%\Paddock` | Configuration, the agent's token, the trusted admin keys, a buffer of heartbeats not yet delivered (default: 24 h or 10 MB), recently run command IDs (replay protection) | Owned by root / LocalSystem; directories 0700, files 0600; on Windows a protected ACL (SYSTEM and Administrators only) |
+| System log locations | The agent's own log | Never contains tokens |
+
+## What the hub stores
+
+One SQLite database plus its key, in its data directory (0700).
+
+| Data | Kept |
+|---|---|
+| Machine records: the latest heartbeat values, latest inventory, display name, tags, notes | Until the machine is removed |
+| Status history (online, offline, asleep…) and heartbeat samples | 30 days |
+| Alarm rules, current alarms | Until changed |
+| Alarm history (fired, resolved, acknowledged) | 90 days |
+| Commands: who, what, when, result, output (≤ 1 MB per stream) | Until the machine is removed (no automatic expiry yet) |
+| Audit log (pairing, approvals, rule changes, removals…) | No automatic expiry |
+| Admin Macs: public key, device name, approval state | Until removed |
+| Tokens (agent, admin, enrollment) | **Only as SHA-256 hashes**; the hub can't recover a token |
+| Watched services/files/ports states | In memory only |
+
+Encrypted backups (`paddock hub backup`, or Export Backup in the app) use
+scrypt and AES-256-GCM with a passphrase the hub never stores.
+
+## What the admin app stores (on the admin's Mac)
+
+The hub addresses and their pinned key fingerprints (preferences), the admin
+token per hub (Keychain), and the admin signing key (Secure Enclave; it never
+leaves the chip and can't be exported). The app shows what hubs send; it
+keeps no copy of machine data beyond what's on screen.

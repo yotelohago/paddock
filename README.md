@@ -42,6 +42,9 @@ and Swift packages.
 
 ## Install
 
+Security review (data inventory, threat model, network, hardening):
+[docs/security](docs/security/README.md).
+
 Corporate certificates, load balancers that end TLS, CA trust instead of
 key pinning: [docs/corporate-tls.md](docs/corporate-tls.md).
 
