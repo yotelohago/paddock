@@ -54,7 +54,8 @@
           "fe80::1c2b:3d4e:5f60:7182"
         ],
         "mac": "a4:fc:14:00:00:01",
-        "isTailscale": false
+        "isTailscale": false,
+        "primary": true
       },
       {
         "name": "utun4",

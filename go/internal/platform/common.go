@@ -26,10 +26,31 @@ func hasCGNAT(v4 []net.IP) bool {
 }
 
 // collectInterfaces is shared by both OSes (pure Go).
+// RouteSourceIP is the local address the OS would use to reach dst: a routing
+// table lookup ("connecting" a UDP socket sends nothing). The documentation
+// addresses below stand for "anywhere off this network": the result is the
+// default route's source address, nil when there's no default route.
+func RouteSourceIP(network, dst string) net.IP {
+	c, err := net.Dial(network, dst)
+	if err != nil {
+		return nil
+	}
+	defer c.Close()
+	if a, ok := c.LocalAddr().(*net.UDPAddr); ok && !a.IP.IsUnspecified() {
+		return a.IP
+	}
+	return nil
+}
+
 func collectInterfaces(ctx context.Context, inv *protocol.Inventory) error {
 	ifs, err := net.Interfaces()
 	if err != nil {
 		return err
+	}
+	// The interface carrying the default route (IPv4 first, else IPv6).
+	route := RouteSourceIP("udp4", "192.0.2.1:9")
+	if route == nil {
+		route = RouteSourceIP("udp6", "[2001:db8::1]:9")
 	}
 	for _, i := range ifs {
 		if i.Flags&net.FlagLoopback != 0 || i.Flags&net.FlagUp == 0 {
@@ -45,6 +66,9 @@ func collectInterfaces(ctx context.Context, inv *protocol.Inventory) error {
 			}
 			if ipn.IP.IsLinkLocalUnicast() {
 				continue // fe80::/10 and 169.254/16 are noise for inventory
+			}
+			if route != nil && ipn.IP.Equal(route) {
+				out.Primary = true
 			}
 			if v4 := ipn.IP.To4(); v4 != nil {
 				out.IPv4 = append(out.IPv4, v4.String())

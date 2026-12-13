@@ -72,3 +72,10 @@ func TestProbeMountsHungShare(t *testing.T) {
 		t.Fatalf("second probe of a hung mount: %+v after %v", again[0], time.Since(start))
 	}
 }
+
+func TestRouteSourceIP(t *testing.T) {
+	// Reaching loopback goes out through loopback.
+	if ip := RouteSourceIP("udp4", "127.0.0.1:9"); ip == nil || !ip.IsLoopback() {
+		t.Fatalf("got %v", ip)
+	}
+}
