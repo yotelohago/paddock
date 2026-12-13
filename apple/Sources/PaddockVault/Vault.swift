@@ -1,0 +1,403 @@
+import CommonCrypto
+import CryptoKit
+import Foundation
+
+// Paddock vault (SPEC §17): connection details, SSH keys and passwords,
+// encrypted on the admin Mac. The hub (and backups, and export files) only
+// ever hold ciphertext. Format: docs/vault.md.
+//
+// - A random 256-bit vault key (VK) encrypts every item with AES-256-GCM.
+// - VK is wrapped several ways; any one unlocks the vault:
+//   * to each admin Mac's Secure Enclave key-agreement key (Touch ID),
+//   * with the recovery key (256 random bits the user saves at setup),
+//   * optionally with a passphrase (PBKDF2-HMAC-SHA256, 600 000 rounds).
+// - Each item has two sealed parts: "meta" (label, user, public key: readable
+//   while the vault is unlocked) and "secret" (private key, password: the app
+//   asks for Touch ID again to reveal or copy it).
+// - Every ciphertext is bound (AES-GCM additional data) to the vault id, item
+//   id, part and revision, so a hub can't swap or roll back items unnoticed.
+
+public enum VaultError: Error, Equatable, LocalizedError {
+    case wrongKey
+    case noUsableWrap
+    case badRecoveryKey
+    case malformed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .wrongKey: "That key doesn't open this vault."
+        case .noUsableWrap: "This Mac has no way to open the vault: use the recovery key."
+        case .badRecoveryKey: "That isn't a valid recovery key (13 groups of 4 characters)."
+        case .malformed(let s): "The vault is damaged: \(s)"
+        }
+    }
+}
+
+// MARK: - document (what the hub stores)
+
+/// The encrypted vault, as stored on the hub and in export files.
+public struct VaultDocument: Codable, Sendable, Equatable {
+    public static let format = 1
+    public var format: Int
+    public var vaultId: String
+    public var items: [VaultRecord]
+    public var wraps: [KeyWrap]
+    public var updatedAt: Date
+
+    public init(vaultId: String = UUID().uuidString.lowercased(), items: [VaultRecord] = [], wraps: [KeyWrap] = [], updatedAt: Date = .now) {
+        self.format = Self.format; self.vaultId = vaultId; self.items = items; self.wraps = wraps; self.updatedAt = updatedAt
+    }
+}
+
+/// One item as stored: only its id, revision and times are visible.
+public struct VaultRecord: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var revision: Int
+    public var updatedAt: Date
+    /// Admin key id of the Mac that wrote it (who changed what, for merges and audit).
+    public var updatedBy: String
+    /// A deleted item keeps its id and revision (so merges don't bring it back).
+    public var deleted: Bool?
+    public var meta: Sealed?
+    public var secret: Sealed?
+}
+
+/// AES-256-GCM output: base64 of nonce ‖ ciphertext ‖ tag.
+public struct Sealed: Codable, Sendable, Equatable {
+    public var box: String
+}
+
+/// VK wrapped one way.
+public struct KeyWrap: Codable, Sendable, Equatable {
+    public enum Kind: String, Codable, Sendable { case secureEnclave, recovery, passphrase }
+    public var kind: Kind
+    /// secureEnclave: the admin key id of the Mac (its signing key id) and a label.
+    public var keyId: String?
+    public var deviceName: String?
+    /// secureEnclave: the recipient public key and the one-time ephemeral key (X9.63).
+    public var recipient: String?
+    public var ephemeral: String?
+    /// passphrase: PBKDF2 salt and rounds.
+    public var salt: String?
+    public var rounds: Int?
+    public var sealed: Sealed
+}
+
+// MARK: - plaintext
+
+/// What an item holds once decrypted.
+public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
+    public enum Kind: String, Codable, Sendable, CaseIterable { case connection, sshKey, password, note }
+    public var id: String
+    public var kind: Kind
+    /// The machine it belongs to (nil: fleet-wide, e.g. a shared key).
+    public var machineId: String?
+    public var meta: Meta
+    /// Only present after `revealSecret`.
+    public var secret: String?
+
+    public struct Meta: Codable, Sendable, Equatable {
+        public var label: String
+        /// connection: host, port, user, jumpHost; sshKey: type, publicKey,
+        /// fingerprint; password: user, kind (sudo, root, keyPassphrase…).
+        public var fields: [String: String]
+        public init(label: String, fields: [String: String] = [:]) { self.label = label; self.fields = fields }
+    }
+
+    public init(id: String = UUID().uuidString.lowercased(), kind: Kind, machineId: String? = nil, meta: Meta, secret: String? = nil) {
+        self.id = id; self.kind = kind; self.machineId = machineId; self.meta = meta; self.secret = secret
+    }
+}
+
+/// The part of an item sealed as "meta" (everything but the secret).
+private struct MetaPayload: Codable {
+    var kind: VaultItem.Kind
+    var machineId: String?
+    var meta: VaultItem.Meta
+}
+
+// MARK: - the unlocked vault
+
+/// An unlocked vault: holds VK in memory. Throw it away to lock.
+public struct UnlockedVault: Sendable {
+    public private(set) var document: VaultDocument
+    let key: SymmetricKey
+
+    /// A new, empty vault with a fresh VK (add wraps before saving).
+    public static func create(vaultId: String = UUID().uuidString.lowercased()) -> UnlockedVault {
+        UnlockedVault(document: VaultDocument(vaultId: vaultId), key: SymmetricKey(size: .bits256))
+    }
+
+    init(document: VaultDocument, key: SymmetricKey) {
+        self.document = document
+        self.key = key
+    }
+
+    // MARK: items
+
+    /// Every live item with its meta decrypted (secrets stay sealed).
+    public func items() throws -> [VaultItem] {
+        try document.items.filter { $0.deleted != true }.map(item(from:))
+    }
+
+    public func item(id: String) throws -> VaultItem? {
+        guard let r = document.items.first(where: { $0.id == id && $0.deleted != true }) else { return nil }
+        return try item(from: r)
+    }
+
+    private func item(from r: VaultRecord) throws -> VaultItem {
+        guard let m = r.meta else { throw VaultError.malformed("item \(r.id) has no meta") }
+        let p = try JSONDecoder().decode(MetaPayload.self, from: open(m, item: r.id, part: "meta", revision: r.revision))
+        return VaultItem(id: r.id, kind: p.kind, machineId: p.machineId, meta: p.meta)
+    }
+
+    /// Decrypts an item's secret (the app asks for Touch ID before calling this).
+    public func revealSecret(id: String) throws -> String? {
+        guard let r = document.items.first(where: { $0.id == id && $0.deleted != true }), let s = r.secret else { return nil }
+        return String(decoding: try open(s, item: r.id, part: "secret", revision: r.revision), as: UTF8.self)
+    }
+
+    /// Adds or replaces an item. `secret` nil keeps the current secret.
+    public mutating func put(_ item: VaultItem, by keyId: String, now: Date = .now) throws {
+        let i = document.items.firstIndex { $0.id == item.id }
+        let prev = i.map { document.items[$0] }
+        let revision = (prev?.revision ?? 0) + 1
+        let meta = try JSONEncoder.sorted.encode(MetaPayload(kind: item.kind, machineId: item.machineId, meta: item.meta))
+        var secretPlain: Data?
+        if let s = item.secret {
+            secretPlain = Data(s.utf8)
+        } else if let prev, prev.deleted != true, let s = prev.secret {
+            secretPlain = try open(s, item: prev.id, part: "secret", revision: prev.revision) // re-seal for the new revision
+        }
+        let rec = VaultRecord(id: item.id, revision: revision, updatedAt: now, updatedBy: keyId, deleted: nil,
+                              meta: try seal(meta, item: item.id, part: "meta", revision: revision),
+                              secret: try secretPlain.map { try seal($0, item: item.id, part: "secret", revision: revision) })
+        if let i { document.items[i] = rec } else { document.items.append(rec) }
+        document.updatedAt = now
+    }
+
+    public mutating func delete(id: String, by keyId: String, now: Date = .now) {
+        guard let i = document.items.firstIndex(where: { $0.id == id }) else { return }
+        document.items[i] = VaultRecord(id: id, revision: document.items[i].revision + 1, updatedAt: now, updatedBy: keyId, deleted: true)
+        document.updatedAt = now
+    }
+
+    /// Merges another copy of the same vault (e.g. the hub's newer version):
+    /// per item, the higher revision wins; on a tie, the later write.
+    public mutating func merge(_ other: VaultDocument) throws {
+        guard other.vaultId == document.vaultId else { throw VaultError.malformed("a different vault") }
+        var byId = Dictionary(uniqueKeysWithValues: document.items.map { ($0.id, $0) })
+        for r in other.items {
+            if let mine = byId[r.id], (mine.revision, mine.updatedAt) >= (r.revision, r.updatedAt) { continue }
+            byId[r.id] = r
+        }
+        document.items = byId.values.sorted { $0.id < $1.id }
+        for w in other.wraps where !document.wraps.contains(w) {
+            // Keep one wrap per Secure Enclave key (and one recovery/passphrase).
+            document.wraps.removeAll { $0.kind == w.kind && $0.keyId == w.keyId }
+            document.wraps.append(w)
+        }
+        document.updatedAt = max(document.updatedAt, other.updatedAt)
+    }
+
+    // MARK: wraps
+
+    /// Wraps VK to an admin Mac's key-agreement key (its own, or another
+    /// approved Mac's: the hub only ever relays this ciphertext).
+    public mutating func addDeviceWrap(recipient: P256.KeyAgreement.PublicKey, keyId: String, deviceName: String) throws {
+        let eph = P256.KeyAgreement.PrivateKey()
+        let wk = try Wrapping.deviceKey(shared: eph.sharedSecretFromKeyAgreement(with: recipient), ephemeral: eph.publicKey, recipient: recipient)
+        let w = KeyWrap(kind: .secureEnclave, keyId: keyId, deviceName: deviceName,
+                        recipient: recipient.x963Representation.base64EncodedString(),
+                        ephemeral: eph.publicKey.x963Representation.base64EncodedString(),
+                        sealed: try Wrapping.seal(key.raw, with: wk, aad: Wrapping.aad(document.vaultId, .secureEnclave, keyId)))
+        document.wraps.removeAll { $0.kind == .secureEnclave && $0.keyId == keyId }
+        document.wraps.append(w)
+    }
+
+    /// Removes a Mac's wrap (a removed admin device).
+    public mutating func removeDeviceWrap(keyId: String) {
+        document.wraps.removeAll { $0.kind == .secureEnclave && $0.keyId == keyId }
+    }
+
+    /// Creates a new recovery key, replacing the previous one. Show it once.
+    public mutating func newRecoveryKey() throws -> RecoveryKey {
+        let rk = RecoveryKey.generate()
+        let w = KeyWrap(kind: .recovery, sealed: try Wrapping.seal(key.raw, with: rk.wrappingKey(vaultId: document.vaultId),
+                                                                   aad: Wrapping.aad(document.vaultId, .recovery, nil)))
+        document.wraps.removeAll { $0.kind == .recovery }
+        document.wraps.append(w)
+        return rk
+    }
+
+    /// Sets (or, with nil, removes) the optional recovery passphrase.
+    public mutating func setPassphrase(_ passphrase: String?, rounds: Int = Wrapping.passphraseRounds) throws {
+        document.wraps.removeAll { $0.kind == .passphrase }
+        guard let passphrase else { return }
+        let salt = Wrapping.random(16)
+        let wk = try Wrapping.passphraseKey(passphrase, salt: salt, rounds: rounds)
+        document.wraps.append(KeyWrap(kind: .passphrase, salt: salt.base64EncodedString(), rounds: rounds,
+                                      sealed: try Wrapping.seal(key.raw, with: wk, aad: Wrapping.aad(document.vaultId, .passphrase, nil))))
+    }
+
+    // MARK: unlock
+
+    /// Unlocks with this Mac's key-agreement key (Touch ID happens inside `agree`).
+    public static func unlock(_ doc: VaultDocument, keyId: String,
+                              agree: (P256.KeyAgreement.PublicKey) throws -> SharedSecret) throws -> UnlockedVault {
+        guard let w = doc.wraps.first(where: { $0.kind == .secureEnclave && $0.keyId == keyId }),
+              let r = w.recipient.flatMap({ Data(base64Encoded: $0) }), let e = w.ephemeral.flatMap({ Data(base64Encoded: $0) }) else {
+            throw VaultError.noUsableWrap
+        }
+        let recipient = try P256.KeyAgreement.PublicKey(x963Representation: r)
+        let eph = try P256.KeyAgreement.PublicKey(x963Representation: e)
+        let wk = try Wrapping.deviceKey(shared: agree(eph), ephemeral: eph, recipient: recipient)
+        return try open(doc, w, wk)
+    }
+
+    public static func unlock(_ doc: VaultDocument, recoveryKey: RecoveryKey) throws -> UnlockedVault {
+        guard let w = doc.wraps.first(where: { $0.kind == .recovery }) else { throw VaultError.noUsableWrap }
+        return try open(doc, w, recoveryKey.wrappingKey(vaultId: doc.vaultId))
+    }
+
+    public static func unlock(_ doc: VaultDocument, passphrase: String) throws -> UnlockedVault {
+        guard let w = doc.wraps.first(where: { $0.kind == .passphrase }),
+              let salt = w.salt.flatMap({ Data(base64Encoded: $0) }), let rounds = w.rounds else { throw VaultError.noUsableWrap }
+        return try open(doc, w, Wrapping.passphraseKey(passphrase, salt: salt, rounds: rounds))
+    }
+
+    private static func open(_ doc: VaultDocument, _ w: KeyWrap, _ wk: SymmetricKey) throws -> UnlockedVault {
+        guard doc.format == VaultDocument.format else { throw VaultError.malformed("format \(doc.format)") }
+        guard let raw = try? Wrapping.open(w.sealed, with: wk, aad: Wrapping.aad(doc.vaultId, w.kind, w.kind == .secureEnclave ? w.keyId : nil)),
+              raw.count == 32 else { throw VaultError.wrongKey }
+        return UnlockedVault(document: doc, key: SymmetricKey(data: raw))
+    }
+
+    // MARK: item crypto
+
+    private func aad(_ item: String, _ part: String, _ revision: Int) -> Data {
+        Data("paddock.vault.item.v1|\(document.vaultId)|\(item)|\(part)|\(revision)".utf8)
+    }
+
+    private func seal(_ plain: Data, item: String, part: String, revision: Int) throws -> Sealed {
+        try Wrapping.seal(plain, with: key, aad: aad(item, part, revision))
+    }
+
+    private func open(_ s: Sealed, item: String, part: String, revision: Int) throws -> Data {
+        do { return try Wrapping.open(s, with: key, aad: aad(item, part, revision)) } catch {
+            throw VaultError.malformed("item \(item) doesn't decrypt (tampered or corrupted)")
+        }
+    }
+}
+
+// MARK: - recovery key
+
+/// 256 random bits, written as 13 groups of 4 Crockford base32 characters
+/// (52 characters; no I, L, O, U). Typing is forgiving: case, spaces, dashes
+/// and look-alikes (O→0, I/L→1) don't matter.
+public struct RecoveryKey: Sendable, Equatable {
+    public let bytes: Data
+    static let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+
+    public static func generate() -> RecoveryKey { RecoveryKey(bytes: Wrapping.random(32)) }
+
+    init(bytes: Data) { self.bytes = bytes }
+
+    /// "ABCD-EFGH-…" (13 groups).
+    public var text: String {
+        var bits = 0, value = 0, out: [Character] = []
+        for b in bytes {
+            value = (value << 8) | Int(b); bits += 8
+            while bits >= 5 { bits -= 5; out.append(Self.alphabet[(value >> bits) & 31]) }
+        }
+        if bits > 0 { out.append(Self.alphabet[(value << (5 - bits)) & 31]) }
+        return stride(from: 0, to: out.count, by: 4).map { String(out[$0..<min($0 + 4, out.count)]) }.joined(separator: "-")
+    }
+
+    public var groups: [String] { text.split(separator: "-").map(String.init) }
+
+    public init(text: String) throws {
+        let clean = text.uppercased().compactMap { c -> Character? in
+            switch c {
+            case "-", " ", "\n", "\t": nil
+            case "O": "0"
+            case "I", "L": "1"
+            case "U": "V"
+            default: c
+            }
+        }
+        guard clean.count == 52 else { throw VaultError.badRecoveryKey }
+        var bits = 0, value = 0
+        var out = Data()
+        for c in clean {
+            guard let v = Self.alphabet.firstIndex(of: c) else { throw VaultError.badRecoveryKey }
+            value = (value << 5) | v; bits += 5
+            if bits >= 8 { bits -= 8; out.append(UInt8((value >> bits) & 0xff)) }
+            value &= (1 << bits) - 1
+        }
+        guard out.count == 32, bits == 4, value == 0 else { throw VaultError.badRecoveryKey }
+        self.bytes = out
+    }
+
+    func wrappingKey(vaultId: String) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: bytes), salt: Data(vaultId.utf8),
+                               info: Data("paddock.vault.recovery.v1".utf8), outputByteCount: 32)
+    }
+}
+
+// MARK: - primitives
+
+public enum Wrapping {
+    public static let passphraseRounds = 600_000
+
+    static func random(_ n: Int) -> Data {
+        var b = [UInt8](repeating: 0, count: n)
+        precondition(SecRandomCopyBytes(kSecRandomDefault, n, &b) == errSecSuccess)
+        return Data(b)
+    }
+
+    static func aad(_ vaultId: String, _ kind: KeyWrap.Kind, _ keyId: String?) -> Data {
+        Data("paddock.vault.wrap.v1|\(vaultId)|\(kind.rawValue)|\(keyId ?? "")".utf8)
+    }
+
+    static func deviceKey(shared: SharedSecret, ephemeral: P256.KeyAgreement.PublicKey, recipient: P256.KeyAgreement.PublicKey) -> SymmetricKey {
+        shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: ephemeral.x963Representation + recipient.x963Representation,
+                                       sharedInfo: Data("paddock.vault.device.v1".utf8), outputByteCount: 32)
+    }
+
+    static func passphraseKey(_ passphrase: String, salt: Data, rounds: Int) throws -> SymmetricKey {
+        guard rounds >= 100_000 else { throw VaultError.malformed("too few PBKDF2 rounds") }
+        var out = [UInt8](repeating: 0, count: 32)
+        let pw = Array(passphrase.utf8)
+        let status = salt.withUnsafeBytes { s in
+            CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), pw.map { CChar(bitPattern: $0) }, pw.count,
+                                 s.bindMemory(to: UInt8.self).baseAddress, salt.count,
+                                 CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), UInt32(rounds), &out, out.count)
+        }
+        guard status == kCCSuccess else { throw VaultError.malformed("PBKDF2 failed") }
+        return SymmetricKey(data: out)
+    }
+
+    static func seal(_ plain: Data, with key: SymmetricKey, aad: Data) throws -> Sealed {
+        let box = try AES.GCM.seal(plain, using: key, authenticating: aad)
+        guard let combined = box.combined else { throw VaultError.malformed("seal") }
+        return Sealed(box: combined.base64EncodedString())
+    }
+
+    static func open(_ s: Sealed, with key: SymmetricKey, aad: Data) throws -> Data {
+        guard let d = Data(base64Encoded: s.box) else { throw VaultError.malformed("base64") }
+        return try AES.GCM.open(AES.GCM.SealedBox(combined: d), using: key, authenticating: aad)
+    }
+}
+
+extension SymmetricKey {
+    var raw: Data { withUnsafeBytes { Data($0) } }
+}
+
+extension JSONEncoder {
+    static var sorted: JSONEncoder {
+        let e = JSONEncoder()
+        e.outputFormatting = [.sortedKeys]
+        return e
+    }
+}
