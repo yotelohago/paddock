@@ -15,7 +15,7 @@ setup.service loaded active exited One-shot setup
 foo.socket loaded active listening Not a service
 `)
 	got := ParseSystemctlUnits(out)
-	want := map[string]string{"nginx.service": "running", "bad.service": "removed", "cron.service": "failed", "setup.service": "running"}
+	want := map[string]string{"nginx.service": "running", "cron.service": "failed", "setup.service": "running"}
 	if len(got) != len(want) {
 		t.Fatalf("got %d services: %+v", len(got), got)
 	}
@@ -24,7 +24,7 @@ foo.socket loaded active listening Not a service
 			t.Errorf("%s: %s, want %s", s.Name, s.State, want[s.Name])
 		}
 	}
-	if got[2].Name != "nginx.service" || got[2].DisplayName != "A high performance web server" {
+	if got[1].Name != "nginx.service" || got[1].DisplayName != "A high performance web server" {
 		t.Errorf("sorting/description: %+v", got)
 	}
 }

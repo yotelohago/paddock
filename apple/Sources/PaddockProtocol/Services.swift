@@ -13,7 +13,7 @@ public enum ServiceStateKind: String, LenientStringEnum {
     /// The states a service rule can fire on, in the order the editor shows them.
     public static let ruleStates: [ServiceStateKind] = [.stopped, .failed, .notResponding, .removed, .restarted, .starting, .stopping]
     /// What a new rule fires on.
-    public static let defaultRuleStates: Set<ServiceStateKind> = [.stopped, .failed, .notResponding, .removed]
+    public static let defaultRuleStates: Set<ServiceStateKind> = [.stopped, .failed, .removed]
 }
 
 /// One entry of the inventory's service list.

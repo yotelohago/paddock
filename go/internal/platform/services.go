@@ -76,8 +76,8 @@ func ParseSystemctlUnits(out []byte) []protocol.ServiceInfo {
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	for sc.Scan() {
 		f := strings.Fields(strings.TrimLeft(sc.Text(), "●* "))
-		if len(f) < 4 || !strings.HasSuffix(f[0], ".service") {
-			continue
+		if len(f) < 4 || !strings.HasSuffix(f[0], ".service") || f[1] == "not-found" {
+			continue // not-found: only referenced by another unit, not installed
 		}
 		list = append(list, protocol.ServiceInfo{Name: f[0], DisplayName: strings.Join(f[4:], " "), State: SystemdState(f[1], f[2], f[3])})
 	}
