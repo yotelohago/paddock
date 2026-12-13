@@ -24,20 +24,67 @@ type Config struct {
 	OfflineAfter      time.Duration // PADDOCK_OFFLINE_AFTER, default 120s
 	LogLevel          string        // PADDOCK_LOG_LEVEL: debug|info|warn|error
 	TLS               bool          // PADDOCK_TLS: on (default) serves HTTPS with the hub's pinned key; off for a TLS-terminating proxy
+	// Offline (PADDOCK_OFFLINE=on): the hub never reaches the internet.
+	// Tailscale and public mode (Let's Encrypt) can't be turned on, not even
+	// from an admin app. (Nothing else in the hub goes online anyway.)
+	Offline bool
+}
+
+// Getenv reads a setting from PADDOCK_X, or from the file named by
+// PADDOCK_X_FILE (Docker/Kubernetes secrets, mounted Secrets Manager
+// values); trailing newlines are dropped. The variable wins over the file.
+func Getenv(k string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	if f := os.Getenv(k + "_FILE"); f != "" {
+		if b, err := os.ReadFile(f); err == nil {
+			return strings.TrimRight(string(b), "\r\n")
+		}
+	}
+	return ""
+}
+
+// OfflineEnabled reads PADDOCK_OFFLINE (default off).
+func OfflineEnabled() bool {
+	switch strings.ToLower(Getenv("PADDOCK_OFFLINE")) {
+	case "on", "1", "true", "yes":
+		return true
+	}
+	return false
+}
+
+// checkSecretFiles fails when a *_FILE setting names a file the hub can't
+// read, instead of silently running without the secret.
+func checkSecretFiles() error {
+	for _, kv := range os.Environ() {
+		k, f, _ := strings.Cut(kv, "=")
+		if !strings.HasSuffix(k, "_FILE") || f == "" || !(strings.HasPrefix(k, "PADDOCK_") || k == "TS_AUTHKEY_FILE") {
+			continue
+		}
+		if _, err := os.ReadFile(f); err != nil {
+			return fmt.Errorf("%s: %w (the hub runs as user %d)", k, err, os.Getuid())
+		}
+	}
+	return nil
 }
 
 func FromEnv() (Config, error) {
+	if err := checkSecretFiles(); err != nil {
+		return Config{}, err
+	}
 	c := Config{
 		Listen:        env("PADDOCK_LISTEN", ":8080"),
 		DBPath:        ExpandHome(env("PADDOCK_DB_PATH", "paddock.db")),
-		AdminToken:    os.Getenv("PADDOCK_ADMIN_TOKEN"),
-		PublicURL:     os.Getenv("PADDOCK_PUBLIC_URL"),
-		PublicDomain:  strings.ToLower(strings.TrimSuffix(strings.TrimSpace(os.Getenv("PADDOCK_PUBLIC_DOMAIN")), ".")),
+		AdminToken:    Getenv("PADDOCK_ADMIN_TOKEN"),
+		PublicURL:     Getenv("PADDOCK_PUBLIC_URL"),
+		PublicDomain:  strings.ToLower(strings.TrimSuffix(strings.TrimSpace(Getenv("PADDOCK_PUBLIC_DOMAIN")), ".")),
 		PublicListen:  env("PADDOCK_PUBLIC_LISTEN", ":443"),
-		ACMEEmail:     os.Getenv("PADDOCK_ACME_EMAIL"),
-		ACMEDirectory: os.Getenv("PADDOCK_ACME_DIRECTORY"),
+		ACMEEmail:     Getenv("PADDOCK_ACME_EMAIL"),
+		ACMEDirectory: Getenv("PADDOCK_ACME_DIRECTORY"),
 		LogLevel:      env("PADDOCK_LOG_LEVEL", "info"),
 		TLS:           TLSEnabled(),
+		Offline:       OfflineEnabled(),
 	}
 	var err error
 	if c.UnresponsiveAfter, err = dur("PADDOCK_UNRESPONSIVE_AFTER", 45*time.Second); err != nil {
@@ -51,6 +98,15 @@ func FromEnv() (Config, error) {
 	}
 	if c.OfflineAfter <= c.UnresponsiveAfter {
 		return c, errors.New("PADDOCK_OFFLINE_AFTER must be greater than PADDOCK_UNRESPONSIVE_AFTER")
+	}
+	if c.Offline {
+		if c.PublicDomain != "" {
+			return c, errors.New("PADDOCK_OFFLINE is on: public mode (PADDOCK_PUBLIC_DOMAIN, Let's Encrypt) needs the internet")
+		}
+		switch strings.ToLower(Getenv("PADDOCK_TAILSCALE")) {
+		case "on", "1", "true", "yes":
+			return c, errors.New("PADDOCK_OFFLINE is on: Tailscale (PADDOCK_TAILSCALE=on) needs the internet")
+		}
 	}
 	if c.PublicDomain != "" {
 		if !c.TLS {
@@ -74,7 +130,7 @@ func FromEnv() (Config, error) {
 
 // BonjourEnabled reads PADDOCK_BONJOUR (default on): announce the hub on the LAN.
 func BonjourEnabled() bool {
-	switch strings.ToLower(os.Getenv("PADDOCK_BONJOUR")) {
+	switch strings.ToLower(Getenv("PADDOCK_BONJOUR")) {
 	case "off", "0", "false", "no":
 		return false
 	}
@@ -83,7 +139,7 @@ func BonjourEnabled() bool {
 
 // TLSEnabled reads PADDOCK_TLS (default on).
 func TLSEnabled() bool {
-	switch strings.ToLower(os.Getenv("PADDOCK_TLS")) {
+	switch strings.ToLower(Getenv("PADDOCK_TLS")) {
 	case "off", "0", "false", "no":
 		return false
 	}
@@ -113,14 +169,14 @@ func validDomain(d string) bool {
 }
 
 func env(k, def string) string {
-	if v := os.Getenv(k); v != "" {
+	if v := Getenv(k); v != "" {
 		return v
 	}
 	return def
 }
 
 func dur(k string, def time.Duration) (time.Duration, error) {
-	v := os.Getenv(k)
+	v := Getenv(k)
 	if v == "" {
 		return def, nil
 	}

@@ -56,6 +56,24 @@ func Grouped(fp string) string {
 	return strings.Join(parts, " ")
 }
 
+// ReadFingerprint reads the fingerprint of the hub certificate in dir without
+// creating anything (e.g. for a health check run next to the hub).
+func ReadFingerprint(dir string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "hub-tls.crt"))
+	if err != nil {
+		return "", err
+	}
+	blk, _ := pem.Decode(b)
+	if blk == nil {
+		return "", errors.New("hub-tls.crt: no PEM certificate")
+	}
+	leaf, err := x509.ParseCertificate(blk.Bytes)
+	if err != nil {
+		return "", err
+	}
+	return Fingerprint(leaf)
+}
+
 // LoadOrCreate returns the hub's certificate from dir, creating a P-256 key and a
 // 10-year self-signed certificate on first use. The key file is 0600.
 func LoadOrCreate(dir string) (tls.Certificate, string, error) {

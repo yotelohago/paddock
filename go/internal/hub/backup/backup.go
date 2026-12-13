@@ -80,7 +80,9 @@ func Write(w io.Writer, src Source, passphrase string) error {
 	if len(passphrase) < MinPassphrase {
 		return ErrShort
 	}
-	tmp, err := os.MkdirTemp("", "paddock-backup-")
+	// Stage next to the data (same disk, 0700): works with a read-only root
+	// filesystem and keeps the database copy out of a shared /tmp.
+	tmp, err := os.MkdirTemp(src.DataDir, ".backup-")
 	if err != nil {
 		return err
 	}

@@ -21,7 +21,7 @@ import (
 )
 
 func hubDBPath() string {
-	if p := os.Getenv("PADDOCK_DB_PATH"); p != "" {
+	if p := config.Getenv("PADDOCK_DB_PATH"); p != "" {
 		return config.ExpandHome(p)
 	}
 	return "paddock.db"
@@ -29,7 +29,7 @@ func hubDBPath() string {
 
 // passphrase comes from PADDOCK_BACKUP_PASSPHRASE, else is typed (not echoed).
 func passphrase(confirm bool) (string, error) {
-	if p := os.Getenv("PADDOCK_BACKUP_PASSPHRASE"); p != "" {
+	if p := config.Getenv("PADDOCK_BACKUP_PASSPHRASE"); p != "" {
 		return p, nil
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {

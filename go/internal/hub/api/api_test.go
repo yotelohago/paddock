@@ -521,3 +521,15 @@ func TestHubBackupExport(t *testing.T) {
 		t.Fatalf("audit %+v", audit)
 	}
 }
+
+func TestTailscaleOfflineMode(t *testing.T) {
+	h := newHarness(t)
+	h.api.Offline = true
+	var st protocol.TailscaleStatus
+	if code := h.do("GET", "/api/v1/tailscale", adminToken, nil, &st); code != 200 || st.State != "off" || !strings.Contains(st.Error, "offline mode") {
+		t.Fatalf("status: %d %+v", code, st)
+	}
+	if code := h.do("POST", "/api/v1/tailscale/enable", adminToken, nil, nil); code != 403 {
+		t.Fatalf("enable in offline mode: %d", code)
+	}
+}

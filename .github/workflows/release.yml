@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: write
+  packages: write # the hub image on ghcr.io
 
 jobs:
   release:
@@ -81,3 +82,28 @@ jobs:
           name: snapshot-msi
           path: dist/*
           retention-days: 7
+
+  container:
+    name: Hub container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (amd64, arm64) and push to ghcr.io on a tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY,,}-hub
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=${GITHUB_REF_NAME#v}
+            echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            tags="-t $image:$version"
+            case "$version" in *-*) ;; *) tags="$tags -t $image:latest" ;; esac
+            push=--push
+          else
+            version=0.0.0-snapshot tags="-t $image:snapshot" push=""
+          fi
+          docker buildx create --use >/dev/null
+          docker buildx build --platform linux/amd64,linux/arm64 -f packaging/container/Dockerfile \
+            --build-arg VERSION=$version $tags $push \
+            --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY \
+            --label org.opencontainers.image.version=$version .
