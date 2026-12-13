@@ -157,6 +157,8 @@ type Interface struct {
 	IPv6        []string `json:"ipv6"`
 	MAC         *string  `json:"mac,omitempty"`
 	IsTailscale bool     `json:"isTailscale,omitempty"`
+	// Primary: the default route goes out through this interface.
+	Primary bool `json:"primary,omitempty"`
 }
 
 // Virtualization describes how a system runs (SPEC §16.2).

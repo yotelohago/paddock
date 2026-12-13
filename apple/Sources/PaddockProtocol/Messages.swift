@@ -329,6 +329,8 @@ public struct NetworkInterface: Codable, Sendable, Hashable {
     public var ipv6: [String]
     public var mac: String?
     public var isTailscale: Bool?
+    /// The default route goes out through this interface.
+    public var primary: Bool?
 }
 
 public struct SoftwareUpdate: Codable, Sendable, Hashable {

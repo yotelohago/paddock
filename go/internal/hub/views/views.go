@@ -163,7 +163,9 @@ func systemDisk(ds []protocol.Disk) *protocol.Disk {
 	return nil
 }
 
-// PrimaryIPv4 prefers en* interfaces, then any non-Tailscale, then anything.
+// PrimaryIPv4 is an address of the interface the agent marked primary (the
+// default route); for older agents: en* interfaces, then any non-Tailscale,
+// then anything.
 func PrimaryIPv4(ifs []protocol.Interface) *string {
 	pick := func(ok func(protocol.Interface) bool) *string {
 		for _, i := range ifs {
@@ -176,6 +178,9 @@ func PrimaryIPv4(ifs []protocol.Interface) *string {
 			}
 		}
 		return nil
+	}
+	if a := pick(func(i protocol.Interface) bool { return i.Primary }); a != nil {
+		return a
 	}
 	if a := pick(func(i protocol.Interface) bool { return strings.HasPrefix(i.Name, "en") && !i.IsTailscale }); a != nil {
 		return a

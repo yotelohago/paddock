@@ -173,6 +173,10 @@
           },
           "isTailscale": {
             "type": "boolean"
+          },
+          "primary": {
+            "type": "boolean",
+            "description": "the default route goes out through this interface"
           }
         }
       }
