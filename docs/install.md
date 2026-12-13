@@ -26,6 +26,26 @@ binary elsewhere; a LaunchDaemon on macOS), checks its SHA-256 against
 `checksums.txt`, enrolls and starts the agent. Read it first if you like:
 it is short. Options: `--version vX.Y.Z`, `--file PATH` (offline install).
 
+### Read-only agents
+
+Every release also ships a **read-only agent** (`paddock-readonly_…`
+archives, `paddock-readonly` deb/rpm/apk packages, `paddock-readonly_…msi`).
+It is built with `-tags readonly`: the command runner (scripts, updates,
+restart/shut down, config changes) is not in the binary at all, so neither
+the hub nor an admin can change the machine through it. It still reports
+status, inventory and watched services, and refuses every command with
+`readOnly`; the app hides Actions for it. `paddock version` says
+"(read-only agent)". Install it the same ways:
+
+```sh
+curl -fsSL …/install.sh | sudo sh -s -- --read-only --hub … --token …
+msiexec /i paddock-readonly_X.Y.Z_windows_amd64.msi /qn HUB_URL=… ENROLL_TOKEN=…
+```
+
+The packages replace each other (`paddock-readonly` conflicts with
+`paddock`), and the enrollment is kept, so switching a machine either way is
+one install.
+
 ### macOS by hand
 
 From the release tarball (`paddock_X.Y.Z_darwin_universal.tar.gz`):

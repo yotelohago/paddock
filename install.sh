@@ -8,13 +8,15 @@
 # installs it (deb, rpm or apk package on Linux; a LaunchDaemon on macOS),
 # enrolls with the given hub and starts the agent. Without --hub/--token it
 # only installs. Options:
+#   --read-only        install the read-only agent (no command runner: it
+#                      reports status and inventory but can't change the machine)
 #   --version vX.Y.Z   install that release instead of the latest
 #   --file PATH        install a package or tarball you already downloaded
 #                      (skips the download; checksum not verified)
 set -eu
 
 REPO="yotelohago/paddock"
-HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE=""
+HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE="" NAME="paddock"
 
 die() { echo "paddock install: $*" >&2; exit 1; }
 say() { echo "==> $*" >&2; }
@@ -27,7 +29,8 @@ while [ $# -gt 0 ]; do
 		--admin-keys) KEYS="${2:-}"; shift 2 ;;
 		--version) VERSION="${2:-}"; shift 2 ;;
 		--file) FILE="${2:-}"; shift 2 ;;
-		-h|--help) sed -n '2,15p' "$0" 2>/dev/null || true; exit 0 ;;
+		--read-only) NAME="paddock-readonly"; shift ;;
+		-h|--help) sed -n '2,17p' "$0" 2>/dev/null || true; exit 0 ;;
 		*) die "unknown option $1 (see --help)" ;;
 	esac
 done
@@ -124,9 +127,9 @@ Linux)
 		P="$FILE"
 		case "$FILE" in *.deb) T=deb ;; *.rpm) T=rpm ;; *.apk) T=apk ;; *) T=tar ;; esac
 	elif [ "$T" = tar ]; then
-		P=$(download "paddock_${V}_linux_${ARCH}.tar.gz")
+		P=$(download "${NAME}_${V}_linux_${ARCH}.tar.gz")
 	else
-		P=$(download "paddock_${V}_${ARCH}.${T}")
+		P=$(download "${NAME}_${V}_${ARCH}.${T}")
 	fi
 	# The package's post-install step enrolls from enroll.env and starts the agent.
 	if [ "$T" != tar ]; then write_enroll_env; fi
@@ -148,7 +151,7 @@ Linux)
 	esac
 	;;
 Darwin)
-	if [ -n "$FILE" ]; then P="$FILE"; else P=$(download "paddock_${V}_darwin_universal.tar.gz"); fi
+	if [ -n "$FILE" ]; then P="$FILE"; else P=$(download "${NAME}_${V}_darwin_universal.tar.gz"); fi
 	tar -xzf "$P" -C "$TMP" paddock
 	# Copies the binary to /Library/Application Support/Paddock/bin, writes the
 	# LaunchDaemon, enrolls (when --hub is given) and starts the agent.

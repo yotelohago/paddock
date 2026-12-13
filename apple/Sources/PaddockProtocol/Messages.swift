@@ -379,6 +379,7 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var autoLoginUser: String?
     public var limaVMs: [LimaVM]?
     public var services: [ServiceInfo]?
+    public var readOnly: Bool?
     public var homebrew: Homebrew?
     public var agentConfig: AgentConfig?
     public var agentVersion: String

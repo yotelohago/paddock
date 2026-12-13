@@ -1,3 +1,5 @@
+//go:build !readonly
+
 package agent
 
 import (
@@ -28,14 +30,6 @@ const (
 
 // MaxOutputPerStream is the output kept/streamed per stream (SPEC §6); variable for tests.
 var MaxOutputPerStream = 1 << 20
-
-// Hooks isolate actions that must never run during tests on a real machine.
-type Hooks struct {
-	// PowerAction reboots or powers off the machine ("reboot" | "shutdown").
-	PowerAction func(ctx context.Context, action string) error
-	// Restart re-executes the agent to apply a new config.
-	Restart func()
-}
 
 func defaultHooks() Hooks {
 	return Hooks{

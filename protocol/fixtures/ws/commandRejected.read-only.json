@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "commandRejected",
+  "id": "01JEKZ0000000000000000CJR0",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "commandId": "01JEKZ00000000000000000C01",
+    "reason": "readOnly",
+    "detail": "this agent is read-only: it has no command runner"
+  }
+}

@@ -242,6 +242,10 @@ func (a *Agent) flushOutbox(ctx context.Context, s *session) error {
 }
 
 func (a *Agent) handleCommand(c protocol.Command) {
+	if ReadOnly {
+		a.refuseReadOnly(c)
+		return
+	}
 	v, err := a.verifyCommand(c, time.Now().UTC())
 	if err != nil {
 		var rj *rejection
@@ -318,7 +322,7 @@ func CollectInventory(ctx context.Context, collectors []platform.Collector) prot
 			results <- result{c.Name(), part, err}
 		}()
 	}
-	inv := protocol.Inventory{AgentVersion: Version, Errors: map[string]string{}}
+	inv := protocol.Inventory{AgentVersion: Version, ReadOnly: ReadOnly, Errors: map[string]string{}}
 	for range collectors {
 		r := <-results
 		if r.err != nil {

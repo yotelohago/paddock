@@ -187,39 +187,41 @@ type Homebrew struct {
 }
 
 type Inventory struct {
-	OS                       string            `json:"os,omitempty"`
-	Hostname                 string            `json:"hostname,omitempty"`
-	ComputerName             string            `json:"computerName,omitempty"`
-	LocalHostName            string            `json:"localHostName,omitempty"`
-	Serial                   string            `json:"serial,omitempty"`
-	HardwareUUID             string            `json:"hardwareUUID,omitempty"`
-	ModelIdentifier          string            `json:"modelIdentifier,omitempty"`
-	Chip                     string            `json:"chip,omitempty"`
-	MemoryBytes              int64             `json:"memoryBytes,omitempty"`
-	CPUCores                 int               `json:"cpuCores,omitempty"`
-	Arch                     string            `json:"arch,omitempty"`
-	Virtualization           *Virtualization   `json:"virtualization,omitempty"`
-	OSVersion                string            `json:"osVersion,omitempty"`
-	OSBuild                  string            `json:"osBuild,omitempty"`
-	UptimeSec                int64             `json:"uptimeSec,omitempty"`
-	BootTime                 *time.Time        `json:"bootTime,omitempty"`
-	Disks                    []Disk            `json:"disks,omitempty"`
-	NetworkMounts            []NetworkMount    `json:"networkMounts,omitempty"`
-	Interfaces               []Interface       `json:"interfaces,omitempty"`
-	SoftwareUpdates          []SoftwareUpdate  `json:"softwareUpdates,omitempty"`
-	SoftwareUpdatesCheckedAt *time.Time        `json:"softwareUpdatesCheckedAt,omitempty"`
-	FileVault                *bool             `json:"fileVault,omitempty"`
-	SIP                      *bool             `json:"sip,omitempty"`
-	ScreenSharingEnabled     *bool             `json:"screenSharingEnabled,omitempty"`
-	RemoteLoginEnabled       *bool             `json:"remoteLoginEnabled,omitempty"`
-	AutoLoginUser            *string           `json:"autoLoginUser,omitempty"`
-	LimaVMs                  []LimaVM          `json:"limaVMs,omitempty"`
-	Services                 []ServiceInfo     `json:"services,omitempty"`
-	Homebrew                 *Homebrew         `json:"homebrew,omitempty"`
-	AgentConfig              *AgentConfig      `json:"agentConfig,omitempty"`
-	AgentVersion             string            `json:"agentVersion"`
-	CollectedAt              time.Time         `json:"collectedAt"`
-	Errors                   map[string]string `json:"errors"`
+	OS                       string           `json:"os,omitempty"`
+	Hostname                 string           `json:"hostname,omitempty"`
+	ComputerName             string           `json:"computerName,omitempty"`
+	LocalHostName            string           `json:"localHostName,omitempty"`
+	Serial                   string           `json:"serial,omitempty"`
+	HardwareUUID             string           `json:"hardwareUUID,omitempty"`
+	ModelIdentifier          string           `json:"modelIdentifier,omitempty"`
+	Chip                     string           `json:"chip,omitempty"`
+	MemoryBytes              int64            `json:"memoryBytes,omitempty"`
+	CPUCores                 int              `json:"cpuCores,omitempty"`
+	Arch                     string           `json:"arch,omitempty"`
+	Virtualization           *Virtualization  `json:"virtualization,omitempty"`
+	OSVersion                string           `json:"osVersion,omitempty"`
+	OSBuild                  string           `json:"osBuild,omitempty"`
+	UptimeSec                int64            `json:"uptimeSec,omitempty"`
+	BootTime                 *time.Time       `json:"bootTime,omitempty"`
+	Disks                    []Disk           `json:"disks,omitempty"`
+	NetworkMounts            []NetworkMount   `json:"networkMounts,omitempty"`
+	Interfaces               []Interface      `json:"interfaces,omitempty"`
+	SoftwareUpdates          []SoftwareUpdate `json:"softwareUpdates,omitempty"`
+	SoftwareUpdatesCheckedAt *time.Time       `json:"softwareUpdatesCheckedAt,omitempty"`
+	FileVault                *bool            `json:"fileVault,omitempty"`
+	SIP                      *bool            `json:"sip,omitempty"`
+	ScreenSharingEnabled     *bool            `json:"screenSharingEnabled,omitempty"`
+	RemoteLoginEnabled       *bool            `json:"remoteLoginEnabled,omitempty"`
+	AutoLoginUser            *string          `json:"autoLoginUser,omitempty"`
+	LimaVMs                  []LimaVM         `json:"limaVMs,omitempty"`
+	Services                 []ServiceInfo    `json:"services,omitempty"`
+	// ReadOnly: the agent was built without a command runner (SPEC C1).
+	ReadOnly     bool              `json:"readOnly,omitempty"`
+	Homebrew     *Homebrew         `json:"homebrew,omitempty"`
+	AgentConfig  *AgentConfig      `json:"agentConfig,omitempty"`
+	AgentVersion string            `json:"agentVersion"`
+	CollectedAt  time.Time         `json:"collectedAt"`
+	Errors       map[string]string `json:"errors"`
 }
 
 type CommandAccepted struct {
@@ -244,6 +246,7 @@ const (
 	RejectReplay          = "replay"
 	RejectMalformed       = "malformed"
 	RejectUnsupportedKind = "unsupportedKind"
+	RejectReadOnly        = "readOnly" // a read-only agent (no command runner)
 )
 
 type CommandOutput struct {
@@ -520,6 +523,8 @@ type MachineSummary struct {
 	Virtualization       *Virtualization `json:"virtualization,omitempty"`
 	DiskTotalBytes       *int64          `json:"diskTotalBytes,omitempty"` // system disk size (for free %)
 	CPUCores             *int            `json:"cpuCores,omitempty"`
+	// ReadOnly: the agent can't run commands (built without a runner).
+	ReadOnly bool `json:"readOnly,omitempty"`
 }
 
 type MachineDetail struct {

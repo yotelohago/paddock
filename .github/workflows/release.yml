@@ -64,6 +64,8 @@ jobs:
             $env:GOARCH = $a.go
             go -C go build -trimpath -ldflags "-s -w -X github.com/yotelohago/paddock/go/internal/agent.Version=$version" -o "../build/$($a.go)/paddock.exe" ./cmd/paddock
             ./packaging/windows/build.ps1 -Version $version -Arch $a.wix -Exe "build/$($a.go)/paddock.exe" -Out dist
+            go -C go build -trimpath -tags readonly -ldflags "-s -w -X github.com/yotelohago/paddock/go/internal/agent.Version=$version" -o "../build/$($a.go)-ro/paddock.exe" ./cmd/paddock
+            ./packaging/windows/build.ps1 -Version $version -Arch $a.wix -Exe "build/$($a.go)-ro/paddock.exe" -Out dist -ReadOnly
           }
           Get-ChildItem dist/*.msi | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii dist/checksums-msi.txt
       - name: Add to the draft release
