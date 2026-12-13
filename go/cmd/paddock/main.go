@@ -35,7 +35,7 @@ const usage = `usage:
   paddock hub restore [--force] FILE    restore a backup into the data directory (hub stopped)
   paddock hub admins [reset --approve ID]   list admin Macs; recovery: make ID the only approved one
   paddock agent run [--dir D]           run the agent
-  paddock agent enroll --hub URL --token T [--hub-fingerprint FP] [--admin-keys ID,ID] [--dir D]
+  paddock agent enroll --hub URL --token T [--hub-fingerprint FP | --hub-ca system|FILE] [--admin-keys ID,ID] [--dir D]
   paddock agent status [--dir D]        show config, enrollment and buffer state
   paddock agent collect [--json]        collect and print inventory
   paddock agent trust reset --admin-keys ID   recovery: trust only these admin keys (from this machine's hub)
@@ -183,7 +183,7 @@ func hubPairingCode(ctx context.Context) error {
 	defer st.Close()
 	fp := ""
 	if config.TLSEnabled() {
-		if _, fp, err = tlspin.LoadOrCreate(filepath.Dir(dbPath)); err != nil {
+		if fp, err = hubKeyFingerprint(dbPath); err != nil {
 			return err
 		}
 	}
@@ -222,7 +222,7 @@ func hubEnrollToken(ctx context.Context, args []string) error {
 	}
 	flags := "--token " + tok
 	if config.TLSEnabled() {
-		if _, fp, err := tlspin.LoadOrCreate(filepath.Dir(dbPath)); err == nil {
+		if fp, err := hubKeyFingerprint(dbPath); err == nil {
 			flags += " --hub-fingerprint " + fp
 		}
 	}
@@ -244,7 +244,7 @@ func hubEnrollToken(ctx context.Context, args []string) error {
 func hubFingerprint(args []string) error {
 	raw := len(args) > 0 && args[0] == "--raw"
 	dbPath := hubDBPath()
-	_, fp, err := tlspin.LoadOrCreate(filepath.Dir(dbPath))
+	fp, err := hubKeyFingerprint(dbPath)
 	if err != nil {
 		return err
 	}
@@ -288,13 +288,61 @@ func agentRun(ctx context.Context, args []string) error {
 	return a.Run(ctx)
 }
 
+// hubKeyFingerprint is the fingerprint agents and admin apps pin: of the
+// corporate certificate when PADDOCK_TLS_CERT is set, else of the hub's own
+// key (created on first use).
+func hubKeyFingerprint(dbPath string) (string, error) {
+	if c := config.Getenv("PADDOCK_TLS_CERT"); c != "" {
+		return tlspin.CertFileFingerprint(c)
+	}
+	_, fp, err := tlspin.LoadOrCreate(filepath.Dir(dbPath))
+	return fp, err
+}
+
+// applyHubTrust sets how the agent trusts the hub: a pinned key fingerprint,
+// or a certificate authority (--hub-ca system, or a PEM file that is copied
+// next to the agent's state so it can't go missing or be swapped).
+func applyHubTrust(cfg *agent.Config, paths agent.Paths, hub, fp, ca string) error {
+	if fp != "" && ca != "" {
+		return errors.New("use --hub-fingerprint (pin the hub's key) or --hub-ca (trust a certificate authority), not both")
+	}
+	cfg.HubCertFingerprint, cfg.HubCA = tlspin.Normalize(fp), ""
+	switch ca {
+	case "":
+		if strings.HasPrefix(hub, "https://") && cfg.HubCertFingerprint == "" {
+			fmt.Fprintln(os.Stderr, "note: no --hub-fingerprint or --hub-ca; the hub must have a publicly trusted certificate")
+		}
+	case "system":
+		cfg.HubCA = "system"
+	default:
+		b, err := os.ReadFile(ca)
+		if err != nil {
+			return fmt.Errorf("--hub-ca: %w", err)
+		}
+		dst := filepath.Join(paths.StateDir, "hub-ca.pem")
+		if err := os.MkdirAll(paths.StateDir, 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(dst, b, 0o600); err != nil {
+			return err
+		}
+		if _, err := tlspin.CAConfig(dst); err != nil {
+			os.Remove(dst)
+			return fmt.Errorf("--hub-ca: %w", err)
+		}
+		cfg.HubCA = dst
+	}
+	return nil
+}
+
 func agentEnroll(ctx context.Context, args []string) error {
-	var hub, token, keys, hubFP string
+	var hub, token, keys, hubFP, hubCA string
 	paths, err := agentFlags("enroll", args, func(fs *flag.FlagSet) {
 		fs.StringVar(&hub, "hub", "", "hub URL, e.g. http://mini-01.local:8080")
 		fs.StringVar(&token, "token", "", "enrollment token (et_…)")
 		fs.StringVar(&keys, "admin-keys", "", "comma-separated admin key ids to trust (from the admin app); empty = trust the hub's current keys")
 		fs.StringVar(&hubFP, "hub-fingerprint", "", "hub TLS key fingerprint to pin (from the admin app or `paddock hub fingerprint`)")
+		fs.StringVar(&hubCA, "hub-ca", "", "trust the hub by certificate authority instead: system (the OS store) or a PEM file (corporate certificate, or TLS ended at a load balancer)")
 	})
 	if err != nil {
 		return err
@@ -310,9 +358,8 @@ func agentEnroll(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg.HubCertFingerprint = tlspin.Normalize(hubFP)
-	if strings.HasPrefix(hub, "https://") && cfg.HubCertFingerprint == "" {
-		fmt.Fprintln(os.Stderr, "note: no --hub-fingerprint; the hub must have a publicly trusted certificate")
+	if err := applyHubTrust(&cfg, paths, hub, hubFP, hubCA); err != nil {
+		return err
 	}
 	var fps []string
 	for _, k := range strings.Split(keys, ",") {

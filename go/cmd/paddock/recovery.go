@@ -140,7 +140,11 @@ func agentTrust(ctx context.Context, args []string) error {
 	// only the ids typed here are kept.
 	req, _ := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(cfg.HubURL, "/")+"/agent/v1/admin-keys", nil)
 	req.Header.Set("Authorization", "Bearer "+creds.AgentToken)
-	resp, err := tlspin.HTTPClient(cfg.HubCertFingerprint, 20*time.Second).Do(req)
+	client, err := tlspin.Client(cfg.HubCertFingerprint, cfg.HubCA, 20*time.Second)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("reach the hub: %w", err)
 	}

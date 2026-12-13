@@ -83,6 +83,10 @@
       "default": 60,
       "x-unit": "s",
       "description": "Longest wait between reconnect attempts while the hub is unreachable. Retries start at 1 s and double up to this value. Lower = notices a returning hub sooner, at the cost of more connection attempts."
+    },
+    "hubCA": {
+      "type": "string",
+      "description": "trust the hub by certificate authority instead of a pinned key: \"system\" (the OS store) or a PEM file path; ignored when hubCertFingerprint is set"
     }
   }
 }

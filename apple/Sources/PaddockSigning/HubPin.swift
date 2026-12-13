@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 /// The hub's TLS identity is pinned by public key (SPEC §10): fingerprint = hex
-/// SHA-256 of its 65-byte X9.63 P-256 key. Same definition as Go's tlspin.
+/// SHA-256 of its public key (X9.63 for EC, PKCS#1 for RSA). Same as Go's tlspin.
 public enum HubPin {
     private static let crockford = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
 
@@ -19,13 +19,15 @@ public enum HubPin {
         return stride(from: 0, to: s.count, by: 4).map { String(s[$0..<min($0 + 4, s.count)]) }.joined(separator: " ")
     }
 
-    /// Fingerprint of a certificate's P-256 public key, nil for other key types.
+    /// Fingerprint of a certificate's public key: SHA-256 of its external
+    /// representation, the uncompressed point for EC keys (the hub's own P-256
+    /// key) and PKCS#1 for RSA (corporate certificates). Same as Go's tlspin.
     public static func fingerprint(of cert: SecCertificate) -> String? {
         guard let key = SecCertificateCopyKey(cert),
               let attrs = SecKeyCopyAttributes(key) as? [String: Any],
-              attrs[kSecAttrKeyType as String] as? String == (kSecAttrKeyTypeECSECPrimeRandom as String),
-              attrs[kSecAttrKeySizeInBits as String] as? Int == 256,
-              let raw = SecKeyCopyExternalRepresentation(key, nil) as Data?, raw.count == 65 else { return nil }
+              let type = attrs[kSecAttrKeyType as String] as? String,
+              type == (kSecAttrKeyTypeECSECPrimeRandom as String) || type == (kSecAttrKeyTypeRSA as String),
+              let raw = SecKeyCopyExternalRepresentation(key, nil) as Data? else { return nil }
         return SHA256.hash(data: raw).map { String(format: "%02x", $0) }.joined()
     }
 

@@ -28,6 +28,11 @@ type Config struct {
 	// Tailscale and public mode (Let's Encrypt) can't be turned on, not even
 	// from an admin app. (Nothing else in the hub goes online anyway.)
 	Offline bool
+	// TLSCert/TLSKey (PADDOCK_TLS_CERT, PADDOCK_TLS_KEY): PEM files of a
+	// corporate certificate (chain first) served instead of the hub's own
+	// key. Reloaded when the files change. Agents then pin its key, or trust
+	// the corporate CA (paddock agent enroll --hub-ca).
+	TLSCert, TLSKey string
 }
 
 // Getenv reads a setting from PADDOCK_X, or from the file named by
@@ -85,6 +90,8 @@ func FromEnv() (Config, error) {
 		LogLevel:      env("PADDOCK_LOG_LEVEL", "info"),
 		TLS:           TLSEnabled(),
 		Offline:       OfflineEnabled(),
+		TLSCert:       Getenv("PADDOCK_TLS_CERT"),
+		TLSKey:        Getenv("PADDOCK_TLS_KEY"),
 	}
 	var err error
 	if c.UnresponsiveAfter, err = dur("PADDOCK_UNRESPONSIVE_AFTER", 45*time.Second); err != nil {
@@ -98,6 +105,17 @@ func FromEnv() (Config, error) {
 	}
 	if c.OfflineAfter <= c.UnresponsiveAfter {
 		return c, errors.New("PADDOCK_OFFLINE_AFTER must be greater than PADDOCK_UNRESPONSIVE_AFTER")
+	}
+	if (c.TLSCert == "") != (c.TLSKey == "") {
+		return c, errors.New("PADDOCK_TLS_CERT and PADDOCK_TLS_KEY go together")
+	}
+	if c.TLSCert != "" {
+		if !c.TLS {
+			return c, errors.New("PADDOCK_TLS_CERT needs PADDOCK_TLS on")
+		}
+		if c.PublicDomain != "" {
+			return c, errors.New("PADDOCK_TLS_CERT and PADDOCK_PUBLIC_DOMAIN don't go together: public mode gets its certificate from Let's Encrypt")
+		}
 	}
 	if c.Offline {
 		if c.PublicDomain != "" {

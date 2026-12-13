@@ -152,6 +152,8 @@ public struct CommandResultEvent: Codable, Sendable, Hashable {
 public struct AgentConfig: Codable, Sendable, Hashable {
     public var hubURL: String
     public var hubCertFingerprint: String?
+    /// Trust the hub by certificate authority: "system" or a PEM file path.
+    public var hubCA: String?
     public var limaUser: String?
     public var brewUser: String?
     public var heartbeatIntervalSec: Int

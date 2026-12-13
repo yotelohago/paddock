@@ -3,6 +3,8 @@
 
   Silent install with enrollment (Ansible win_package, SSM, Intune, GPO…):
     msiexec /i paddock.msi /qn HUB_URL=https://hub:8080 ENROLL_TOKEN=et_… HUB_FINGERPRINT=… ADMIN_KEYS=…
+  A hub with a corporate certificate: HUB_CA=system (the Windows certificate
+  store) or HUB_CA=C:\path\corp-ca.pem, instead of HUB_FINGERPRINT.
   Without HUB_URL/ENROLL_TOKEN it installs the service, which starts once the
   machine is enrolled (`paddock agent enroll …`, then `sc start Paddock`).
   Upgrades keep enrollment and state in %ProgramData%\Paddock; uninstall
@@ -21,6 +23,7 @@
     <Property Id="HUB_URL" Secure="yes" />
     <Property Id="ENROLL_TOKEN" Secure="yes" Hidden="yes" />
     <Property Id="HUB_FINGERPRINT" Secure="yes" />
+    <Property Id="HUB_CA" Secure="yes" />
     <Property Id="ADMIN_KEYS" Secure="yes" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/yotelohago/paddock" />
 
@@ -51,7 +54,7 @@
          arguments to paddock.exe (no shell); paddock validates every value.
          ENROLL_TOKEN is Hidden: not written to the MSI log. -->
     <SetProperty Id="EnrollAgent" Before="EnrollAgent" Sequence="execute"
-                 Value="&quot;[INSTALLFOLDER]paddock.exe&quot; agent enroll --hub &quot;[HUB_URL]&quot; --token &quot;[ENROLL_TOKEN]&quot; --hub-fingerprint &quot;[HUB_FINGERPRINT]&quot; --admin-keys &quot;[ADMIN_KEYS]&quot;"
+                 Value="&quot;[INSTALLFOLDER]paddock.exe&quot; agent enroll --hub &quot;[HUB_URL]&quot; --token &quot;[ENROLL_TOKEN]&quot; --hub-fingerprint &quot;[HUB_FINGERPRINT]&quot; --hub-ca &quot;[HUB_CA]&quot; --admin-keys &quot;[ADMIN_KEYS]&quot;"
                  Condition="HUB_URL AND ENROLL_TOKEN AND NOT REMOVE" />
     <CustomAction Id="EnrollAgent" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
                   Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />

@@ -4,10 +4,10 @@
 package tlspin
 
 import (
-	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -25,17 +25,26 @@ import (
 	"time"
 )
 
-// Fingerprint of a certificate's public key.
+// Fingerprint of a certificate's public key: hex SHA-256 of the key's
+// standard public encoding, the uncompressed point for EC keys (X9.63; the
+// hub's own P-256 key) and PKCS#1 DER for RSA keys (corporate certificates).
+// The same bytes Apple's SecKeyCopyExternalRepresentation returns, so the
+// admin app computes the same fingerprint.
 func Fingerprint(cert *x509.Certificate) (string, error) {
-	pub, ok := cert.PublicKey.(*ecdsa.PublicKey)
-	if !ok {
-		return "", errors.New("hub key is not ECDSA P-256")
+	var raw []byte
+	switch pub := cert.PublicKey.(type) {
+	case *ecdsa.PublicKey:
+		k, err := pub.ECDH()
+		if err != nil {
+			return "", fmt.Errorf("hub key: %w", err)
+		}
+		raw = k.Bytes()
+	case *rsa.PublicKey:
+		raw = x509.MarshalPKCS1PublicKey(pub)
+	default:
+		return "", fmt.Errorf("hub key type %T is not supported (use ECDSA or RSA)", cert.PublicKey)
 	}
-	k, err := pub.ECDH()
-	if err != nil || k.Curve() != ecdh.P256() {
-		return "", errors.New("hub key is not P-256")
-	}
-	sum := sha256.Sum256(k.Bytes())
+	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil
 }
 
@@ -59,13 +68,18 @@ func Grouped(fp string) string {
 // ReadFingerprint reads the fingerprint of the hub certificate in dir without
 // creating anything (e.g. for a health check run next to the hub).
 func ReadFingerprint(dir string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(dir, "hub-tls.crt"))
+	return CertFileFingerprint(filepath.Join(dir, "hub-tls.crt"))
+}
+
+// CertFileFingerprint is the fingerprint of the first certificate in a PEM file.
+func CertFileFingerprint(path string) (string, error) {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
 	blk, _ := pem.Decode(b)
 	if blk == nil {
-		return "", errors.New("hub-tls.crt: no PEM certificate")
+		return "", fmt.Errorf("%s: no PEM certificate", path)
 	}
 	leaf, err := x509.ParseCertificate(blk.Bytes)
 	if err != nil {
@@ -171,6 +185,42 @@ func ClientConfig(fingerprint string) *tls.Config {
 			return nil
 		},
 	}
+}
+
+// CAConfig trusts certificates issued by the CAs in caFile (PEM), checking
+// the hostname: for hubs with a corporate certificate, or behind a
+// TLS-terminating load balancer. caFile "system" (or "") uses the OS store.
+func CAConfig(caFile string) (*tls.Config, error) {
+	c := &tls.Config{MinVersion: tls.VersionTLS12}
+	if caFile == "" || caFile == "system" {
+		return c, nil
+	}
+	b, err := os.ReadFile(caFile)
+	if err != nil {
+		return nil, fmt.Errorf("hub CA: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(b) {
+		return nil, fmt.Errorf("hub CA %s: no PEM certificates", caFile)
+	}
+	c.RootCAs = pool
+	return c, nil
+}
+
+// Client returns an http.Client for a hub: pinned when fingerprint is set,
+// otherwise verified against caFile ("system" or "": the OS store).
+func Client(fingerprint, caFile string, timeout time.Duration) (*http.Client, error) {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if Normalize(fingerprint) != "" {
+		tr.TLSClientConfig = ClientConfig(fingerprint)
+	} else {
+		c, err := CAConfig(caFile)
+		if err != nil {
+			return nil, err
+		}
+		tr.TLSClientConfig = c
+	}
+	return &http.Client{Transport: tr, Timeout: timeout}, nil
 }
 
 // HTTPClient is an http.Client that trusts only the pinned hub.
