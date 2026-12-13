@@ -154,14 +154,20 @@ func Run(ctx context.Context, cfg config.Config) error {
 		tsTLS = httpSrv.TLSConfig.Clone()
 		tsTLS.NextProtos = []string{"http/1.1"} // WebSockets need HTTP/1.1
 	}
-	ts := &tailnet.Node{Dir: filepath.Join(dataDir, "tailscale"), Hostname: tsHost, Port: port, TLS: tsTLS, Serve: tsSrv.Serve}
-	srv.Tailnet = ts
-	if ts.WantEnabled() {
-		if err := ts.Start(ctx); err != nil {
-			slog.Error("tailscale did not start (the hub keeps running without it)", "err", err)
+	if cfg.Offline {
+		// No Tailscale node at all: the API reports offline mode and refuses to enable it.
+		srv.Offline = true
+		slog.Info("offline mode: Tailscale and public mode are off and can't be turned on")
+	} else {
+		ts := &tailnet.Node{Dir: filepath.Join(dataDir, "tailscale"), Hostname: tsHost, Port: port, TLS: tsTLS, Serve: tsSrv.Serve}
+		srv.Tailnet = ts
+		if ts.WantEnabled() {
+			if err := ts.Start(ctx); err != nil {
+				slog.Error("tailscale did not start (the hub keeps running without it)", "err", err)
+			}
 		}
+		defer ts.Close()
 	}
-	defer ts.Close()
 
 	// Public mode (SPEC §8.4): a Let's Encrypt certificate for the hub's own
 	// key on PADDOCK_PUBLIC_LISTEN (:443), behind per-IP rate limits and with

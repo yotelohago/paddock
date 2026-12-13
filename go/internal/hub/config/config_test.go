@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -45,5 +46,40 @@ func TestExpandHome(t *testing.T) {
 		if ExpandHome(p) != p {
 			t.Fatalf("%s changed", p)
 		}
+	}
+}
+
+func TestSecretsFromFilesAndOffline(t *testing.T) {
+	dir := t.TempDir()
+	tok := filepath.Join(dir, "token")
+	os.WriteFile(tok, []byte("from-a-secret-file-0123456789\n"), 0o600)
+	t.Setenv("PADDOCK_ADMIN_TOKEN", "")
+	t.Setenv("PADDOCK_ADMIN_TOKEN_FILE", tok)
+	t.Setenv("PADDOCK_OFFLINE", "on")
+	c, err := FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.AdminToken != "from-a-secret-file-0123456789" || !c.Offline {
+		t.Fatalf("%+v", c)
+	}
+	t.Setenv("PADDOCK_ADMIN_TOKEN", "the-variable-wins-0123456789")
+	if c, _ := FromEnv(); c.AdminToken != "the-variable-wins-0123456789" {
+		t.Fatalf("variable should win: %q", c.AdminToken)
+	}
+	t.Setenv("PADDOCK_PUBLIC_DOMAIN", "hub.example.com")
+	if _, err := FromEnv(); err == nil {
+		t.Fatal("offline + public mode accepted")
+	}
+	t.Setenv("PADDOCK_PUBLIC_DOMAIN", "")
+	t.Setenv("PADDOCK_ACME_EMAIL_FILE", filepath.Join(dir, "missing"))
+	if _, err := FromEnv(); err == nil || !strings.Contains(err.Error(), "PADDOCK_ACME_EMAIL_FILE") {
+		t.Fatalf("unreadable secret file: %v", err)
+	}
+	t.Setenv("PADDOCK_ACME_EMAIL_FILE", "")
+	t.Setenv("PADDOCK_PUBLIC_DOMAIN", "")
+	t.Setenv("PADDOCK_TAILSCALE", "on")
+	if _, err := FromEnv(); err == nil {
+		t.Fatal("offline + tailscale accepted")
 	}
 }

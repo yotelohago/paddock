@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/yotelohago/paddock/go/internal/hub/config"
 	"log/slog"
 	"net"
 	"os"
@@ -51,7 +52,7 @@ func (n *Node) prefsPath() string { return filepath.Join(n.Dir, "enabled.json") 
 // WantEnabled reports whether the user turned Tailscale on (persisted), or
 // PADDOCK_TAILSCALE=on forces it.
 func (n *Node) WantEnabled() bool {
-	switch strings.ToLower(os.Getenv("PADDOCK_TAILSCALE")) {
+	switch strings.ToLower(config.Getenv("PADDOCK_TAILSCALE")) {
 	case "on", "1", "true", "yes":
 		return true
 	case "off", "0", "false", "no":
@@ -87,8 +88,8 @@ func (n *Node) Start(ctx context.Context) error {
 	s := &tsnet.Server{
 		Dir:      n.Dir,
 		Hostname: n.Hostname,
-		AuthKey:  os.Getenv("TS_AUTHKEY"), // optional; otherwise interactive login
-		Logf:     func(string, ...any) {}, // tsnet is chatty; state is reported via Status
+		AuthKey:  config.Getenv("TS_AUTHKEY"), // optional; otherwise interactive login
+		Logf:     func(string, ...any) {},     // tsnet is chatty; state is reported via Status
 		UserLogf: func(format string, args ...any) { slog.Debug("tailscale: " + fmt.Sprintf(format, args...)) },
 	}
 	if err := s.Start(); err != nil {

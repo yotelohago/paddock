@@ -51,6 +51,8 @@ type Server struct {
 	Alarms *alarms.Service
 	// Tailnet controls the hub's Tailscale node (nil: not available).
 	Tailnet Tailnet
+	// Offline: PADDOCK_OFFLINE is on (no Tailscale, no public mode).
+	Offline bool
 	// Backup streams an encrypted hub backup (nil: not available).
 	Backup func(ctx context.Context, w io.Writer, h backup.Header, passphrase string) error
 
@@ -695,7 +697,13 @@ type Tailnet interface {
 	Disable(ctx context.Context, signOut bool) error
 }
 
+const offlineTailscale = "This hub runs in offline mode (PADDOCK_OFFLINE): Tailscale is turned off by its administrator."
+
 func (s *Server) tailscaleStatus(w http.ResponseWriter, r *http.Request) {
+	if s.Offline {
+		writeJSON(w, http.StatusOK, protocol.TailscaleStatus{State: "off", Error: offlineTailscale})
+		return
+	}
 	if s.Tailnet == nil {
 		writeJSON(w, http.StatusOK, protocol.TailscaleStatus{State: "off"})
 		return
@@ -704,6 +712,10 @@ func (s *Server) tailscaleStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) tailscaleEnable(w http.ResponseWriter, r *http.Request) {
+	if s.Offline {
+		writeError(w, http.StatusForbidden, offlineTailscale)
+		return
+	}
 	if s.Tailnet == nil {
 		writeError(w, http.StatusNotImplemented, "Tailscale is not available in this hub")
 		return

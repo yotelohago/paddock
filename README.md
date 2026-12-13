@@ -42,6 +42,9 @@ and Swift packages.
 
 ## Install
 
+Hub in a container (distroless, non-root, `PADDOCK_OFFLINE=on` for sites
+without internet): [docs/container.md](docs/container.md).
+
 See [docs/install.md](docs/install.md): a one-line installer for Linux and
 macOS, deb/rpm/apk packages, a Windows MSI, and how to run a hub.
 

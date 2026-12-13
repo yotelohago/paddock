@@ -43,6 +43,26 @@ jobs:
             echo "== $t"; CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/paddock
           done
 
+  container:
+    name: Hub container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -f packaging/container/Dockerfile --build-arg VERSION=0.0.0-ci -t paddock-hub:ci .
+      - name: Run offline with a secret file, wait for healthy
+        run: |
+          head -c 24 /dev/urandom | base64 > token && chmod 0444 token
+          docker run -d --name hub -p 8080:8080 -v "$PWD/token:/run/secrets/admin_token:ro" \
+            -e PADDOCK_OFFLINE=on -e PADDOCK_ADMIN_TOKEN_FILE=/run/secrets/admin_token paddock-hub:ci
+          for i in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' hub)" = healthy ] && break; sleep 2
+          done
+          docker inspect -f '{{.State.Health.Status}}' hub | grep -qx healthy || { docker logs hub; exit 1; }
+          test "$(docker inspect -f '{{.Config.User}}' hub)" = 65532:65532
+          code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $(cat token)" https://127.0.0.1:8080/api/v1/tailscale/enable)
+          test "$code" = 403 || { echo "tailscale enable in offline mode: $code"; exit 1; }
+
   msi:
     name: Windows MSI
     runs-on: windows-latest
