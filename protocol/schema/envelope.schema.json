@@ -40,7 +40,8 @@
         "command.result",
         "alarm.changed",
         "adminKeys",
-        "adminDevices.changed"
+        "adminDevices.changed",
+        "watch"
       ]
     },
     "id": {

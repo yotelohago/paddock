@@ -52,6 +52,48 @@
     "diskFreeBytes": {
       "type": "integer",
       "minimum": 0
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "state"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "starting",
+              "stopping",
+              "stopped",
+              "failed",
+              "notResponding",
+              "removed"
+            ]
+          },
+          "pid": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "restartedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "when the agent last saw its main process change"
+          },
+          "idleSec": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "seconds its process used no CPU (only with a stall time)"
+          }
+        }
+      },
+      "description": "watched services (see watch)"
     }
   }
 }

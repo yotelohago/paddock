@@ -1,0 +1,13 @@
+{
+  "ruleId": "01JEKZ00000000000000RULE03",
+  "machineId": "01JEKY000000000000000MAC01",
+  "metric": "service",
+  "op": ">=",
+  "threshold": 1,
+  "severity": "critical",
+  "target": "nginx.service",
+  "state": "firing",
+  "value": 1,
+  "since": "2026-12-13T18:10:00Z",
+  "firedAt": "2026-12-13T18:11:00Z"
+}

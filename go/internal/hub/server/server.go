@@ -29,6 +29,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
 	"github.com/yotelohago/paddock/go/internal/hub/status"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/hub/svcstate"
 	"github.com/yotelohago/paddock/go/internal/hub/tailnet"
 	"github.com/yotelohago/paddock/go/internal/hub/views"
 	"github.com/yotelohago/paddock/go/internal/protocol"
@@ -79,7 +80,8 @@ func Run(ctx context.Context, cfg config.Config) error {
 
 	bus := events.NewBus()
 	dups := &agentws.Duplicates{}
-	vl := views.Loader{Store: st, Dups: dups, Now: clk.Now}
+	svcs := &svcstate.Tracker{}
+	vl := views.Loader{Store: st, Dups: dups, Now: clk.Now, Services: svcs}
 	engine = &status.Engine{Store: st, Clock: clk, Config: statusConfig(hubSettings.Get())}
 	if prevAlive != nil {
 		slog.Info("hub was offline", "since", prevAlive.Format(time.RFC3339), "for", now.Sub(*prevAlive).Round(time.Second).String())
@@ -88,7 +90,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		}
 	}
 	cmds := &commands.Service{Store: st, Clock: clk, Bus: bus, HubID: hubID}
-	agents := &agentws.Handler{Store: st, Clock: clk, Engine: engine, Bus: bus, Views: vl, Commands: cmds, Dups: dups}
+	agents := &agentws.Handler{Store: st, Clock: clk, Engine: engine, Bus: bus, Views: vl, Commands: cmds, Dups: dups, Services: svcs}
 	cmds.Deliver = agents.Send
 	admin := &auth.Tokens{Store: st}
 	if cfg.AdminToken != "" {

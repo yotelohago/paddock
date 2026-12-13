@@ -1,0 +1,21 @@
+{
+  "id": "01JEKZ00000000000000RULE03",
+  "machineId": "01JEKY000000000000000MAC01",
+  "metric": "service",
+  "op": ">=",
+  "threshold": 1,
+  "forSec": 60,
+  "severity": "critical",
+  "enabled": true,
+  "target": "nginx.service",
+  "states": [
+    "stopped",
+    "failed",
+    "notResponding",
+    "removed",
+    "restarted"
+  ],
+  "stallSec": 600,
+  "createdAt": "2026-12-13T18:00:00Z",
+  "updatedAt": "2026-12-13T18:00:00Z"
+}

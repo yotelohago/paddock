@@ -81,6 +81,8 @@ type Heartbeat struct {
 	Load1          float64   `json:"load1"`
 	MemoryPressure string    `json:"memoryPressure"`
 	DiskFreeBytes  int64     `json:"diskFreeBytes"`
+	// Services the hub asked to watch (TypeWatch); omitted when none.
+	Services []ServiceState `json:"services,omitempty"`
 }
 
 const (
@@ -212,6 +214,7 @@ type Inventory struct {
 	RemoteLoginEnabled       *bool             `json:"remoteLoginEnabled,omitempty"`
 	AutoLoginUser            *string           `json:"autoLoginUser,omitempty"`
 	LimaVMs                  []LimaVM          `json:"limaVMs,omitempty"`
+	Services                 []ServiceInfo     `json:"services,omitempty"`
 	Homebrew                 *Homebrew         `json:"homebrew,omitempty"`
 	AgentConfig              *AgentConfig      `json:"agentConfig,omitempty"`
 	AgentVersion             string            `json:"agentVersion"`
@@ -497,8 +500,11 @@ type Machine struct {
 	LastInventoryAt    *time.Time `json:"lastInventoryAt,omitempty"`
 	// DuplicateAgentSince is set while two agents use this machine's identity
 	// and keep replacing each other's connection (a cloned VM, an old service).
-	DuplicateAgentSince *time.Time     `json:"duplicateAgentSince,omitempty"`
-	Summary             MachineSummary `json:"summary"`
+	DuplicateAgentSince *time.Time `json:"duplicateAgentSince,omitempty"`
+	// Services: the watched services' latest states (hub memory; empty until
+	// the agent reports after a hub restart).
+	Services []ServiceState `json:"services,omitempty"`
+	Summary  MachineSummary `json:"summary"`
 }
 
 type MachineSummary struct {
@@ -611,6 +617,8 @@ func PayloadFor(typ string) any {
 		return &AlarmChange{}
 	case TypeAdminKeys:
 		return &AdminKeysUpdate{}
+	case TypeWatch:
+		return &Watch{}
 	case TypeAdminDevicesChanged:
 		return &AdminDevices{}
 	}

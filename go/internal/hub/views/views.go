@@ -18,6 +18,12 @@ type Loader struct {
 	// Dups, when set, marks machines whose identity two agents share.
 	Dups DuplicateSource
 	Now  func() time.Time
+	// Services, when set, adds the watched services' latest states.
+	Services ServiceSource
+}
+
+type ServiceSource interface {
+	States(machineID string) []protocol.ServiceState
 }
 
 type DuplicateSource interface {
@@ -28,6 +34,9 @@ type DuplicateSource interface {
 func (l Loader) Decorate(v *protocol.Machine) {
 	if l.Dups != nil && l.Now != nil {
 		v.DuplicateAgentSince = l.Dups.Since(v.ID, l.Now())
+	}
+	if l.Services != nil {
+		v.Services = l.Services.States(v.ID)
 	}
 }
 

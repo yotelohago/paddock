@@ -3,22 +3,30 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
-const ruleCols = `id, machine_id, metric, op, threshold, for_sec, severity, enabled, created_at, updated_at`
+const ruleCols = `id, machine_id, metric, op, threshold, for_sec, severity, enabled, created_at, updated_at, target, states, stall_sec`
 
 func scanRule(sc interface{ Scan(...any) error }) (protocol.AlarmRule, error) {
 	var r protocol.AlarmRule
-	var machine sql.NullString
+	var machine, target, states sql.NullString
 	var created, updated int64
-	if err := sc.Scan(&r.ID, &machine, &r.Metric, &r.Op, &r.Threshold, &r.ForSec, &r.Severity, &r.Enabled, &created, &updated); err != nil {
+	if err := sc.Scan(&r.ID, &machine, &r.Metric, &r.Op, &r.Threshold, &r.ForSec, &r.Severity, &r.Enabled, &created, &updated,
+		&target, &states, &r.StallSec); err != nil {
 		return r, err
 	}
 	if machine.Valid {
 		r.MachineID = &machine.String
+	}
+	if target.Valid {
+		r.Target = &target.String
+	}
+	if states.Valid && states.String != "" {
+		r.States = strings.Split(states.String, ",")
 	}
 	r.CreatedAt, r.UpdatedAt = time.UnixMilli(created).UTC(), time.UnixMilli(updated).UTC()
 	return r, nil
@@ -50,11 +58,17 @@ func (s *SQLite) GetAlarmRule(ctx context.Context, id string) (protocol.AlarmRul
 }
 
 func (s *SQLite) PutAlarmRule(ctx context.Context, r protocol.AlarmRule) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO alarm_rules(`+ruleCols+`) VALUES (?,?,?,?,?,?,?,?,?,?)
+	var states *string
+	if len(r.States) > 0 {
+		j := strings.Join(r.States, ",")
+		states = &j
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO alarm_rules(`+ruleCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET machine_id=excluded.machine_id, metric=excluded.metric, op=excluded.op,
 			threshold=excluded.threshold, for_sec=excluded.for_sec, severity=excluded.severity, enabled=excluded.enabled,
-			updated_at=excluded.updated_at`,
-		r.ID, r.MachineID, r.Metric, r.Op, r.Threshold, r.ForSec, r.Severity, r.Enabled, ms(r.CreatedAt), ms(r.UpdatedAt))
+			updated_at=excluded.updated_at, target=excluded.target, states=excluded.states, stall_sec=excluded.stall_sec`,
+		r.ID, r.MachineID, r.Metric, r.Op, r.Threshold, r.ForSec, r.Severity, r.Enabled, ms(r.CreatedAt), ms(r.UpdatedAt),
+		r.Target, states, r.StallSec)
 	return err
 }
 
@@ -72,7 +86,7 @@ func (s *SQLite) DeleteAlarmRule(ctx context.Context, id string) error {
 // ListAlarms joins each state with its rule so the alarm carries the rule's
 // current metric, threshold and severity.
 func (s *SQLite) ListAlarms(ctx context.Context) ([]protocol.Alarm, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT a.rule_id, a.machine_id, r.metric, r.op, r.threshold, r.severity, a.state, a.value,
+	rows, err := s.db.QueryContext(ctx, `SELECT a.rule_id, a.machine_id, r.metric, r.op, r.threshold, r.severity, r.target, a.state, a.value,
 		a.since, a.fired_at, a.clearing_since, a.acknowledged_at, a.acknowledged_by, a.snoozed_until
 		FROM alarm_states a JOIN alarm_rules r ON r.id = a.rule_id ORDER BY a.since`)
 	if err != nil {
@@ -84,8 +98,8 @@ func (s *SQLite) ListAlarms(ctx context.Context) ([]protocol.Alarm, error) {
 		var a protocol.Alarm
 		var value sql.NullFloat64
 		var since int64
-		var by sql.NullString
-		if err := rows.Scan(&a.RuleID, &a.MachineID, &a.Metric, &a.Op, &a.Threshold, &a.Severity, &a.State, &value,
+		var by, target sql.NullString
+		if err := rows.Scan(&a.RuleID, &a.MachineID, &a.Metric, &a.Op, &a.Threshold, &a.Severity, &target, &a.State, &value,
 			&since, nt{&a.FiredAt}, nt{&a.ClearingSince}, nt{&a.AcknowledgedAt}, &by, nt{&a.SnoozedUntil}); err != nil {
 			return nil, err
 		}
@@ -94,6 +108,9 @@ func (s *SQLite) ListAlarms(ctx context.Context) ([]protocol.Alarm, error) {
 		}
 		if by.Valid {
 			a.AcknowledgedBy = &by.String
+		}
+		if target.Valid {
+			a.Target = &target.String
 		}
 		a.Since = time.UnixMilli(since).UTC()
 		out = append(out, a)

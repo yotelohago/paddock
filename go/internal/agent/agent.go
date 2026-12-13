@@ -53,6 +53,8 @@ type Agent struct {
 	outbox   []outMsg          // command messages waiting for a connection
 	tails    map[string][]byte // last output per running command (error detection)
 
+	services serviceWatch
+
 	replay *replayCache
 	run    *runner
 	runCtx context.Context // agent lifetime: commands survive reconnects
@@ -140,9 +142,10 @@ func (a *Agent) recordHeartbeat(ctx context.Context) {
 		a.Log.Warn("sample", "err", err)
 		return
 	}
+	svcs := a.services.sample(ctx, a.Platform, time.Now())
 	_, err = a.Buffer.Add(protocol.TypeHeartbeat, func(seq int64, at time.Time) any {
 		return protocol.Heartbeat{Seq: seq, SampledAt: at, UptimeSec: s.UptimeSec, IdleSeconds: s.IdleSeconds, ConsoleUser: s.ConsoleUser,
-			Load1: s.Load1, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes}
+			Load1: s.Load1, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes, Services: svcs}
 	})
 	if err != nil {
 		a.Log.Error("buffer heartbeat", "err", err)

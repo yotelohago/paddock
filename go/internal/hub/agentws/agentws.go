@@ -20,6 +20,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/events"
 	"github.com/yotelohago/paddock/go/internal/hub/status"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/hub/svcstate"
 	"github.com/yotelohago/paddock/go/internal/hub/views"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
@@ -39,6 +40,8 @@ type Handler struct {
 	Commands *commands.Service
 	// Dups flags machines whose identity is used by two agents at once.
 	Dups *Duplicates
+	// Services holds the watched services' states from heartbeats (optional).
+	Services *svcstate.Tracker
 
 	mu       sync.Mutex
 	sessions map[string]*session // machineID -> current session
@@ -328,6 +331,7 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 			return err
 		}
 		go h.Commands.DeliverQueued(context.WithoutCancel(ctx), id)
+		h.SendWatch(ctx, id)
 		return nil
 
 	case protocol.TypeHeartbeat:
@@ -364,6 +368,9 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		}
 		if stale {
 			return nil
+		}
+		if h.Services != nil {
+			h.Services.Update(id, p.Services)
 		}
 		h.Engine.Recompute(ctx, id)
 		if m, err = h.Store.GetMachine(ctx, id); err == nil {
@@ -499,6 +506,18 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		slog.Debug("agent sent unknown type", "machine", id, "type", env.Type)
 		return err
 	}
+}
+
+// SendWatch tells a connected agent which services to watch (its machine's
+// service rules). Agents that predate service monitoring ignore it.
+func (h *Handler) SendWatch(ctx context.Context, machineID string) {
+	w, err := svcstate.WatchList(ctx, h.Store, machineID)
+	if err != nil {
+		slog.Error("service watch list", "machine", machineID, "err", err)
+		return
+	}
+	// Sent even when empty, so an agent whose last rule was deleted stops reporting.
+	h.Send(machineID, protocol.TypeWatch, w)
 }
 
 func (h *Handler) publishMachine(ctx context.Context, m store.Machine) {

@@ -18,6 +18,7 @@ const (
 	MetricDiskFreePercent = "diskFreePercent" // free space on the system disk, 0–100
 	MetricDiskFreeGB      = "diskFreeGB"      // free space on the system disk, GB (10^9 bytes)
 	MetricPendingUpdates  = "pendingUpdates"  // number of pending software updates
+	MetricService         = "service"         // 1 while the rule's service is in one of the rule's states, else 0
 )
 
 // AlarmMetricInfo bounds each metric's threshold and says which comparisons make sense.
@@ -33,6 +34,7 @@ var AlarmMetrics = map[string]AlarmMetricInfo{
 	MetricDiskFreePercent: {Min: 0, Max: 100, Ops: []string{"<", "<="}},
 	MetricDiskFreeGB:      {Min: 0, Max: 1_000_000, Ops: []string{"<", "<="}},
 	MetricPendingUpdates:  {Min: 0, Max: 10_000, Ops: []string{">", ">="}},
+	MetricService:         {Min: 1, Max: 1, Ops: []string{">="}},
 }
 
 const (
@@ -47,9 +49,14 @@ const (
 // every machine; a machine rule for the same metric replaces the fleet one for
 // that machine (Enabled false there turns the alarm off for that machine).
 type AlarmRule struct {
-	ID        string    `json:"id"`
-	MachineID *string   `json:"machineId,omitempty"`
-	Metric    string    `json:"metric"`
+	ID        string  `json:"id"`
+	MachineID *string `json:"machineId,omitempty"`
+	Metric    string  `json:"metric"`
+	// Service rules: the service (Target), the states that fire (States),
+	// and for notResponding the no-CPU time (StallSec).
+	Target    *string   `json:"target,omitempty"`
+	States    []string  `json:"states,omitempty"`
+	StallSec  int       `json:"stallSec,omitempty"`
 	Op        string    `json:"op"` // > >= < <=
 	Threshold float64   `json:"threshold"`
 	ForSec    int       `json:"forSec"`
@@ -63,11 +70,16 @@ type AlarmRule struct {
 type AlarmRuleRequest struct {
 	MachineID *string `json:"machineId,omitempty"`
 	Metric    string  `json:"metric"`
-	Op        string  `json:"op"`
-	Threshold float64 `json:"threshold"`
-	ForSec    int     `json:"forSec"`
-	Severity  string  `json:"severity"`
-	Enabled   bool    `json:"enabled"`
+	// Service rules: the service (Target), the states that fire (States),
+	// and for notResponding the no-CPU time (StallSec).
+	Target    *string  `json:"target,omitempty"`
+	States    []string `json:"states,omitempty"`
+	StallSec  int      `json:"stallSec,omitempty"`
+	Op        string   `json:"op"`
+	Threshold float64  `json:"threshold"`
+	ForSec    int      `json:"forSec"`
+	Severity  string   `json:"severity"`
+	Enabled   bool     `json:"enabled"`
 }
 
 func (r AlarmRuleRequest) Validate() error {
@@ -91,7 +103,48 @@ func (r AlarmRuleRequest) Validate() error {
 	if r.Severity != SeverityWarning && r.Severity != SeverityCritical {
 		return fmt.Errorf("severity must be %q or %q", SeverityWarning, SeverityCritical)
 	}
+	if r.Metric != MetricService {
+		if r.Target != nil || len(r.States) > 0 || r.StallSec != 0 {
+			return fmt.Errorf("target, states and stallSec are only for %s rules", MetricService)
+		}
+		return nil
+	}
+	if r.MachineID == nil {
+		return fmt.Errorf("%s rules belong to one machine (machineId)", MetricService)
+	}
+	if r.Target == nil {
+		return fmt.Errorf("%s rules need a target (the service name)", MetricService)
+	}
+	if err := ValidServiceName(*r.Target); err != nil {
+		return err
+	}
+	if len(r.States) == 0 {
+		return fmt.Errorf("choose at least one state that fires the alarm")
+	}
+	seen := map[string]bool{}
+	for _, st := range r.States {
+		ok := false
+		for _, v := range ServiceRuleStates {
+			ok = ok || v == st
+		}
+		if !ok || seen[st] {
+			return fmt.Errorf("states: %q is not one of %v (or is repeated)", st, ServiceRuleStates)
+		}
+		seen[st] = true
+	}
+	if r.StallSec < 0 || r.StallSec > MaxStallSec || (r.StallSec > 0) != seen[ServiceNotResponding] {
+		return fmt.Errorf("stallSec (1–%d) goes with the %s state, and only with it", MaxStallSec, ServiceNotResponding)
+	}
 	return nil
+}
+
+// RuleKey identifies what a rule watches on a machine: the metric, plus the
+// service for service rules. A machine rule overrides the fleet rule with the same key.
+func (r AlarmRule) RuleKey() string {
+	if r.Target != nil {
+		return r.Metric + "\x00" + *r.Target
+	}
+	return r.Metric
 }
 
 // Alarm is a rule that is pending or firing on a machine (ok alarms aren't listed).
@@ -102,7 +155,8 @@ type Alarm struct {
 	Op             string     `json:"op"`
 	Threshold      float64    `json:"threshold"`
 	Severity       string     `json:"severity"`
-	State          string     `json:"state"` // pending | firing
+	Target         *string    `json:"target,omitempty"` // service rules: the service
+	State          string     `json:"state"`            // pending | firing
 	Value          *float64   `json:"value,omitempty"`
 	Since          time.Time  `json:"since"`             // condition true since
 	FiredAt        *time.Time `json:"firedAt,omitempty"` // when it started firing

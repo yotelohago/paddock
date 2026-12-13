@@ -27,9 +27,10 @@
         "memoryPressure",
         "diskFreePercent",
         "diskFreeGB",
-        "pendingUpdates"
+        "pendingUpdates",
+        "service"
       ],
-      "description": "offline: 1 while offline/unresponsive; loadPerCore: load1/cores; memoryPressure: 0 normal, 1 warn, 2 critical; diskFreePercent / diskFreeGB: system disk; pendingUpdates: count"
+      "description": "offline: 1 while offline/unresponsive; loadPerCore: load1/cores; memoryPressure: 0 normal, 1 warn, 2 critical; diskFreePercent / diskFreeGB: system disk; pendingUpdates: count; service: 1 while the target service is in one of the rule's states"
     },
     "op": {
       "enum": [
@@ -56,6 +57,37 @@
     },
     "enabled": {
       "type": "boolean"
+    },
+    "target": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "service rules: the service name (Windows service, systemd unit, launchd label, OpenRC service)"
+    },
+    "states": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "enum": [
+          "stopped",
+          "failed",
+          "notResponding",
+          "removed",
+          "starting",
+          "stopping",
+          "restarted"
+        ]
+      },
+      "description": "service rules: the states that fire it; restarted = its process changed in the last 5 minutes"
+    },
+    "stallSec": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "description": "service rules with notResponding: seconds without CPU use"
     }
   }
 }
