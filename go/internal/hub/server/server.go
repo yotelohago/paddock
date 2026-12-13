@@ -143,6 +143,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		httpSrv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	}
 	srv.Fingerprint = fingerprint
+	srv.Vault = &api.VaultStore{Dir: dataDir}
 	srv.Backup = func(ctx context.Context, w io.Writer, h backup.Header, passphrase string) error {
 		return backup.Write(w, backup.Source{DataDir: dataDir, Header: h,
 			Snapshot: func(dest string) error { return st.Snapshot(ctx, dest) }}, passphrase)

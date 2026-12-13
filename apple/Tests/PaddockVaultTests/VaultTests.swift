@@ -1,0 +1,143 @@
+import CryptoKit
+import Foundation
+@testable import PaddockVault
+import XCTest
+
+final class VaultTests: XCTestCase {
+    /// A Mac's key-agreement key, in software for tests (the app uses the Secure Enclave).
+    let macA = P256.KeyAgreement.PrivateKey()
+    let macB = P256.KeyAgreement.PrivateKey()
+
+    func newVault() throws -> (UnlockedVault, RecoveryKey) {
+        var v = UnlockedVault.create()
+        try v.addDeviceWrap(recipient: macA.publicKey, keyId: "kA", deviceName: "Mac A")
+        let rk = try v.newRecoveryKey()
+        return (v, rk)
+    }
+
+    func testItemsRoundTripAndSecretsStaySeparate() throws {
+        var (v, _) = try newVault()
+        let key = VaultItem(kind: .sshKey, machineId: "m1",
+                            meta: .init(label: "deploy", fields: ["type": "ed25519", "publicKey": "ssh-ed25519 AAAA… deploy"]),
+                            secret: "-----BEGIN OPENSSH PRIVATE KEY-----\n…")
+        try v.put(key, by: "kA")
+        // Nothing readable in the stored document.
+        let json = String(decoding: try JSONEncoder().encode(v.document), as: UTF8.self)
+        XCTAssertFalse(json.contains("deploy"))
+        XCTAssertFalse(json.contains("OPENSSH"))
+        let items = try v.items()
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].meta.label, "deploy")
+        XCTAssertNil(items[0].secret, "secrets are revealed one by one")
+        XCTAssertEqual(try v.revealSecret(id: key.id), key.secret)
+        // Editing the meta keeps the secret.
+        var edited = items[0]
+        edited.meta.label = "deploy (prod)"
+        try v.put(edited, by: "kA")
+        XCTAssertEqual(try v.revealSecret(id: key.id), key.secret)
+        XCTAssertEqual(v.document.items[0].revision, 2)
+        v.delete(id: key.id, by: "kA")
+        XCTAssertTrue(try v.items().isEmpty)
+        XCTAssertEqual(v.document.items[0].revision, 3)
+    }
+
+    func testUnlockEveryWay() throws {
+        var (v, rk) = try newVault()
+        try v.put(VaultItem(kind: .password, meta: .init(label: "sudo"), secret: "hunter2"), by: "kA")
+        try v.setPassphrase("correct horse battery staple", rounds: 100_000)
+        let doc = v.document
+        let id = doc.items[0].id
+
+        let a = try UnlockedVault.unlock(doc, keyId: "kA") { try self.macA.sharedSecretFromKeyAgreement(with: $0) }
+        XCTAssertEqual(try a.revealSecret(id: id), "hunter2")
+        let r = try UnlockedVault.unlock(doc, recoveryKey: try RecoveryKey(text: rk.text.lowercased()))
+        XCTAssertEqual(try r.revealSecret(id: id), "hunter2")
+        let p = try UnlockedVault.unlock(doc, passphrase: "correct horse battery staple")
+        XCTAssertEqual(try p.revealSecret(id: id), "hunter2")
+
+        XCTAssertThrowsError(try UnlockedVault.unlock(doc, passphrase: "wrong")) { XCTAssertEqual($0 as? VaultError, .wrongKey) }
+        XCTAssertThrowsError(try UnlockedVault.unlock(doc, recoveryKey: .generate())) { XCTAssertEqual($0 as? VaultError, .wrongKey) }
+        XCTAssertThrowsError(try UnlockedVault.unlock(doc, keyId: "kB") { try self.macB.sharedSecretFromKeyAgreement(with: $0) }) {
+            XCTAssertEqual($0 as? VaultError, .noUsableWrap)
+        }
+    }
+
+    func testAnotherMacGetsTheVault() throws {
+        var (v, _) = try newVault()
+        try v.put(VaultItem(kind: .note, meta: .init(label: "n"), secret: "s"), by: "kA")
+        // An unlocked Mac A wraps the vault key to Mac B's public key.
+        try v.addDeviceWrap(recipient: macB.publicKey, keyId: "kB", deviceName: "Mac B")
+        let b = try UnlockedVault.unlock(v.document, keyId: "kB") { try self.macB.sharedSecretFromKeyAgreement(with: $0) }
+        XCTAssertEqual(try b.items().count, 1)
+        v.removeDeviceWrap(keyId: "kB")
+        XCTAssertThrowsError(try UnlockedVault.unlock(v.document, keyId: "kB") { try self.macB.sharedSecretFromKeyAgreement(with: $0) })
+    }
+
+    func testTamperingIsDetected() throws {
+        var (v, _) = try newVault()
+        let a = VaultItem(kind: .password, meta: .init(label: "a"), secret: "A")
+        let b = VaultItem(kind: .password, meta: .init(label: "b"), secret: "B")
+        try v.put(a, by: "kA")
+        try v.put(b, by: "kA")
+        // A hub swapping two items' secrets, or rolling one back, is caught.
+        var doc = v.document
+        let s0 = doc.items[0].secret
+        doc.items[0].secret = doc.items[1].secret
+        doc.items[1].secret = s0
+        let t = try UnlockedVault.unlock(doc, keyId: "kA") { try self.macA.sharedSecretFromKeyAgreement(with: $0) }
+        XCTAssertThrowsError(try t.revealSecret(id: a.id))
+        var rolled = v.document
+        rolled.items[0].revision = 7
+        let u = try UnlockedVault.unlock(rolled, keyId: "kA") { try self.macA.sharedSecretFromKeyAgreement(with: $0) }
+        XCTAssertThrowsError(try u.items())
+        // Moving a wrap to another vault id doesn't open it either.
+        var other = v.document
+        other.vaultId = "someone-elses"
+        XCTAssertThrowsError(try UnlockedVault.unlock(other, keyId: "kA") { try self.macA.sharedSecretFromKeyAgreement(with: $0) })
+    }
+
+    func testMergeKeepsTheNewestRevisionPerItem() throws {
+        var (v, _) = try newVault()
+        let item = VaultItem(kind: .note, meta: .init(label: "v1"), secret: "1")
+        try v.put(item, by: "kA")
+        var onMacB = try UnlockedVault.unlock(v.document, keyId: "kA") { try self.macA.sharedSecretFromKeyAgreement(with: $0) }
+        var changed = item
+        changed.meta.label = "v2"
+        changed.secret = "2"
+        try onMacB.put(changed, by: "kB")
+        let extra = VaultItem(kind: .note, meta: .init(label: "only on A"))
+        try v.put(extra, by: "kA")
+        try v.merge(onMacB.document)
+        XCTAssertEqual(try v.item(id: item.id)?.meta.label, "v2")
+        XCTAssertEqual(try v.revealSecret(id: item.id), "2")
+        XCTAssertNotNil(try v.item(id: extra.id))
+        // A deletion wins over an older edit.
+        try onMacB.merge(v.document)
+        onMacB.delete(id: extra.id, by: "kB")
+        var stale = v
+        try stale.merge(onMacB.document)
+        XCTAssertNil(try stale.item(id: extra.id))
+    }
+
+    func testRecoveryKeyText() throws {
+        let rk = RecoveryKey.generate()
+        XCTAssertEqual(rk.groups.count, 13)
+        XCTAssertTrue(rk.groups.allSatisfy { $0.count == 4 })
+        XCTAssertEqual(try RecoveryKey(text: rk.text), rk)
+        // Forgiving input: lower case, spaces, look-alikes.
+        let sloppy = rk.text.lowercased().replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "0", with: "o")
+        XCTAssertEqual(try RecoveryKey(text: sloppy), rk)
+        XCTAssertThrowsError(try RecoveryKey(text: String(rk.text.dropLast())))
+        XCTAssertThrowsError(try RecoveryKey(text: rk.text.replacingOccurrences(of: "-", with: "") + "A"))
+    }
+
+    func testDocumentRoundTripsAsJSON() throws {
+        var (v, _) = try newVault()
+        try v.put(VaultItem(kind: .connection, meta: .init(label: "web", fields: ["host": "10.0.0.5", "user": "ops"])), by: "kA")
+        let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601
+        let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
+        let back = try d.decode(VaultDocument.self, from: e.encode(v.document))
+        let u = try UnlockedVault.unlock(back, keyId: "kA") { try self.macA.sharedSecretFromKeyAgreement(with: $0) }
+        XCTAssertEqual(try u.items()[0].meta.fields["host"], "10.0.0.5")
+    }
+}

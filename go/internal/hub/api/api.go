@@ -53,6 +53,8 @@ type Server struct {
 	Tailnet Tailnet
 	// Offline: PADDOCK_OFFLINE is on (no Tailscale, no public mode).
 	Offline bool
+	// Vault stores the encrypted vault document (nil: not available).
+	Vault *VaultStore
 	// Backup streams an encrypted hub backup (nil: not available).
 	Backup func(ctx context.Context, w io.Writer, h backup.Header, passphrase string) error
 
@@ -91,6 +93,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/v1/tailscale/enable", s.admin(s.tailscaleEnable))
 	mux.Handle("POST /api/v1/tailscale/disable", s.admin(s.tailscaleDisable))
 	s.alarmRoutes(mux)
+	s.vaultRoutes(mux)
 	s.adminDeviceRoutes(mux)
 	mux.Handle("POST /api/v1/hub/backup", s.admin(s.postBackup))
 	return logRequests(mux)
