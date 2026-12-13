@@ -123,6 +123,11 @@ update_windows() { # name binary
   winps $1 <<<'.\paddock.exe agent service install 2>&1 | % { "$_" }'
 }
 
+build_agent_readonly() {
+  (cd "$root/go" && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags readonly -o .bin/linux-arm64-readonly/paddock ./cmd/paddock)
+  echo "$root/go/.bin/linux-arm64-readonly/paddock"
+}
+
 build_agent() {
   (cd "$root/go" && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o .bin/linux-arm64/paddock ./cmd/paddock)
   echo "$root/go/.bin/linux-arm64/paddock"
@@ -247,13 +252,21 @@ enroll() {
 # New binary, same identity: no re-enroll, so pinned keys, key sets and the
 # hub URL stay as they are (e.g. to watch an admin key set arrive live).
 update() {
-  local bin=$(build_agent) e n kind c name
+  local bin=$(build_agent) robin="" e n kind c name use
   for e in $(selected "$@"); do
     n=$(field $e 1) kind=$(field $e 5)
     [[ $(vm_status $n) == Running ]] || { echo "== $n is not running"; continue; }
-    echo "== updating $n ($kind)"
-    if [[ $kind == windows ]]; then update_windows $n $(build_agent_windows); continue; fi
-    limactl copy "$bin" $n:/tmp/paddock
+    if [[ $kind == windows ]]; then echo "== updating $n ($kind)"; update_windows $n $(build_agent_windows); continue; fi
+    # Keep a read-only agent read-only (`paddock version` says so).
+    use=$bin
+    if [[ $kind == (systemd|openrc) ]] && limactl shell $n paddock version 2>/dev/null | grep -q read-only; then
+      [[ -n $robin ]] || robin=$(build_agent_readonly)
+      use=$robin
+      echo "== updating $n ($kind, read-only agent)"
+    else
+      echo "== updating $n ($kind)"
+    fi
+    limactl copy "$use" $n:/tmp/paddock
     case $kind in
       systemd) limactl shell $n sudo sh -eu -c 'install -m 0755 /tmp/paddock /usr/bin/paddock && systemctl restart paddock-agent' ;;
       openrc) limactl shell $n sudo sh -eu -c 'install -m 0755 /tmp/paddock /usr/bin/paddock && rc-service paddock-agent restart >/dev/null' ;;
