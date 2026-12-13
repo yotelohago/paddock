@@ -257,4 +257,12 @@ CREATE TABLE admin_keysets (
 	created_at  INTEGER NOT NULL
 );
 `,
+	// 7: C1 service alarms: a service rule names the service (target), the
+	// states that fire it (comma-separated) and the no-CPU time for
+	// notResponding (stall_sec). Other rules leave them NULL/0.
+	`
+ALTER TABLE alarm_rules ADD COLUMN target TEXT;
+ALTER TABLE alarm_rules ADD COLUMN states TEXT;
+ALTER TABLE alarm_rules ADD COLUMN stall_sec INTEGER NOT NULL DEFAULT 0;
+`,
 }

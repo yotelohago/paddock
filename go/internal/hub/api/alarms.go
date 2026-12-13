@@ -78,12 +78,14 @@ func (s *Server) saveAlarmRule(w http.ResponseWriter, r *http.Request, rule prot
 	}
 	rule.MachineID, rule.Metric, rule.Op, rule.Threshold = req.MachineID, req.Metric, req.Op, req.Threshold
 	rule.ForSec, rule.Severity, rule.Enabled, rule.UpdatedAt = req.ForSec, req.Severity, req.Enabled, s.Clock.Now()
+	rule.Target, rule.States, rule.StallSec = req.Target, req.States, req.StallSec
 	if err := s.Store.PutAlarmRule(r.Context(), rule); err != nil {
 		internalError(w, err)
 		return
 	}
 	s.auditAlarm(r, action, rule.MachineID, rule)
 	s.resweep()
+	s.rewatch(rule)
 	writeJSON(w, code, rule)
 }
 
@@ -109,7 +111,16 @@ func (s *Server) deleteAlarmRule(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditAlarm(r, "alarmRule.delete", rule.MachineID, rule)
 	s.resweep()
+	s.rewatch(rule)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// rewatch sends the machine's agent its new watch list after a service rule changed.
+func (s *Server) rewatch(rule protocol.AlarmRule) {
+	if rule.Metric != protocol.MetricService || rule.MachineID == nil || s.Agents == nil {
+		return
+	}
+	go s.Agents.SendWatch(context.Background(), *rule.MachineID)
 }
 
 // resweep re-evaluates right away so a rule change shows up without waiting

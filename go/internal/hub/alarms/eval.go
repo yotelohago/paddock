@@ -14,7 +14,13 @@ import (
 // known right now (never seen, hub was down, or the machine isn't online so
 // its last sample is stale). A nil value never fires or clears an alarm.
 func Value(metric string, m protocol.Machine) *float64 {
+	return ValueFor(protocol.AlarmRule{Metric: metric}, m, time.Time{})
+}
+
+// ValueFor is Value for a rule (service rules need its target and states).
+func ValueFor(r protocol.AlarmRule, m protocol.Machine, now time.Time) *float64 {
 	f := func(v float64) *float64 { return &v }
+	metric := r.Metric
 	switch metric {
 	case protocol.MetricOffline:
 		switch m.Status {
@@ -34,6 +40,26 @@ func Value(metric string, m protocol.Machine) *float64 {
 		return nil
 	}
 	switch metric {
+	case protocol.MetricService:
+		if r.Target == nil {
+			return nil
+		}
+		for _, sv := range m.Services {
+			if sv.Name != *r.Target {
+				continue
+			}
+			for _, st := range r.States {
+				if st == sv.State {
+					return f(1)
+				}
+				if st == protocol.ServiceRestarted && sv.RestartedAt != nil &&
+					now.Sub(*sv.RestartedAt) < protocol.RestartHoldSec*time.Second {
+					return f(1)
+				}
+			}
+			return f(0)
+		}
+		return nil // not reported (yet): unknown
 	case protocol.MetricLoadPerCore:
 		if m.Load1 != nil && m.Summary.CPUCores != nil && *m.Summary.CPUCores > 0 {
 			return f(*m.Load1 / float64(*m.Summary.CPUCores))
@@ -79,8 +105,8 @@ func compare(op string, v, t float64) bool {
 // resolves, so a value hovering at the threshold doesn't flap. Coming back
 // online is unambiguous, so "offline" clears at once.
 func ClearAfter(r protocol.AlarmRule) time.Duration {
-	if r.Metric == protocol.MetricOffline {
-		return 0
+	if r.Metric == protocol.MetricOffline || r.Metric == protocol.MetricService {
+		return 0 // unambiguous: back online, or the service is fine again
 	}
 	d := time.Duration(r.ForSec) * time.Second / 2
 	return min(max(d, time.Minute), 10*time.Minute)
@@ -97,7 +123,7 @@ const (
 // Step advances one rule on one machine. prev nil = ok; next nil = ok.
 // event is Fired, Resolved or "".
 func Step(r protocol.AlarmRule, m protocol.Machine, prev *protocol.Alarm, now time.Time) (next *protocol.Alarm, event string) {
-	v := Value(r.Metric, m)
+	v := ValueFor(r, m, now)
 	if v == nil {
 		if prev == nil {
 			return nil, ""
@@ -149,7 +175,7 @@ func Step(r protocol.AlarmRule, m protocol.Machine, prev *protocol.Alarm, now ti
 }
 
 func withRule(a protocol.Alarm, r protocol.AlarmRule) protocol.Alarm {
-	a.Metric, a.Op, a.Threshold, a.Severity = r.Metric, r.Op, r.Threshold, r.Severity
+	a.Metric, a.Op, a.Threshold, a.Severity, a.Target = r.Metric, r.Op, r.Threshold, r.Severity, r.Target
 	return a
 }
 
@@ -160,13 +186,13 @@ func Effective(rules []protocol.AlarmRule, machineID string) []protocol.AlarmRul
 	own := map[string]bool{}
 	for _, r := range rules {
 		if r.MachineID != nil && *r.MachineID == machineID {
-			own[r.Metric] = true
+			own[r.RuleKey()] = true
 		}
 	}
 	var out []protocol.AlarmRule
 	for _, r := range rules {
 		mine := r.MachineID != nil && *r.MachineID == machineID
-		fleet := r.MachineID == nil && !own[r.Metric]
+		fleet := r.MachineID == nil && !own[r.RuleKey()]
 		if (mine || fleet) && r.Enabled {
 			out = append(out, r)
 		}

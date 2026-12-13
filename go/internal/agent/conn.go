@@ -201,6 +201,12 @@ func (a *Agent) readLoop(ctx context.Context, s *session) error {
 			}
 		case protocol.TypeRequestInventory:
 			signal(a.invReq)
+		case protocol.TypeWatch:
+			var w protocol.Watch
+			if json.Unmarshal(env.Payload, &w) == nil {
+				a.services.set(w.Services)
+				go a.recordHeartbeat(ctx) // report the new list now, not at the next tick
+			}
 		case protocol.TypeCommand:
 			var c protocol.Command
 			if json.Unmarshal(env.Payload, &c) == nil {

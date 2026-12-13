@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "type": "heartbeat",
+  "id": "01JEKZ0000000000000000HB03",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "seq": 1043,
+    "sampledAt": "2026-12-07T21:59:59.912Z",
+    "uptimeSec": 567870,
+    "idleSeconds": 12,
+    "consoleUser": "alex",
+    "load1": 1.37,
+    "memoryPressure": "normal",
+    "diskFreeBytes": 312456789012,
+    "services": [
+      {
+        "name": "cron.service",
+        "state": "stopped"
+      },
+      {
+        "name": "nginx.service",
+        "state": "running",
+        "pid": 812,
+        "restartedAt": "2026-12-07T21:58:10Z",
+        "idleSec": 45
+      }
+    ]
+  }
+}

@@ -42,7 +42,8 @@
         "memoryPressure",
         "diskFreePercent",
         "diskFreeGB",
-        "pendingUpdates"
+        "pendingUpdates",
+        "service"
       ],
       "description": "offline: 1 while offline/unresponsive; loadPerCore: load1/cores; memoryPressure: 0 normal, 1 warn, 2 critical; diskFreePercent / diskFreeGB: system disk; pendingUpdates: count"
     },

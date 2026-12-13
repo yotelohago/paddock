@@ -256,3 +256,55 @@ func TestServiceEndToEnd(t *testing.T) {
 		t.Fatalf("stored alarms after removing the machine: %+v", fresh)
 	}
 }
+
+func TestServiceRule(t *testing.T) {
+	t0 := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	mid, nginx := "m1", "nginx.service"
+	r := protocol.AlarmRule{ID: "s1", MachineID: &mid, Metric: protocol.MetricService, Op: ">=", Threshold: 1, Severity: "critical",
+		Enabled: true, Target: &nginx, States: []string{protocol.ServiceStopped, protocol.ServiceFailed, protocol.ServiceRestarted}}
+	m := func(state string, restarted *time.Time) protocol.Machine {
+		return protocol.Machine{ID: mid, Status: "online", Services: []protocol.ServiceState{{Name: nginx, State: state, RestartedAt: restarted}}}
+	}
+	// Not reported yet: unknown, nothing happens.
+	if a, ev := Step(r, protocol.Machine{ID: mid, Status: "online"}, nil, t0); a != nil || ev != "" {
+		t.Fatalf("unreported: %+v %q", a, ev)
+	}
+	if a, _ := Step(r, m(protocol.ServiceRunning, nil), nil, t0); a != nil {
+		t.Fatalf("running fired: %+v", a)
+	}
+	a, ev := Step(r, m(protocol.ServiceStopped, nil), nil, t0)
+	if a == nil || ev != Fired || a.Target == nil || *a.Target != nginx {
+		t.Fatalf("stopped: %+v %q", a, ev)
+	}
+	// Running again: clears at once.
+	if a2, ev := Step(r, m(protocol.ServiceRunning, nil), a, t0.Add(time.Minute)); a2 != nil || ev != Resolved {
+		t.Fatalf("back to running: %+v %q", a2, ev)
+	}
+	// A restart fires while it's recent, then clears.
+	rs := t0.Add(-time.Minute)
+	a, ev = Step(r, m(protocol.ServiceRunning, &rs), nil, t0)
+	if a == nil || ev != Fired {
+		t.Fatalf("restart: %+v %q", a, ev)
+	}
+	if a2, ev := Step(r, m(protocol.ServiceRunning, &rs), a, t0.Add(protocol.RestartHoldSec*time.Second)); a2 != nil || ev != Resolved {
+		t.Fatalf("restart hold over: %+v %q", a2, ev)
+	}
+	// Offline machine: unknown, keeps the alarm as is.
+	off := m(protocol.ServiceStopped, nil)
+	off.Status = "offline"
+	if v := ValueFor(r, off, t0); v != nil {
+		t.Fatalf("offline value %v", *v)
+	}
+}
+
+func TestEffectiveServiceRules(t *testing.T) {
+	mid, a, b := "m1", "a.service", "b.service"
+	rules := []protocol.AlarmRule{
+		{ID: "1", MachineID: &mid, Metric: protocol.MetricService, Target: &a, Enabled: true},
+		{ID: "2", MachineID: &mid, Metric: protocol.MetricService, Target: &b, Enabled: true},
+		{ID: "3", Metric: protocol.MetricOffline, Enabled: true},
+	}
+	if got := Effective(rules, mid); len(got) != 3 {
+		t.Fatalf("two services and the fleet offline rule should all apply: %+v", got)
+	}
+}
