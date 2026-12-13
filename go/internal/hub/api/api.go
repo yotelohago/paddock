@@ -553,6 +553,10 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keyID := signing.KeyID(raw)
+	if protocol.PublishedTestKeyIDs[keyID] {
+		writeError(w, http.StatusBadRequest, "this is a published test key (its private key is public): it can't be an admin key")
+		return
+	}
 	token, rec := auth.NewToken(auth.PrefixAdmin)
 	now := s.Clock.Now()
 	approved, err := s.Store.Pair(r.Context(), store.PairParams{

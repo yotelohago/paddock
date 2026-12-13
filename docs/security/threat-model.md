@@ -1,0 +1,62 @@
+# Threat model
+
+## What we protect
+
+1. **Control of the machines**: running scripts, installing updates,
+   restarting or shutting down. The most valuable asset by far.
+2. **Machine data**: inventory, status, command output (see the
+   [data inventory](data-inventory.md)).
+3. **Availability of monitoring**: knowing when something is down.
+
+## Trust boundaries
+
+- **Admin Mac**: holds the only keys that can authorize changes, in its
+  Secure Enclave; every signature needs Touch ID or the user's password.
+- **Hub**: relays and stores. Trusted for availability and for the data it
+  receives, **not** trusted to authorize anything.
+- **Agent**: trusts commands only when signed by an admin key it already
+  trusts, and talks only to its hub (pinned key or your CA).
+- **Network**: untrusted. Everything is TLS; agents and the app authenticate
+  the hub by its pinned key (or your corporate CA).
+
+## How commands are protected
+
+An admin action becomes a **signed batch**: the command, its target machine
+IDs, the hub's ID, an issue time and an expiry, signed with ECDSA P-256 by
+the admin's Secure Enclave key. Every agent checks, before running anything:
+
+- the signature, against admin keys it trusts (pinned at enrollment);
+- that it is one of the targets, and that the batch is for its hub;
+- that the batch isn't expired or from the future (±5 minutes of clock skew);
+- that this command ID has never run before (persisted replay cache).
+
+Changes to the set of admin keys are themselves signed by an already trusted
+admin key, so the hub can't add its own.
+
+## Scenarios
+
+| If an attacker… | They can | They cannot | Mitigations |
+|---|---|---|---|
+| **Controls the hub** (or steals its database) | Read everything agents report; delete records; stop alarms; withhold or delay commands; show false data to admins | Run commands, change admin keys, or make agents trust another key; read the admins' tokens (hashed) | Signed commands; read-only agents; `PADDOCK_OFFLINE`; encrypted backups; host hardening (see [hardening](hardening.md)) |
+| **Is on the network** between agent and hub | Block traffic (agents buffer up to 24 h and resend) | Read or alter traffic; impersonate the hub (pinned key / your CA) | TLS 1.2+, key pinning, CA trust options |
+| **Controls one agent's machine** | Send false data for that machine; read its agent token (as root) and impersonate that one machine | Run commands on other machines; read other machines' data; sign anything | Per-machine tokens; revoke by removing the machine; duplicate-agent detection flags a copied identity |
+| **Has an admin's Mac** | With the user's password or fingerprint: run commands, like the admin | Sign without Touch ID / password; export the Secure Enclave key | Remove that admin device (another admin re-signs the key set); FileVault and MDM on admin Macs |
+| **Steals an enrollment token** | Enroll a machine of their own until the token expires or is used up | Get commands run anywhere | Single-use, short-lived tokens; new machines are visible in the list and audit log |
+| **Steals the static admin token** (only if `PADDOCK_ADMIN_TOKEN` is set) | Read data and change settings and alarm rules | Sign commands | Leave it unset (pairing doesn't need it); refused in public mode |
+| **Ships a malicious update of Paddock** | — | — | Checksums and SBOMs per release; code signing being set up; pin a version for rollouts |
+
+## Residual risks, stated plainly
+
+- **The hub sees everything agents report**, including command output. Keep
+  scripts from printing secrets; restrict who can log in to the hub host.
+- **Agents run as root / LocalSystem**, because installing updates and
+  restarting need it. If you don't need actions, use the **read-only
+  agent**: the command runner isn't in the binary at all.
+- **Trust on first use when `--admin-keys` is omitted**: the agent then
+  trusts the keys the hub reports at enrollment. The app's Add Machine
+  command always includes `--admin-keys`; scripts should too.
+- **Command history and the audit log don't expire automatically yet.**
+- **The admin's Secure Enclave key is per Mac**: losing every approved admin
+  Mac needs the documented recovery (`paddock hub admins reset` on the hub,
+  `paddock agent trust reset` on each machine), which requires
+  administrator access to those machines.
