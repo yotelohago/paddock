@@ -101,3 +101,41 @@ func TestCommandLifecycle(t *testing.T) {
 		t.Fatalf("audit %+v", au)
 	}
 }
+
+func TestPruneCommandsAndAudit(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1", HardwareUUID: "HW", AgentToken: TokenRecord{ID: "a", Salt: []byte{}, Hash: []byte{}}, Now: t0})
+	old, recent := t0.Add(-40*24*time.Hour), t0
+	for i, at := range []time.Time{old, old, recent} {
+		id := string(rune('a' + i))
+		b := Batch{BatchID: "b" + id, Payload: "cA==", KeyID: "k", Signature: "cw==", Kind: "shell", Actor: "x", CreatedAt: at, ExpiresAt: at.Add(time.Hour)}
+		if err := s.CreateBatch(ctx, b, []Command{{ID: "c" + id, BatchID: "b" + id, MachineID: "m1", Kind: "shell", Args: []byte(`{}`), RunAs: "root", TimeoutSec: 60, Status: "queued", CreatedAt: at}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// ca finished long ago, cb still queued (old but never finished), cc recent.
+	for _, id := range []string{"ca", "cc"} {
+		if _, err := s.UpdateCommand(ctx, id, func(c *Command) error {
+			c.Status = "succeeded"
+			f := c.CreatedAt.Add(time.Minute)
+			c.FinishedAt = &f
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := s.PruneCommands(ctx, t0.Add(-30*24*time.Hour))
+	if err != nil || n != 1 {
+		t.Fatalf("pruned %d, %v", n, err)
+	}
+	left, _ := s.ListCommands(ctx, CommandFilter{Limit: 10})
+	if len(left) != 2 {
+		t.Fatalf("left: %+v", left)
+	}
+	s.AddAudit(ctx, Audit{At: old, Actor: "x", Action: "old", Targets: []string{}})
+	s.AddAudit(ctx, Audit{At: recent, Actor: "x", Action: "new", Targets: []string{}})
+	if n, err := s.PruneAudit(ctx, t0.Add(-30*24*time.Hour)); err != nil || n != 1 {
+		t.Fatalf("audit pruned %d, %v", n, err)
+	}
+}

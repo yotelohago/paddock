@@ -437,6 +437,10 @@ type HubSettings struct {
 	UnresponsiveAfterSec int `json:"unresponsiveAfterSec"`
 	OfflineAfterSec      int `json:"offlineAfterSec"`
 	DisconnectGraceSec   int `json:"disconnectGraceSec"`
+	// Retention in days; 0 keeps everything (the default, and what hubs did
+	// before these settings existed).
+	CommandRetentionDays int `json:"commandRetentionDays"`
+	AuditRetentionDays   int `json:"auditRetentionDays"`
 }
 
 // TailscaleStatus is the hub's node on the user's tailnet (SPEC §4.3).

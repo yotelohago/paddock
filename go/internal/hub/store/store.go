@@ -150,6 +150,8 @@ type Store interface {
 	InsertSamples(ctx context.Context, samples []Sample) error
 	ListSamples(ctx context.Context, machineID string, from, to time.Time) ([]Sample, error)
 	PruneSamples(ctx context.Context, before time.Time) error
+	PruneCommands(ctx context.Context, before time.Time) (int64, error)
+	PruneAudit(ctx context.Context, before time.Time) (int64, error)
 
 	// StartHubSession records a hub start and returns the session id and the time the
 	// previous session was last known alive (nil on first start).

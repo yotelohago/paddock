@@ -585,3 +585,22 @@ func (s *SQLite) Snapshot(ctx context.Context, dest string) error {
 	_, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, dest)
 	return err
 }
+
+// PruneCommands deletes finished commands (and their output) created before
+// a time; queued and running ones stay.
+func (s *SQLite) PruneCommands(ctx context.Context, before time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM commands WHERE created_at < ? AND finished_at IS NOT NULL`, ms(before))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// PruneAudit deletes audit entries older than a time.
+func (s *SQLite) PruneAudit(ctx context.Context, before time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM audit_log WHERE at < ?`, ms(before))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

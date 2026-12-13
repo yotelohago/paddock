@@ -55,7 +55,8 @@ admin key, so the hub can't add its own.
 - **Trust on first use when `--admin-keys` is omitted**: the agent then
   trusts the keys the hub reports at enrollment. The app's Add Machine
   command always includes `--admin-keys`; scripts should too.
-- **Command history and the audit log don't expire automatically yet.**
+- **Command history and the audit log are kept until you set a retention**
+  (hub Settings → History); the defaults keep everything.
 - **The admin's Secure Enclave key is per Mac**: losing every approved admin
   Mac needs the documented recovery (`paddock hub admins reset` on the hub,
   `paddock agent trust reset` on each machine), which requires

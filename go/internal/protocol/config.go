@@ -35,6 +35,8 @@ var HubSettingsLimits = map[string]Limit{
 	"unresponsiveAfterSec": {10, 3600, 45},
 	"offlineAfterSec":      {30, 86400, 120},
 	"disconnectGraceSec":   {0, 60, 3},
+	"commandRetentionDays": {0, 3650, 0},
+	"auditRetentionDays":   {0, 3650, 0},
 }
 
 func DefaultAgentConfig() AgentConfig {
@@ -73,6 +75,7 @@ func (c AgentConfig) Validate() error {
 func (h HubSettings) Validate() error {
 	for name, v := range map[string]int{
 		"unresponsiveAfterSec": h.UnresponsiveAfterSec, "offlineAfterSec": h.OfflineAfterSec, "disconnectGraceSec": h.DisconnectGraceSec,
+		"commandRetentionDays": h.CommandRetentionDays, "auditRetentionDays": h.AuditRetentionDays,
 	} {
 		if err := checkRange(HubSettingsLimits, name, v); err != nil {
 			return err
