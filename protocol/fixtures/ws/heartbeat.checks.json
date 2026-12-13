@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "type": "heartbeat",
+  "id": "01JEKZ0000000000000000HB04",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "seq": 1043,
+    "sampledAt": "2026-12-07T21:59:59.912Z",
+    "uptimeSec": 567870,
+    "idleSeconds": 12,
+    "consoleUser": "alex",
+    "load1": 1.37,
+    "memoryPressure": "normal",
+    "diskFreeBytes": 312456789012,
+    "services": [
+      {
+        "name": "cron.service",
+        "state": "stopped"
+      },
+      {
+        "name": "nginx.service",
+        "state": "running",
+        "pid": 812,
+        "restartedAt": "2026-12-07T21:58:10Z",
+        "idleSec": 45
+      }
+    ],
+    "files": [
+      {
+        "path": "/data/out",
+        "exists": true,
+        "ageSec": 420,
+        "folder": true
+      },
+      {
+        "path": "/var/log/app.log",
+        "exists": false,
+        "ageSec": 1099511627776
+      }
+    ],
+    "ports": [
+      {
+        "port": 5432,
+        "open": true,
+        "latencyMs": 1
+      },
+      {
+        "port": 8080,
+        "open": false
+      }
+    ]
+  }
+}

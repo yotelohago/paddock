@@ -1,0 +1,10 @@
+{
+  "machineId": "01JEKY000000000000000MAC01",
+  "metric": "port",
+  "op": ">=",
+  "threshold": 1,
+  "forSec": 60,
+  "severity": "critical",
+  "enabled": true,
+  "target": "5432"
+}

@@ -83,6 +83,8 @@ type Heartbeat struct {
 	DiskFreeBytes  int64     `json:"diskFreeBytes"`
 	// Services the hub asked to watch (TypeWatch); omitted when none.
 	Services []ServiceState `json:"services,omitempty"`
+	Files    []FileState    `json:"files,omitempty"`
+	Ports    []PortState    `json:"ports,omitempty"`
 }
 
 const (
@@ -507,6 +509,8 @@ type Machine struct {
 	// Services: the watched services' latest states (hub memory; empty until
 	// the agent reports after a hub restart).
 	Services []ServiceState `json:"services,omitempty"`
+	Files    []FileState    `json:"files,omitempty"`
+	Ports    []PortState    `json:"ports,omitempty"`
 	Summary  MachineSummary `json:"summary"`
 }
 

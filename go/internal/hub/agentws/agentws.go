@@ -370,7 +370,7 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 			return nil
 		}
 		if h.Services != nil {
-			h.Services.Update(id, p.Services)
+			h.Services.Update(id, p)
 		}
 		h.Engine.Recompute(ctx, id)
 		if m, err = h.Store.GetMachine(ctx, id); err == nil {

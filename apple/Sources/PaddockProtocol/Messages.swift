@@ -214,6 +214,8 @@ public struct Heartbeat: Codable, Sendable, Hashable {
     public var memoryPressure: MemoryPressure
     public var diskFreeBytes: Int64
     public var services: [ServiceState]?
+    public var files: [FileState]?
+    public var ports: [PortState]?
     public init(seq: Int64, sampledAt: Date, uptimeSec: Int64, idleSeconds: Int64, consoleUser: String?, load1: Double, memoryPressure: MemoryPressure, diskFreeBytes: Int64, services: [ServiceState]? = nil) {
         self.seq = seq; self.sampledAt = sampledAt; self.uptimeSec = uptimeSec; self.idleSeconds = idleSeconds; self.consoleUser = consoleUser
         self.load1 = load1; self.memoryPressure = memoryPressure; self.diskFreeBytes = diskFreeBytes; self.services = services
@@ -230,6 +232,8 @@ public struct Heartbeat: Codable, Sendable, Hashable {
         try c.encode(memoryPressure, forKey: .memoryPressure)
         try c.encode(diskFreeBytes, forKey: .diskFreeBytes)
         try c.encodeIfPresent(services, forKey: .services)
+        try c.encodeIfPresent(files, forKey: .files)
+        try c.encodeIfPresent(ports, forKey: .ports)
     }
 }
 

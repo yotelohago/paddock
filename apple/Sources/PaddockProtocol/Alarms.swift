@@ -8,11 +8,16 @@ public enum AlarmMetric: String, CaseIterable, Sendable {
     case offline, loadPerCore, memoryPressure, diskFreePercent, diskFreeGB, pendingUpdates
     /// A service is in one of the rule's states (rule has target + states).
     case service
+    /// A path hasn't changed for longer than the threshold (seconds; target = path).
+    case fileAge
+    /// Nothing answers on a local TCP port (target = port).
+    case port
 
     /// Comparisons that make sense for the metric (the hub enforces the same list).
     public var ops: [String] {
         switch self {
-        case .offline, .memoryPressure, .service: [">="]
+        case .offline, .memoryPressure, .service, .port: [">="]
+        case .fileAge: [">"]
         case .loadPerCore, .pendingUpdates: [">", ">="]
         case .diskFreePercent, .diskFreeGB: ["<", "<="]
         }
@@ -20,7 +25,8 @@ public enum AlarmMetric: String, CaseIterable, Sendable {
 
     public var range: ClosedRange<Double> {
         switch self {
-        case .offline, .service: 1...1
+        case .offline, .service, .port: 1...1
+        case .fileAge: 60...2_592_000
         case .loadPerCore: 0...100
         case .memoryPressure: 1...2
         case .diskFreePercent: 0...100

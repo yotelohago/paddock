@@ -12,6 +12,16 @@
       {
         "name": "cron.service"
       }
+    ],
+    "files": [
+      {
+        "path": "/data/out"
+      }
+    ],
+    "ports": [
+      {
+        "port": 5432
+      }
     ]
   }
 }

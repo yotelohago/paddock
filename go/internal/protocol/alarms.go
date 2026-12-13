@@ -35,6 +35,8 @@ var AlarmMetrics = map[string]AlarmMetricInfo{
 	MetricDiskFreeGB:      {Min: 0, Max: 1_000_000, Ops: []string{"<", "<="}},
 	MetricPendingUpdates:  {Min: 0, Max: 10_000, Ops: []string{">", ">="}},
 	MetricService:         {Min: 1, Max: 1, Ops: []string{">="}},
+	MetricFileAge:         {Min: 60, Max: 30 * 24 * 3600, Ops: []string{">"}},
+	MetricPort:            {Min: 1, Max: 1, Ops: []string{">="}},
 }
 
 const (
@@ -103,9 +105,26 @@ func (r AlarmRuleRequest) Validate() error {
 	if r.Severity != SeverityWarning && r.Severity != SeverityCritical {
 		return fmt.Errorf("severity must be %q or %q", SeverityWarning, SeverityCritical)
 	}
-	if r.Metric != MetricService {
+	switch r.Metric {
+	case MetricFileAge, MetricPort:
+		if r.MachineID == nil {
+			return fmt.Errorf("%s rules belong to one machine (machineId)", r.Metric)
+		}
+		if r.Target == nil {
+			return fmt.Errorf("%s rules need a target (the path or port)", r.Metric)
+		}
+		if len(r.States) > 0 || r.StallSec != 0 {
+			return fmt.Errorf("states and stallSec are only for %s rules", MetricService)
+		}
+		if r.Metric == MetricFileAge {
+			return ValidWatchPath(*r.Target)
+		}
+		_, err := ParsePort(*r.Target)
+		return err
+	case MetricService:
+	default:
 		if r.Target != nil || len(r.States) > 0 || r.StallSec != 0 {
-			return fmt.Errorf("target, states and stallSec are only for %s rules", MetricService)
+			return fmt.Errorf("target, states and stallSec are only for service, file and port rules")
 		}
 		return nil
 	}

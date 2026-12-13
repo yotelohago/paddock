@@ -3,7 +3,10 @@ package agent_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
+	"os"
 	"log/slog"
 	"net/http"
 	"path/filepath"
@@ -132,4 +135,36 @@ func TestServiceAlarmEndToEnd(t *testing.T) {
 	// Deleting the rule stops the reports.
 	admin("DELETE", "/api/v1/alarm-rules/"+rule.ID, "", nil)
 	waitFor(t, 10*time.Second, func() bool { return len(machine().Services) == 0 })
+
+	// A local port: fires while nothing listens, clears when something does.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	if code := admin("POST", "/api/v1/alarm-rules", fmt.Sprintf(`{"machineId":%q,"metric":"port","op":">=","threshold":1,"forSec":0,"severity":"critical","enabled":true,"target":"%d"}`, creds.AgentID, port), nil); code != 201 {
+		t.Fatalf("port rule: %d", code)
+	}
+	waitFor(t, 25*time.Second, func() bool { l := alarms(); return len(l) == 1 && l[0].Metric == "port" })
+	l, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	waitFor(t, 25*time.Second, func() bool { return len(alarms()) == 0 })
+
+	// A file that stops changing: stale after the threshold (60 s minimum,
+	// so the test backdates the file instead of waiting).
+	out := filepath.Join(dir, "out.csv")
+	os.WriteFile(out, []byte("x"), 0o600)
+	if code := admin("POST", "/api/v1/alarm-rules", fmt.Sprintf(`{"machineId":%q,"metric":"fileAge","op":">","threshold":3600,"forSec":0,"severity":"warning","enabled":true,"target":%q}`, creds.AgentID, out), nil); code != 201 {
+		t.Fatalf("file rule: %d", code)
+	}
+	waitFor(t, 10*time.Second, func() bool { m := machine(); return len(m.Files) == 1 && m.Files[0].Exists })
+	old := time.Now().Add(-2 * time.Hour)
+	os.Chtimes(out, old, old)
+	waitFor(t, 25*time.Second, func() bool { l := alarms(); return len(l) == 1 && l[0].Metric == "fileAge" })
+	os.WriteFile(out, []byte("y"), 0o600)
+	waitFor(t, 25*time.Second, func() bool { return len(alarms()) == 0 })
 }
