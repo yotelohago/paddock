@@ -119,6 +119,31 @@ final class VaultTests: XCTestCase {
         XCTAssertNil(try stale.item(id: extra.id))
     }
 
+    func testRestoreBringsBackDeletedItems() throws {
+        var (v, rk) = try newVault()
+        let a = VaultItem(kind: .sshKey, meta: .init(label: "key A"), secret: "A")
+        let b = VaultItem(kind: .sshKey, meta: .init(label: "key B"), secret: "B")
+        try v.put(a, by: "kA")
+        try v.put(b, by: "kA")
+        let export = v.document                    // the file
+        v.delete(id: a.id, by: "kA")               // deleted after exporting
+        var bEdited = try v.item(id: b.id)!
+        bEdited.meta.label = "key B (renamed)"
+        try v.put(bEdited, by: "kA")               // changed after exporting
+        // Syncing wouldn't bring A back (the deletion is newer)…
+        var synced = v
+        try synced.merge(export)
+        XCTAssertNil(try synced.item(id: a.id))
+        // …restoring does, and keeps the newer edit of B.
+        let file = try UnlockedVault.unlock(export, recoveryKey: rk)
+        let restored = try v.restore(from: file, by: "kA")
+        XCTAssertEqual(restored, [a.id])
+        XCTAssertEqual(try v.revealSecret(id: a.id), "A")
+        XCTAssertEqual(try v.item(id: b.id)?.meta.label, "key B (renamed)")
+        // Restoring again changes nothing.
+        XCTAssertEqual(try v.restore(from: file, by: "kA"), [])
+    }
+
     func testRecoveryKeyText() throws {
         let rk = RecoveryKey.generate()
         XCTAssertEqual(rk.groups.count, 13)
