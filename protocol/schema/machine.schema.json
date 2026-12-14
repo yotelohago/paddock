@@ -281,6 +281,13 @@
               }
             }
           }
+        },
+        "tailscaleIPv4": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "the machine's Tailscale address, if on a tailnet"
         }
       }
     },

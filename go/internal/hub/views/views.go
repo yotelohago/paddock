@@ -131,6 +131,7 @@ func Summary(inv *protocol.Inventory) protocol.MachineSummary {
 	s.ScreenSharingEnabled = inv.ScreenSharingEnabled
 	s.RemoteLoginEnabled = inv.RemoteLoginEnabled
 	s.PrimaryIPv4 = PrimaryIPv4(inv.Interfaces)
+	s.TailscaleIPv4 = TailscaleIPv4(inv.Interfaces)
 	if inv.Chip != "" {
 		s.Chip = &inv.Chip
 	}
@@ -160,6 +161,17 @@ func systemDisk(ds []protocol.Disk) *protocol.Disk {
 	}
 	if len(ds) > 0 {
 		return &ds[0]
+	}
+	return nil
+}
+
+// TailscaleIPv4 is the address of the machine's Tailscale interface.
+func TailscaleIPv4(ifs []protocol.Interface) *string {
+	for _, i := range ifs {
+		if i.IsTailscale && len(i.IPv4) > 0 {
+			a := i.IPv4[0]
+			return &a
+		}
 	}
 	return nil
 }

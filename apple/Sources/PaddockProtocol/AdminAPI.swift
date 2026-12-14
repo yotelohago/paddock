@@ -19,6 +19,8 @@ public struct MachineSummary: Codable, Sendable, Hashable {
     public var screenSharingEnabled: Bool?
     public var remoteLoginEnabled: Bool?
     public var primaryIPv4: String?
+    /// The machine's Tailscale address, if it's on a tailnet.
+    public var tailscaleIPv4: String?
     public var chip: String?
     public var modelIdentifier: String?
     public var arch: String?
