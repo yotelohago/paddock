@@ -114,6 +114,23 @@ func (s *Service) Status() protocol.AWSStatus {
 	return st
 }
 
+// InstanceState is the EC2 state of the instance an enrolled machine runs
+// on, from the last discovery, and when that discovery ran (ok false: no
+// matched instance).
+func (s *Service) InstanceState(machineID string) (state string, checked time.Time, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.settings.Enabled || s.status.LastRefresh == nil {
+		return "", time.Time{}, false
+	}
+	for _, i := range s.status.Instances {
+		if i.MachineID == machineID {
+			return i.State, *s.status.LastRefresh, true
+		}
+	}
+	return "", time.Time{}, false
+}
+
 // Kick asks for a refresh now.
 func (s *Service) Kick() {
 	select {

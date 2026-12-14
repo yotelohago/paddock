@@ -147,10 +147,41 @@ const (
 	Snoozed      = "snoozed"
 )
 
+// CloudState is what the hub's cloud discovery says about the instance a
+// machine runs on: its state ("running", "stopped", …) and when it was checked.
+type CloudState struct {
+	State   string
+	Checked time.Time
+}
+
+// OfflineInCloud adjusts the "offline" value for a machine that is a cloud
+// instance. An agent that is offline on an instance someone stopped is
+// expected (0); on a running instance it's a real problem (the value stays
+// 1). A state checked before the agent went quiet is stale: unknown (nil)
+// until discovery checks again, so stopping an instance never fires the
+// alarm in between. stale reports that case.
+func OfflineInCloud(v *float64, m protocol.Machine, c *CloudState) (out *float64, stale bool) {
+	if v == nil || *v == 0 || c == nil {
+		return v, false
+	}
+	if m.LastSeenAt != nil && c.Checked.Before(*m.LastSeenAt) {
+		return nil, true
+	}
+	if c.State == "running" {
+		return v, false
+	}
+	zero := 0.0
+	return &zero, false
+}
+
 // Step advances one rule on one machine. prev nil = ok; next nil = ok.
 // event is Fired, Resolved or "".
 func Step(r protocol.AlarmRule, m protocol.Machine, prev *protocol.Alarm, now time.Time) (next *protocol.Alarm, event string) {
-	v := ValueFor(r, m, now)
+	return StepValue(r, m.ID, ValueFor(r, m, now), prev, now)
+}
+
+// StepValue is Step with the metric's value already worked out.
+func StepValue(r protocol.AlarmRule, machineID string, v *float64, prev *protocol.Alarm, now time.Time) (next *protocol.Alarm, event string) {
 	if v == nil {
 		if prev == nil {
 			return nil, ""
@@ -165,7 +196,7 @@ func Step(r protocol.AlarmRule, m protocol.Machine, prev *protocol.Alarm, now ti
 		if !cond {
 			return nil, ""
 		}
-		a := withRule(protocol.Alarm{RuleID: r.ID, MachineID: m.ID, State: protocol.AlarmPending, Since: now}, r)
+		a := withRule(protocol.Alarm{RuleID: r.ID, MachineID: machineID, State: protocol.AlarmPending, Since: now}, r)
 		a.Value = v
 		if forDur <= 0 {
 			a.State, a.FiredAt = protocol.AlarmFiring, &now

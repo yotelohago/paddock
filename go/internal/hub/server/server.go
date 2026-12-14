@@ -111,7 +111,6 @@ func Run(ctx context.Context, cfg config.Config) error {
 
 	go engine.Run(ctx, 5*time.Second)
 	go cmds.Run(ctx, 10*time.Second)
-	go alarmSvc.Run(ctx, 15*time.Second)
 	go pruneHistory(ctx, st, hubSettings.Get, clk.Now)
 	go func() { // hub liveness, used to find hub-offline windows after a crash
 		t := time.NewTicker(30 * time.Second)
@@ -161,6 +160,15 @@ func Run(ctx context.Context, cfg config.Config) error {
 	awsSvc.Machines = func(ctx context.Context) map[string]string { return machineAddresses(ctx, st) }
 	srv.AWS = awsSvc
 	go awsSvc.Run(ctx, 5*time.Minute)
+	// Offline alarms know when an instance was stopped on purpose.
+	alarmSvc.Cloud = func(machineID string) *alarms.CloudState {
+		if st, at, ok := awsSvc.InstanceState(machineID); ok {
+			return &alarms.CloudState{State: st, Checked: at}
+		}
+		return nil
+	}
+	alarmSvc.CloudRefresh = awsSvc.Kick
+	go alarmSvc.Run(ctx, 15*time.Second)
 	srv.Version = agent.Version
 	srv.Backup = func(ctx context.Context, w io.Writer, h backup.Header, passphrase string) error {
 		return backup.Write(w, backup.Source{DataDir: dataDir, Header: h,

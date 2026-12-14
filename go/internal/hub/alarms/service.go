@@ -28,6 +28,11 @@ type Service struct {
 	Clock     clock.Clock
 	Bus       *events.Bus   // optional
 	Retention time.Duration // alarm history (default 90 days)
+	// Cloud gives the cloud instance state for a machine (nil: not an
+	// instance discovery knows); CloudRefresh asks discovery to check now.
+	// Both optional.
+	Cloud        func(machineID string) *CloudState
+	CloudRefresh func()
 
 	mu     sync.Mutex
 	loaded bool
@@ -87,10 +92,15 @@ func (s *Service) Sweep(ctx context.Context) error {
 	}
 	now := s.Clock.Now()
 	seen := map[key]bool{}
+	refresh := false
 	for _, sm := range machines {
 		m, err := s.Views.Machine(ctx, sm)
 		if err != nil {
 			return err
+		}
+		var cloud *CloudState
+		if s.Cloud != nil {
+			cloud = s.Cloud(m.ID)
 		}
 		for _, r := range Effective(rules, m.ID) {
 			k := key{r.ID, m.ID}
@@ -99,11 +109,20 @@ func (s *Service) Sweep(ctx context.Context) error {
 			if a, ok := s.alarms[k]; ok {
 				prev = &a
 			}
-			next, ev := Step(r, m, prev, now)
+			v := ValueFor(r, m, now)
+			if r.Metric == protocol.MetricOffline {
+				var stale bool
+				v, stale = OfflineInCloud(v, m, cloud)
+				refresh = refresh || stale
+			}
+			next, ev := StepValue(r, m.ID, v, prev, now)
 			if err := s.apply(ctx, k, prev, next, ev, nil, now); err != nil {
 				return err
 			}
 		}
+	}
+	if refresh && s.CloudRefresh != nil {
+		s.CloudRefresh() // an agent on an instance went quiet: was it stopped?
 	}
 	// Rules deleted, disabled or overridden, and machines removed: clear quietly.
 	for k, a := range s.alarms {
