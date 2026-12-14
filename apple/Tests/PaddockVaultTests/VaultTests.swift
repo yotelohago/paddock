@@ -141,3 +141,41 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(try u.items()[0].meta.fields["host"], "10.0.0.5")
     }
 }
+
+final class WrapRequestTests: XCTestCase {
+    func testSignedRequestGrantsAccess() throws {
+        let macA = P256.KeyAgreement.PrivateKey()
+        var v = UnlockedVault.create()
+        try v.addDeviceWrap(recipient: macA.publicKey, keyId: "kA", deviceName: "Mac A")
+        _ = try v.newRecoveryKey()
+        try v.put(VaultItem(kind: .password, meta: .init(label: "sudo"), secret: "pw"), by: "kA")
+
+        // Mac B: its signing key (approved on the hub) and a new agreement key.
+        let signB = P256.Signing.PrivateKey()
+        let agreeB = P256.KeyAgreement.PrivateKey()
+        let signPub = signB.publicKey.x963Representation
+        let keyIdB = SHA256.hash(data: signPub).prefix(16).map { String(format: "%02x", $0) }.joined()
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let ka = agreeB.publicKey.x963Representation.base64EncodedString()
+        let sig = try signB.signature(for: WrapRequest.message(vaultId: v.document.vaultId, keyId: keyIdB, agreementKey: ka, requestedAt: at))
+        let req = WrapRequest(keyId: keyIdB, deviceName: "Mac B", agreementKey: ka, signingKey: signPub.base64EncodedString(),
+                              signature: sig.derRepresentation.base64EncodedString(), requestedAt: at)
+        var docOnHub = v.document
+        docOnHub.addRequest(req)
+        XCTAssertEqual(docOnHub.openRequests.count, 1)
+
+        // Mac A merges the hub's copy and grants it.
+        try v.merge(docOnHub)
+        XCTAssertEqual(v.document.openRequests.count, 1)
+        // A hub swapping in its own agreement key breaks the signature.
+        var forged = req
+        forged.agreementKey = P256.KeyAgreement.PrivateKey().publicKey.x963Representation.base64EncodedString()
+        XCTAssertThrowsError(try v.grant(forged, approvedSigningKey: req.signingKey))
+        // A request signed by a key that isn't the approved one is refused.
+        XCTAssertThrowsError(try v.grant(req, approvedSigningKey: P256.Signing.PrivateKey().publicKey.x963Representation.base64EncodedString()))
+        try v.grant(req, approvedSigningKey: req.signingKey)
+        XCTAssertTrue(v.document.openRequests.isEmpty)
+        let b = try UnlockedVault.unlock(v.document, keyId: keyIdB) { try agreeB.sharedSecretFromKeyAgreement(with: $0) }
+        XCTAssertEqual(try b.revealSecret(id: b.items()[0].id), "pw")
+    }
+}

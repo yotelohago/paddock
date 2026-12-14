@@ -43,7 +43,7 @@ func Getenv(k string) string {
 		return v
 	}
 	if f := os.Getenv(k + "_FILE"); f != "" {
-		if b, err := os.ReadFile(f); err == nil {
+		if b, err := os.ReadFile(ExpandHome(f)); err == nil {
 			return strings.TrimRight(string(b), "\r\n")
 		}
 	}
@@ -59,16 +59,26 @@ func OfflineEnabled() bool {
 	return false
 }
 
+// fileSettings are the settings that may come from a file (PADDOCK_X_FILE).
+// Not PADDOCK_LOG_FILE: that's a path the hub writes its log to.
+var fileSettings = []string{
+	"PADDOCK_ADMIN_TOKEN", "PADDOCK_PUBLIC_URL", "PADDOCK_PUBLIC_DOMAIN", "PADDOCK_PUBLIC_LISTEN",
+	"PADDOCK_ACME_EMAIL", "PADDOCK_ACME_DIRECTORY", "PADDOCK_TLS_CERT", "PADDOCK_TLS_KEY",
+	"PADDOCK_BACKUP_PASSPHRASE", "PADDOCK_DB_PATH", "PADDOCK_LISTEN", "PADDOCK_LOG_LEVEL",
+	"PADDOCK_OFFLINE", "PADDOCK_TLS", "PADDOCK_BONJOUR", "PADDOCK_TAILSCALE",
+	"PADDOCK_UNRESPONSIVE_AFTER", "PADDOCK_OFFLINE_AFTER", "TS_AUTHKEY",
+}
+
 // checkSecretFiles fails when a *_FILE setting names a file the hub can't
 // read, instead of silently running without the secret.
 func checkSecretFiles() error {
-	for _, kv := range os.Environ() {
-		k, f, _ := strings.Cut(kv, "=")
-		if !strings.HasSuffix(k, "_FILE") || f == "" || !(strings.HasPrefix(k, "PADDOCK_") || k == "TS_AUTHKEY_FILE") {
+	for _, k := range fileSettings {
+		f := os.Getenv(k + "_FILE")
+		if f == "" {
 			continue
 		}
-		if _, err := os.ReadFile(f); err != nil {
-			return fmt.Errorf("%s: %w (the hub runs as user %d)", k, err, os.Getuid())
+		if _, err := os.ReadFile(ExpandHome(f)); err != nil {
+			return fmt.Errorf("%s_FILE: %w (the hub runs as user %d)", k, err, os.Getuid())
 		}
 	}
 	return nil
