@@ -83,3 +83,12 @@ func TestSecretsFromFilesAndOffline(t *testing.T) {
 		t.Fatal("offline + tailscale accepted")
 	}
 }
+
+// PADDOCK_LOG_FILE is where the hub writes its log (the Mac app passes
+// "~/Library/…", which may not exist yet): not a secret file.
+func TestLogFileIsNotASecretFile(t *testing.T) {
+	t.Setenv("PADDOCK_LOG_FILE", "~/Library/Application Support/Paddock/hub/logs/does-not-exist-yet.log")
+	if _, err := FromEnv(); err != nil {
+		t.Fatal(err)
+	}
+}

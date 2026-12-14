@@ -42,6 +42,8 @@ public struct VaultDocument: Codable, Sendable, Equatable {
     public var vaultId: String
     public var items: [VaultRecord]
     public var wraps: [KeyWrap]
+    /// Admin Macs asking for access (public data; see WrapRequest).
+    public var requests: [WrapRequest]?
     public var updatedAt: Date
 
     public init(vaultId: String = UUID().uuidString.lowercased(), items: [VaultRecord] = [], wraps: [KeyWrap] = [], updatedAt: Date = .now) {
@@ -120,7 +122,7 @@ private struct MetaPayload: Codable {
 
 /// An unlocked vault: holds VK in memory. Throw it away to lock.
 public struct UnlockedVault: Sendable {
-    public private(set) var document: VaultDocument
+    public internal(set) var document: VaultDocument
     let key: SymmetricKey
 
     /// A new, empty vault with a fresh VK (add wraps before saving).
@@ -197,6 +199,10 @@ public struct UnlockedVault: Sendable {
             document.wraps.removeAll { $0.kind == w.kind && $0.keyId == w.keyId }
             document.wraps.append(w)
         }
+        for r in other.requests ?? [] where !(document.requests ?? []).contains(r) {
+            document.addRequest(r)
+        }
+        document.requests = document.openRequests.isEmpty ? nil : document.openRequests
         document.updatedAt = max(document.updatedAt, other.updatedAt)
     }
 
