@@ -148,19 +148,19 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"revision": next.Revision})
 }
 
-// vaultEvent records a reveal or copy of a secret: who, which item, when.
+// vaultEvent records a reveal, copy or use (ssh-agent) of a secret: who, which item, when.
 // Never the value (the hub never has it).
 func (s *Server) vaultEvent(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Action    string  `json:"action"` // reveal | copy
+		Action    string  `json:"action"` // reveal | copy | use (loaded into ssh-agent)
 		ItemID    string  `json:"itemId"`
 		MachineID *string `json:"machineId,omitempty"`
 	}
 	if !decode(w, r, &req) {
 		return
 	}
-	if (req.Action != "reveal" && req.Action != "copy") || req.ItemID == "" || len(req.ItemID) > 64 {
-		writeError(w, http.StatusBadRequest, "action must be reveal or copy, with an itemId")
+	if (req.Action != "reveal" && req.Action != "copy" && req.Action != "use") || req.ItemID == "" || len(req.ItemID) > 64 {
+		writeError(w, http.StatusBadRequest, "action must be reveal, copy or use, with an itemId")
 		return
 	}
 	actor, _ := s.Admin.Authenticate(r)
