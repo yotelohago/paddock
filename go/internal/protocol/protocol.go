@@ -320,6 +320,7 @@ const (
 	KindShutdown         = "shutdown"
 	KindLockScreen       = "lockScreen"
 	KindLimaCtl          = "limaCtl"
+	KindInstallSSHKey    = "installSSHKey" // args: user, publicKey
 	KindSetConfig        = "setConfig"
 	KindResetConfig      = "resetConfig"
 )

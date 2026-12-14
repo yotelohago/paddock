@@ -58,7 +58,8 @@
         "lockScreen",
         "limaCtl",
         "setConfig",
-        "resetConfig"
+        "resetConfig",
+        "installSSHKey"
       ]
     },
     "args": {
