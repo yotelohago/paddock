@@ -24,6 +24,7 @@ public enum MessageType {
     public static let requestInventory = "requestInventory"
     public static let watch = "watch"
     public static let secrets = "secrets"
+    public static let proposalChanged = "proposal.changed"
     // hub -> admin
     public static let machineStatus = "machine.status"
     public static let machineHeartbeat = "machine.heartbeat"
@@ -54,6 +55,7 @@ public enum Message: Sendable, Hashable {
     case requestInventory
     case watch(Watch)
     case secrets(SecretsMessage)
+    case proposalChanged(Proposal)
     case machineStatus(MachineStatusEvent)
     case machineHeartbeat(MachineHeartbeatEvent)
     case machineInventory(MachineInventoryEvent)
@@ -100,6 +102,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .requestInventory: MessageType.requestInventory
         case .watch: MessageType.watch
         case .secrets: MessageType.secrets
+        case .proposalChanged: MessageType.proposalChanged
         case .machineStatus: MessageType.machineStatus
         case .machineHeartbeat: MessageType.machineHeartbeat
         case .machineInventory: MessageType.machineInventory
@@ -137,6 +140,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.requestInventory: message = .requestInventory
         case MessageType.watch: message = .watch(try p(Watch.self))
         case MessageType.secrets: message = .secrets(try p(SecretsMessage.self))
+        case MessageType.proposalChanged: message = .proposalChanged(try p(Proposal.self))
         case MessageType.machineStatus: message = .machineStatus(try p(MachineStatusEvent.self))
         case MessageType.machineHeartbeat: message = .machineHeartbeat(try p(MachineHeartbeatEvent.self))
         case MessageType.machineInventory: message = .machineInventory(try p(MachineInventoryEvent.self))
@@ -172,6 +176,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .cancel(let x): try c.encode(x, forKey: .payload)
         case .watch(let x): try c.encode(x, forKey: .payload)
         case .secrets(let x): try c.encode(x, forKey: .payload)
+        case .proposalChanged(let x): try c.encode(x, forKey: .payload)
         case .machineStatus(let x): try c.encode(x, forKey: .payload)
         case .machineHeartbeat(let x): try c.encode(x, forKey: .payload)
         case .machineInventory(let x): try c.encode(x, forKey: .payload)

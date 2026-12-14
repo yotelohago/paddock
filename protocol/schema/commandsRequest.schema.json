@@ -13,6 +13,10 @@
     },
     "queueIfOffline": {
       "type": "boolean"
+    },
+    "proposalId": {
+      "type": "string",
+      "minLength": 1
     }
   }
 }

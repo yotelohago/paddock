@@ -42,7 +42,8 @@
         "adminKeys",
         "adminDevices.changed",
         "watch",
-        "secrets"
+        "secrets",
+        "proposal.changed"
       ]
     },
     "id": {

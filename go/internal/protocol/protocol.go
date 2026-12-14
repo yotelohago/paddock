@@ -462,6 +462,9 @@ type CommandDetail struct {
 type CommandsRequest struct {
 	Batch          Signed `json:"batch"`
 	QueueIfOffline bool   `json:"queueIfOffline,omitempty"`
+	// ProposalID: this batch carries out an MCP proposal (SPEC §20); it must
+	// match the proposal exactly.
+	ProposalID string `json:"proposalId,omitempty"`
 }
 
 type CommandsResponse struct {
@@ -689,6 +692,8 @@ func PayloadFor(typ string) any {
 		return &Secrets{}
 	case TypeAdminDevicesChanged:
 		return &AdminDevices{}
+	case TypeProposalChanged:
+		return &Proposal{}
 	}
 	return nil
 }

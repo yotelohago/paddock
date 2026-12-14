@@ -214,6 +214,12 @@ type Store interface {
 	ListMCPTokens(ctx context.Context) ([]MCPToken, error)
 	RevokeMCPToken(ctx context.Context, id string, now time.Time) error
 	TouchMCPToken(ctx context.Context, id string, now time.Time) error
+	CreateProposal(ctx context.Context, p Proposal) error
+	GetProposal(ctx context.Context, id string) (Proposal, error)
+	ListProposals(ctx context.Context, status string, limit int) ([]Proposal, error)
+	CountPendingProposals(ctx context.Context, tokenID string) (int, error)
+	DecideProposal(ctx context.Context, id string, d ProposalDecision) (Proposal, error)
+	ExpireProposals(ctx context.Context, now time.Time) ([]Proposal, error)
 
 	Ping(ctx context.Context) error
 	Close() error

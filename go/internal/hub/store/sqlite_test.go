@@ -197,9 +197,9 @@ func TestMigrationSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pretend the database is one migration behind (undo the newest,
-	// migration 9), then reopen: it's copied first.
+	// migration 10), then reopen: it's copied first.
 	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
-	s.db.ExecContext(ctx, `DROP TABLE mcp_tokens`)
+	s.db.ExecContext(ctx, `DROP TABLE mcp_proposals`)
 	s.Close()
 	s, err = OpenSQLite(ctx, path)
 	if err != nil {

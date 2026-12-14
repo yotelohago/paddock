@@ -51,7 +51,7 @@ key pinning: [docs/corporate-tls.md](docs/corporate-tls.md).
 Hub in a container (distroless, non-root, `PADDOCK_OFFLINE=on` for sites
 without internet): [docs/container.md](docs/container.md).
 
-Read-only LLM access over MCP (Claude Desktop, Claude Code; off by default):
+LLM access over MCP (Claude Desktop, Claude Code; off by default): read-only, plus commands an LLM proposes and you sign:
 [docs/mcp.md](docs/mcp.md).
 
 See [docs/install.md](docs/install.md): a one-line installer for Linux and

@@ -5,8 +5,10 @@ fleet: "which machines need updates?", "why was build-02 offline last
 night?", "what did the last update command print on web-01?". The hub serves
 the [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp`.
 
-**Read-only.** Tools list and describe; nothing can run on a machine, because
-every command still needs an admin's Touch ID signature, which agents check.
+**Read-only, plus proposals.** Tools list and describe. With the
+`commands:propose` scope a client can also *propose* a command, which you
+review in the app and sign with Touch ID or reject. Nothing runs on a machine
+without an admin's signature, which agents check.
 Vault entries, machine secrets, tokens, enrollment tokens, admin keys and cloud
 credentials are never exposed.
 
@@ -18,7 +20,7 @@ The endpoint is off by default. Start the hub with:
 PADDOCK_MCP=on paddock hub run
 ```
 
-(For the hub built into the Mac app, add `PADDOCK_MCP=on` to its environment.)
+(For the hub built into the Mac app: **Settings → This Mac → LLM Access → Turn On MCP**.)
 It uses the hub's address, TLS and key pinning, so it's reachable only where
 the hub is: your LAN, your tailnet, or public mode.
 
@@ -35,6 +37,7 @@ once; the hub keeps only a salted hash. Revoke it there any time.
 | `history:read` | `status_history` (status changes and time online) |
 | `commands:read` | `list_commands`, `get_command` (scripts and their output) |
 | `audit:read` | `audit_log` |
+| `commands:propose` | `propose_command`, `get_proposal` (see below) |
 
 Each token is limited to 60 requests a minute (bursts of 20). Every tool call
 is written to the hub's audit log: token name, tool, arguments and result size.
@@ -73,14 +76,38 @@ same command. The token comes from a file or `PADDOCK_MCP_TOKEN` /
 `PADDOCK_MCP_TOKEN_FILE`, never the command line. The fingerprint is in the
 app (Settings → hub → Overview) or `paddock hub fingerprint`.
 
+## Proposed commands
+
+With `commands:propose`, a client can ask for a command to run: a shell
+script, refresh inventory, check or install updates, reboot, shut down or
+lock the screen. Commands that change who can get in or how the agent
+behaves (installing SSH keys, agent settings, Lima control) can't be
+proposed.
+
+1. The client calls `propose_command` with the machines, the command and a
+   reason. The hub stores a *pending* proposal and returns its id.
+2. The proposal appears in the app (**Proposals** in the sidebar), with the
+   exact script, user, timeout and machines, and the reason marked as written
+   by an LLM.
+3. You **Approve and Run** (Touch ID signs a batch that must match the
+   proposal exactly; the hub refuses anything else) or **Reject** it, with an
+   optional note the client sees.
+4. The client follows up with `get_proposal`: status, and once approved, each
+   command's status and exit code (`get_command` shows output with
+   `commands:read`).
+
+Proposals expire after 24 hours. A token can have at most 10 waiting.
+Revoking a token rejects its pending proposals. A client only sees its own
+proposals. Approvals and rejections are in the audit log.
+
 ## Prompt injection
 
 Hostnames, notes, tags and command output are written by machines and
 people. Every tool result carries a note telling the model to treat them as
 data, not instructions. The worst a manipulated model can do with a token is
-read what the token's scopes allow; it can't change anything.
+read what the token's scopes allow and, with `commands:propose`, put a
+proposal in front of you: read the script before you approve it.
 
 ## Not yet
 
-- Proposed commands (`propose_command`) that you review and sign in the app.
 - Per-token redaction of user names, addresses and hostnames.

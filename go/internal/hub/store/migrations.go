@@ -297,4 +297,27 @@ CREATE TABLE mcp_tokens (
 	revoked_at    INTEGER
 );
 `,
+	// 10: M9 phase 2 (SPEC §20): commands proposed by MCP clients. Nothing
+	// runs from here: an admin signs a matching batch in the app.
+	`
+CREATE TABLE mcp_proposals (
+	id           TEXT PRIMARY KEY,
+	token_id     TEXT NOT NULL,
+	token_name   TEXT NOT NULL,
+	machine_ids  TEXT NOT NULL,
+	kind         TEXT NOT NULL,
+	args         TEXT NOT NULL,
+	run_as       TEXT NOT NULL,
+	timeout_sec  INTEGER NOT NULL,
+	reason       TEXT NOT NULL,
+	status       TEXT NOT NULL,
+	created_at   INTEGER NOT NULL,
+	expires_at   INTEGER NOT NULL,
+	decided_at   INTEGER,
+	decided_by   TEXT,
+	batch_id     TEXT,
+	note         TEXT
+);
+CREATE INDEX mcp_proposals_status ON mcp_proposals(status, created_at);
+`,
 }

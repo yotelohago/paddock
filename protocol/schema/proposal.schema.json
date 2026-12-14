@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "proposal.schema.json",
+  "title": "A command an MCP client proposed (SPEC §20). GET /api/v1/proposals returns an array. reason is LLM-written: untrusted text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "tokenId",
+    "tokenName",
+    "machineIds",
+    "kind",
+    "args",
+    "runAs",
+    "timeoutSec",
+    "reason",
+    "status",
+    "createdAt",
+    "expiresAt"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "tokenId": {
+      "type": "string"
+    },
+    "tokenName": {
+      "type": "string"
+    },
+    "machineIds": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "kind": {
+      "enum": [
+        "shell",
+        "refreshInventory",
+        "checkUpdates",
+        "installUpdates",
+        "reboot",
+        "shutdown",
+        "lockScreen"
+      ]
+    },
+    "args": {
+      "type": "object"
+    },
+    "runAs": {
+      "type": "string"
+    },
+    "timeoutSec": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "approved",
+        "rejected",
+        "expired"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "decidedBy": {
+      "type": "string"
+    },
+    "batchId": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 500
+    }
+  }
+}

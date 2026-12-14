@@ -109,6 +109,11 @@ func (s *Service) Create(ctx context.Context, req protocol.CommandsRequest) (pro
 	if len(args) == 0 {
 		args = json.RawMessage(`{}`)
 	}
+	if req.ProposalID != "" {
+		if _, err := s.checkProposal(ctx, req.ProposalID, p); err != nil {
+			return protocol.CommandsResponse{}, err
+		}
+	}
 	actor := actorFor(keys, req.Batch.KeyID)
 	seenM, seenC := map[string]bool{}, map[string]bool{}
 	var cmds []store.Command
@@ -167,6 +172,9 @@ func (s *Service) Create(ctx context.Context, req protocol.CommandsRequest) (pro
 	kind := p.Kind
 	if err := s.Store.AddAudit(ctx, store.Audit{At: now, Actor: actor, Action: "commands.create", Targets: keysOf(seenM), Kind: &kind, Args: args, Summary: &summary}); err != nil {
 		slog.Error("audit", "err", err)
+	}
+	if req.ProposalID != "" {
+		s.approved(ctx, req.ProposalID, actor, p.BatchID)
 	}
 	resp := protocol.CommandsResponse{BatchID: p.BatchID, Commands: make([]protocol.CommandRecord, len(cmds))}
 	for i, c := range cmds {
@@ -263,6 +271,7 @@ func (s *Service) DeliverQueued(ctx context.Context, machineID string) {
 
 // Expire marks queued commands past their batch expiry.
 func (s *Service) Expire(ctx context.Context) {
+	s.expireProposals(ctx)
 	ids, err := s.Store.ExpireQueued(ctx, s.Clock.Now())
 	if err != nil {
 		slog.Error("expire commands", "err", err)

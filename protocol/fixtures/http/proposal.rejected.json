@@ -1,0 +1,23 @@
+{
+  "id": "01JEKZ0000000000000000PR03",
+  "tokenId": "0123456789ab",
+  "tokenName": "Claude Desktop",
+  "machineIds": [
+    "01JEKY000000000000000MAC01",
+    "01JEKY000000000000000MAC02"
+  ],
+  "kind": "shell",
+  "args": {
+    "script": "df -h /",
+    "shell": "/bin/sh"
+  },
+  "runAs": "alex",
+  "timeoutSec": 120,
+  "reason": "Check free space on / before the next backup.",
+  "status": "rejected",
+  "createdAt": "2026-12-07T22:00:00Z",
+  "expiresAt": "2026-12-08T22:00:00Z",
+  "decidedAt": "2026-12-07T22:06:00Z",
+  "decidedBy": "Alex's MacBook (417f2c30)",
+  "note": "Not during work hours."
+}
