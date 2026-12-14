@@ -331,7 +331,7 @@ func processRunning(names ...string) bool {
 func collectVirtLinux(ctx context.Context, inv *protocol.Inventory) error {
 	inv.Arch = NormalizeArch(unameMachine())
 	f := VirtFacts{
-		SysVendor: readTrim("/sys/class/dmi/id/sys_vendor"), ProductName: readTrim("/sys/class/dmi/id/product_name"),
+		SysVendor: readTrim("/sys/class/dmi/id/sys_vendor"), BoardAssetTag: readTrim("/sys/class/dmi/id/board_asset_tag"), ProductName: readTrim("/sys/class/dmi/id/product_name"),
 		BiosVendor: readTrim("/sys/class/dmi/id/bios_vendor"), ChassisAssetTag: readTrim("/sys/class/dmi/id/chassis_asset_tag"),
 		HypervisorUUID: readTrim("/sys/hypervisor/uuid"), Cgroup: readTrim("/proc/1/cgroup"),
 	}

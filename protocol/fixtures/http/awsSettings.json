@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "regions": [
+    "us-east-1",
+    "eu-west-1"
+  ],
+  "roleArn": "arn:aws:iam::123456789012:role/paddock-readonly",
+  "externalId": "paddock-7f3c9a1e"
+}

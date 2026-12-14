@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/yotelohago/paddock/go/internal/agent"
@@ -22,6 +23,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/agentws"
 	"github.com/yotelohago/paddock/go/internal/hub/api"
 	"github.com/yotelohago/paddock/go/internal/hub/auth"
+	"github.com/yotelohago/paddock/go/internal/hub/aws"
 	"github.com/yotelohago/paddock/go/internal/hub/backup"
 	"github.com/yotelohago/paddock/go/internal/hub/commands"
 	"github.com/yotelohago/paddock/go/internal/hub/config"
@@ -145,6 +147,15 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 	srv.Fingerprint = fingerprint
 	srv.Vault = &api.VaultStore{Dir: dataDir}
+	// AWS read-only discovery (SPEC §18): off until configured in the app;
+	// never in offline mode.
+	awsSvc, err := aws.New(dataDir, config.Getenv, cfg.Offline)
+	if err != nil {
+		return err
+	}
+	awsSvc.Machines = func(ctx context.Context) map[string]string { return machineAddresses(ctx, st) }
+	srv.AWS = awsSvc
+	go awsSvc.Run(ctx, 5*time.Minute)
 	srv.Version = agent.Version
 	srv.Backup = func(ctx context.Context, w io.Writer, h backup.Header, passphrase string) error {
 		return backup.Write(w, backup.Source{DataDir: dataDir, Header: h,
@@ -288,4 +299,38 @@ func pruneHistory(ctx context.Context, st store.Store, get func() protocol.HubSe
 		}
 		t.Reset(time.Hour)
 	}
+}
+
+// machineAddresses maps each enrolled machine's cloud instance id ("id:…")
+// and private IPv4 addresses ("ip:…") to its id, to match AWS instances.
+func machineAddresses(ctx context.Context, st store.Store) map[string]string {
+	out := map[string]string{}
+	ms, err := st.ListMachines(ctx)
+	if err != nil {
+		return out
+	}
+	for _, m := range ms {
+		raw, err := st.GetInventory(ctx, m.ID)
+		if err != nil || raw == nil {
+			continue
+		}
+		var inv protocol.Inventory
+		if json.Unmarshal(raw, &inv) != nil {
+			continue
+		}
+		if v := inv.Virtualization; v != nil && v.InstanceID != nil {
+			out["id:"+*v.InstanceID] = m.ID
+		}
+		for _, i := range inv.Interfaces {
+			if i.IsTailscale {
+				continue
+			}
+			for _, a := range i.IPv4 {
+				if _, taken := out["ip:"+a]; !taken {
+					out["ip:"+a] = m.ID
+				}
+			}
+		}
+	}
+	return out
 }

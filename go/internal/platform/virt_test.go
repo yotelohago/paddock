@@ -65,3 +65,16 @@ func TestDaemonMatches(t *testing.T) {
 		}
 	}
 }
+
+func TestEC2InstanceID(t *testing.T) {
+	vm := ClassifyLinux(VirtFacts{SysVendor: "Amazon EC2", DetectVM: "amazon", BoardAssetTag: "i-0abc123def4567890"})
+	if vm.InstanceID == nil || *vm.InstanceID != "i-0abc123def4567890" {
+		t.Fatalf("vm: %+v", vm)
+	}
+	if c := ClassifyLinux(VirtFacts{SysVendor: "Amazon EC2", DockerEnv: true, BoardAssetTag: "i-0abc123def4567890"}); c.InstanceID != nil {
+		t.Fatal("a container on the instance isn't the instance")
+	}
+	if o := ClassifyLinux(VirtFacts{SysVendor: "QEMU", BoardAssetTag: "i-0abc123def4567890"}); o.InstanceID != nil {
+		t.Fatal("not on AWS")
+	}
+}
