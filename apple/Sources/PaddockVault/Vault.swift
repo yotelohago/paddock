@@ -95,7 +95,10 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
     /// app) decode as `.unknown` and are skipped, so older apps still open
     /// the vault.
     public enum Kind: String, Codable, Sendable, CaseIterable {
-        case connection, sshKey, password, note, system, unknown
+        /// machineSecret: an assignment of a vault value to machines (SPEC
+        /// §26): label = secret name; fields: source item, machines, format,
+        /// owner, restart, last version, and each machine's pinned key.
+        case connection, sshKey, password, note, system, machineSecret, unknown
         public init(from decoder: any Decoder) throws {
             self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
         }

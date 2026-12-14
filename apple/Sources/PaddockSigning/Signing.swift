@@ -138,6 +138,11 @@ public enum CommandSigning {
         try await signPayload(cancel, signer: signer, reason: reason)
     }
 
+    /// Signs a machine-secret bundle (assign, rotate or remove).
+    public static func sign(_ secret: SecretPayload, with signer: AdminSigner, reason: String) async throws -> Signed {
+        try await signPayload(secret, signer: signer, reason: reason)
+    }
+
     /// Signs an admin key set (approve or remove an admin Mac).
     public static func sign(_ keySet: KeySetPayload, with signer: AdminSigner, reason: String) async throws -> Signed {
         try await signPayload(keySet, signer: signer, reason: reason)
