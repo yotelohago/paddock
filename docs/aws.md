@@ -5,6 +5,13 @@ status, next to your other machines. Instances that run the Paddock agent are
 matched to their machine (by the instance ID the agent reads locally, or by
 private IP); the others show as "no agent".
 
+**Offline alarms know about stopped instances.** When the agent on a matched
+instance goes quiet, the hub asks AWS again before alarming: if the instance
+is stopped (or stopping, or terminated), that's expected and the offline alarm
+doesn't fire; one that already fired resolves. If EC2 says it's running, the
+agent's silence is a real problem and the alarm fires as usual. Without
+discovery, or when AWS can't be reached, offline alarms work as before.
+
 The hub only **reads**. It calls `ec2:DescribeInstances`,
 `ssm:DescribeInstanceInformation` and `sts:GetCallerIdentity` (plus
 `sts:AssumeRole` if you set a role). Connecting to instances, starting or

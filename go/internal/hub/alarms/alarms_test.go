@@ -342,3 +342,94 @@ func TestFileAgeAndPortRules(t *testing.T) {
 		t.Fatalf("open again: %+v %q", a2, ev)
 	}
 }
+
+func TestOfflineInCloud(t *testing.T) {
+	one := ptr(1.0)
+	seen := t0
+	m := protocol.Machine{ID: "m1", Status: "offline", LastSeenAt: &seen}
+	cases := []struct {
+		name  string
+		v     *float64
+		c     *CloudState
+		want  *float64
+		stale bool
+	}{
+		{"not an instance", one, nil, one, false},
+		{"online", ptr(0.0), &CloudState{"stopped", t0.Add(time.Minute)}, ptr(0.0), false},
+		{"unknown", nil, &CloudState{"stopped", t0.Add(time.Minute)}, nil, false},
+		{"running: real problem", one, &CloudState{"running", t0.Add(time.Minute)}, one, false},
+		{"stopped: expected", one, &CloudState{"stopped", t0.Add(time.Minute)}, ptr(0.0), false},
+		{"stopping: expected", one, &CloudState{"stopping", t0.Add(time.Minute)}, ptr(0.0), false},
+		{"terminated: expected", one, &CloudState{"terminated", t0.Add(time.Minute)}, ptr(0.0), false},
+		{"checked before it went quiet: ask again", one, &CloudState{"running", t0.Add(-time.Minute)}, nil, true},
+	}
+	for _, c := range cases {
+		got, stale := OfflineInCloud(c.v, m, c.c)
+		if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) || stale != c.stale {
+			t.Errorf("%s: got %v stale %v", c.name, got, stale)
+		}
+	}
+}
+
+func TestOfflineAlarmOnStoppedInstance(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.OpenSQLite(ctx, filepath.Join(t.TempDir(), "a.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.EnrollMachine(ctx, store.EnrollParams{NewMachineID: "m1", HardwareUUID: "hw1", Hostname: "web", Now: t0,
+		AgentToken: store.TokenRecord{ID: "a1", Salt: []byte("s"), Hash: []byte("h"), CreatedAt: t0}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpdateMachine(ctx, "m1", func(m *store.Machine) error {
+		m.Status, m.LastSeenAt = "offline", ptr(t0)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	clk := clock.NewFake(t0.Add(time.Second))
+	cloud := &CloudState{State: "running", Checked: t0.Add(-2 * time.Minute)} // from before it went quiet
+	kicks := 0
+	svc := &Service{Store: st, Views: views.Loader{Store: st}, Clock: clk,
+		Cloud: func(string) *CloudState { return cloud }, CloudRefresh: func() { kicks++ }}
+	firing := func() int {
+		list, _ := svc.List(ctx)
+		n := 0
+		for _, a := range list {
+			if a.RuleID == "default-offline" && a.State == protocol.AlarmFiring {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Stale state: no alarm yet, and discovery is asked to check.
+	svc.Sweep(ctx)
+	if list, _ := svc.List(ctx); len(list) != 0 || kicks != 1 {
+		t.Fatalf("stale: alarms %+v, kicks %d", list, kicks)
+	}
+	// Discovery says it was stopped: no alarm, however long it stays off.
+	cloud = &CloudState{State: "stopped", Checked: t0.Add(30 * time.Second)}
+	for range 4 {
+		clk.Advance(10 * time.Minute)
+		svc.Sweep(ctx)
+	}
+	if list, _ := svc.List(ctx); len(list) != 0 {
+		t.Fatalf("stopped instance alarmed: %+v", list)
+	}
+	// Started again but the agent stays quiet: that's a real problem.
+	cloud = &CloudState{State: "running", Checked: clk.Now()}
+	svc.Sweep(ctx)
+	clk.Advance(10 * time.Minute)
+	svc.Sweep(ctx)
+	if firing() != 1 {
+		t.Fatal("running instance with a silent agent didn't alarm")
+	}
+	// Stopping it resolves the alarm.
+	cloud = &CloudState{State: "stopped", Checked: clk.Now()}
+	svc.Sweep(ctx)
+	if firing() != 0 {
+		t.Fatal("stopping the instance didn't resolve the alarm")
+	}
+}

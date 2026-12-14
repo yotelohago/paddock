@@ -111,6 +111,12 @@ func TestDiscovery(t *testing.T) {
 	if st.Instances[0].MachineID != "m-old" {
 		t.Fatal("private IP fallback match")
 	}
+	if state, at, ok := s.InstanceState("m-web"); !ok || state != "running" || !at.Equal(*st.LastRefresh) {
+		t.Fatalf("InstanceState(m-web) = %q %v %v", state, at, ok)
+	}
+	if _, _, ok := s.InstanceState("m-elsewhere"); ok {
+		t.Fatal("a machine that isn't an instance has a cloud state")
+	}
 
 	// Offline hubs never call AWS.
 	off, _ := New(t.TempDir(), func(string) string { return "" }, true)
