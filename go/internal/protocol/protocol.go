@@ -27,6 +27,7 @@ const (
 	TypeCommand          = "command"
 	TypeCancel           = "cancel"
 	TypeRequestInventory = "requestInventory"
+	TypeSecrets          = "secrets"
 	// hub -> admin events
 	TypeMachineStatus    = "machine.status"
 	TypeMachineHeartbeat = "machine.heartbeat"
@@ -221,6 +222,11 @@ type Inventory struct {
 	Services                 []ServiceInfo    `json:"services,omitempty"`
 	// RemoteDesktop: desktop servers on the machine (VNC, RDP) and their ports.
 	RemoteDesktop []RemoteDesktop `json:"remoteDesktop,omitempty"`
+	// SecretKeys: the agent's public keys for machine secrets (SPEC §26);
+	// absent on read-only agents, which don't accept secrets.
+	SecretKeys []SecretKey `json:"secretKeys,omitempty"`
+	// Secrets: the state of each machine secret on this machine (no values).
+	Secrets []SecretStatus `json:"secrets,omitempty"`
 	// Software: installed packages and applications (name, version, source).
 	Software []Software `json:"software,omitempty"`
 	// LocalUsers: login accounts (root and regular users), for choosing who
@@ -674,6 +680,8 @@ func PayloadFor(typ string) any {
 		return &AdminKeysUpdate{}
 	case TypeWatch:
 		return &Watch{}
+	case TypeSecrets:
+		return &Secrets{}
 	case TypeAdminDevicesChanged:
 		return &AdminDevices{}
 	}

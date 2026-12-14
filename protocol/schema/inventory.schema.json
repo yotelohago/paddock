@@ -448,6 +448,36 @@
           }
         }
       }
+    },
+    "secretKeys": {
+      "type": "array",
+      "description": "the agent's HPKE public keys for machine secrets; absent on read-only agents",
+      "items": {
+        "type": "object",
+        "required": [
+          "kem",
+          "key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kem": {
+            "enum": [
+              "xwing",
+              "x25519"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "contentEncoding": "base64"
+          }
+        }
+      }
+    },
+    "secrets": {
+      "type": "array",
+      "items": {
+        "$ref": "secretStatus.schema.json"
+      }
     }
   }
 }

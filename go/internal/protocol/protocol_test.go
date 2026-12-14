@@ -128,6 +128,12 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &AlarmEvent{}
 			case "softwareMatch":
 				v = &SoftwareMatch{}
+			case "secretPayload":
+				v = &SecretPayload{}
+			case "secretsRequest":
+				v = &SecretsRequest{}
+			case "secretAssignment":
+				v = &SecretAssignment{}
 			case "adminDevices":
 				v = &AdminDevices{}
 			default:

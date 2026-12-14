@@ -196,11 +196,10 @@ func TestMigrationSafety(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Pretend the database is two migrations behind, then reopen: it's copied first.
+	// Pretend the database is one migration behind (undo the newest,
+	// migration 8), then reopen: it's copied first.
 	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
-	s.db.ExecContext(ctx, `ALTER TABLE alarm_rules DROP COLUMN stall_sec`)
-	s.db.ExecContext(ctx, `ALTER TABLE alarm_rules DROP COLUMN states`)
-	s.db.ExecContext(ctx, `ALTER TABLE alarm_rules DROP COLUMN target`)
+	s.db.ExecContext(ctx, `DROP TABLE machine_secrets`)
 	s.Close()
 	s, err = OpenSQLite(ctx, path)
 	if err != nil {
@@ -215,5 +214,37 @@ func TestMigrationSafety(t *testing.T) {
 	s.Close()
 	if _, err := OpenSQLite(ctx, path); !errors.Is(err, ErrNewerSchema) {
 		t.Fatalf("newer schema: %v", err)
+	}
+}
+
+func TestMachineSecretsOnlyNewer(t *testing.T) {
+	ctx := context.Background()
+	s, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	tok := func(id string) TokenRecord { return TokenRecord{ID: id, Salt: []byte{}, Hash: []byte{}} }
+	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1", HardwareUUID: "HW-1", Hostname: "box", AgentToken: tok("t1"), Now: time.Now()})
+	put := func(v int64, ct string) bool {
+		ok, err := s.PutMachineSecret(ctx, MachineSecret{MachineID: "m1", Name: "db", Version: v, Ciphertext: ct, Owner: "www", Actor: "Mac", UpdatedAt: time.Now()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !put(2, "v2") || put(2, "again") || put(1, "older") {
+		t.Fatal("only a newer version may replace a stored one")
+	}
+	if !put(3, "v3") {
+		t.Fatal("newer refused")
+	}
+	l, _ := s.ListMachineSecrets(ctx, "m1")
+	if len(l) != 1 || l[0].Version != 3 || l[0].Ciphertext != "v3" || l[0].Owner != "www" {
+		t.Fatalf("%+v", l)
+	}
+	s.DeleteMachine(ctx, "m1")
+	if l, _ := s.ListMachineSecrets(ctx, ""); len(l) != 0 {
+		t.Fatal("rows outlived their machine")
 	}
 }

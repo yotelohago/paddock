@@ -163,3 +163,23 @@ func CheckWindow(issued, expires, now time.Time) string {
 	}
 	return ""
 }
+
+// VerifySecret verifies and decodes a signed machine-secret bundle (SPEC
+// §26). Callers check the hub id, the target and that the version is newer.
+func (kr Keyring) VerifySecret(s protocol.Signed) (protocol.SecretPayload, error) {
+	var p protocol.SecretPayload
+	raw, err := kr.Verify(s)
+	if err != nil {
+		return p, err
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return p, ErrMalformed
+	}
+	if p.T != protocol.SecretPayloadType {
+		return p, ErrWrongType
+	}
+	if p.Validate() != nil {
+		return p, ErrMalformed
+	}
+	return p, nil
+}

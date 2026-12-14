@@ -23,6 +23,7 @@ public enum MessageType {
     public static let cancel = "cancel"
     public static let requestInventory = "requestInventory"
     public static let watch = "watch"
+    public static let secrets = "secrets"
     // hub -> admin
     public static let machineStatus = "machine.status"
     public static let machineHeartbeat = "machine.heartbeat"
@@ -52,6 +53,7 @@ public enum Message: Sendable, Hashable {
     case cancel(Cancel)
     case requestInventory
     case watch(Watch)
+    case secrets(SecretsMessage)
     case machineStatus(MachineStatusEvent)
     case machineHeartbeat(MachineHeartbeatEvent)
     case machineInventory(MachineInventoryEvent)
@@ -97,6 +99,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .cancel: MessageType.cancel
         case .requestInventory: MessageType.requestInventory
         case .watch: MessageType.watch
+        case .secrets: MessageType.secrets
         case .machineStatus: MessageType.machineStatus
         case .machineHeartbeat: MessageType.machineHeartbeat
         case .machineInventory: MessageType.machineInventory
@@ -133,6 +136,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.cancel: message = .cancel(try p(Cancel.self))
         case MessageType.requestInventory: message = .requestInventory
         case MessageType.watch: message = .watch(try p(Watch.self))
+        case MessageType.secrets: message = .secrets(try p(SecretsMessage.self))
         case MessageType.machineStatus: message = .machineStatus(try p(MachineStatusEvent.self))
         case MessageType.machineHeartbeat: message = .machineHeartbeat(try p(MachineHeartbeatEvent.self))
         case MessageType.machineInventory: message = .machineInventory(try p(MachineInventoryEvent.self))
@@ -167,6 +171,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .command(let x): try c.encode(x, forKey: .payload)
         case .cancel(let x): try c.encode(x, forKey: .payload)
         case .watch(let x): try c.encode(x, forKey: .payload)
+        case .secrets(let x): try c.encode(x, forKey: .payload)
         case .machineStatus(let x): try c.encode(x, forKey: .payload)
         case .machineHeartbeat(let x): try c.encode(x, forKey: .payload)
         case .machineInventory(let x): try c.encode(x, forKey: .payload)
@@ -388,6 +393,9 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var localUsers: [LocalUser]?
     public var software: [Software]?
     public var remoteDesktop: [RemoteDesktop]?
+    /// The agent's public keys for machine secrets (absent: read-only or older agent).
+    public var secretKeys: [SecretKey]?
+    public var secrets: [SecretStatus]?
     public var readOnly: Bool?
     public var homebrew: Homebrew?
     public var agentConfig: AgentConfig?
