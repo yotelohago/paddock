@@ -59,6 +59,16 @@ func OfflineEnabled() bool {
 	return false
 }
 
+// MCPEnabled reads PADDOCK_MCP (default off): the LLM access endpoint at
+// /mcp (SPEC §20). Token management works either way.
+func MCPEnabled() bool {
+	switch strings.ToLower(Getenv("PADDOCK_MCP")) {
+	case "on", "1", "true", "yes":
+		return true
+	}
+	return false
+}
+
 // fileSettings are the settings that may come from a file (PADDOCK_X_FILE).
 // Not PADDOCK_LOG_FILE: that's a path the hub writes its log to.
 var fileSettings = []string{
@@ -66,7 +76,7 @@ var fileSettings = []string{
 	"PADDOCK_ACME_EMAIL", "PADDOCK_ACME_DIRECTORY", "PADDOCK_TLS_CERT", "PADDOCK_TLS_KEY",
 	"PADDOCK_BACKUP_PASSPHRASE", "PADDOCK_DB_PATH", "PADDOCK_LISTEN", "PADDOCK_LOG_LEVEL",
 	"PADDOCK_OFFLINE", "PADDOCK_TLS", "PADDOCK_BONJOUR", "PADDOCK_TAILSCALE",
-	"PADDOCK_UNRESPONSIVE_AFTER", "PADDOCK_OFFLINE_AFTER", "TS_AUTHKEY",
+	"PADDOCK_UNRESPONSIVE_AFTER", "PADDOCK_OFFLINE_AFTER", "TS_AUTHKEY", "PADDOCK_MCP",
 }
 
 // checkSecretFiles fails when a *_FILE setting names a file the hub can't

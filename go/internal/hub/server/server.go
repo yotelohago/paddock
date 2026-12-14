@@ -29,6 +29,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/config"
 	"github.com/yotelohago/paddock/go/internal/hub/discovery"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
+	"github.com/yotelohago/paddock/go/internal/hub/mcp"
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
 	"github.com/yotelohago/paddock/go/internal/hub/status"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
@@ -103,6 +104,10 @@ func Run(ctx context.Context, cfg config.Config) error {
 	engine.OnTransition = srv.OnTransition
 	alarmSvc := &alarms.Service{Store: st, Views: vl, Clock: clk, Bus: bus}
 	srv.Alarms = alarmSvc
+	if config.MCPEnabled() { // LLM access (SPEC §20), off by default
+		srv.MCP = &mcp.Server{Store: st, Views: vl, Settings: hubSettings, Clock: clk, Version: agent.Version}
+		slog.Info("MCP endpoint on at /mcp (read-only, mt_ tokens)")
+	}
 
 	go engine.Run(ctx, 5*time.Second)
 	go cmds.Run(ctx, 10*time.Second)

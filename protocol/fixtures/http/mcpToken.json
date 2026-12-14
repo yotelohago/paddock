@@ -1,0 +1,8 @@
+{
+  "id": "0a1b2c3d4e5f",
+  "name": "Claude Desktop",
+  "scopes": ["machines:read", "inventory:read", "history:read"],
+  "createdAt": "2026-12-14T10:00:00Z",
+  "expiresAt": "2027-03-14T10:00:00Z",
+  "lastUsedAt": "2026-12-14T11:30:00Z"
+}

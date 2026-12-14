@@ -282,4 +282,19 @@ CREATE TABLE machine_secrets (
 	PRIMARY KEY (machine_id, name)
 );
 `,
+	// 9: M9 LLM access (SPEC §20): MCP tokens, salted SHA-256 like the other
+	// tokens; scopes comma-separated; revoked rows are kept for the audit.
+	`
+CREATE TABLE mcp_tokens (
+	id            TEXT PRIMARY KEY,
+	name          TEXT NOT NULL,
+	salt          BLOB NOT NULL,
+	hash          BLOB NOT NULL,
+	scopes        TEXT NOT NULL,
+	created_at    INTEGER NOT NULL,
+	expires_at    INTEGER NOT NULL,
+	last_used_at  INTEGER,
+	revoked_at    INTEGER
+);
+`,
 }
