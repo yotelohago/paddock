@@ -21,3 +21,13 @@ func TestPrimaryIPv4(t *testing.T) {
 		t.Fatalf("fallback: %v", got)
 	}
 }
+
+func TestTailscaleIPv4(t *testing.T) {
+	ifs := []protocol.Interface{{Name: "en0", IPv4: []string{"192.168.1.9"}, Primary: true}, {Name: "utun4", IPv4: []string{"100.81.0.9"}, IsTailscale: true}}
+	if got := TailscaleIPv4(ifs); got == nil || *got != "100.81.0.9" {
+		t.Fatalf("%v", got)
+	}
+	if TailscaleIPv4(ifs[:1]) != nil {
+		t.Fatal("no tailnet, no address")
+	}
+}

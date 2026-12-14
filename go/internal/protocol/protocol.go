@@ -565,18 +565,20 @@ type Machine struct {
 }
 
 type MachineSummary struct {
-	PendingUpdates       int             `json:"pendingUpdates"`
-	LimaRunning          int             `json:"limaRunning"`
-	LimaTotal            int             `json:"limaTotal"`
-	ScreenSharingEnabled *bool           `json:"screenSharingEnabled,omitempty"`
-	RemoteLoginEnabled   *bool           `json:"remoteLoginEnabled,omitempty"`
-	PrimaryIPv4          *string         `json:"primaryIPv4,omitempty"`
-	Chip                 *string         `json:"chip,omitempty"`
-	ModelIdentifier      *string         `json:"modelIdentifier,omitempty"`
-	Arch                 *string         `json:"arch,omitempty"`
-	Virtualization       *Virtualization `json:"virtualization,omitempty"`
-	DiskTotalBytes       *int64          `json:"diskTotalBytes,omitempty"` // system disk size (for free %)
-	CPUCores             *int            `json:"cpuCores,omitempty"`
+	PendingUpdates       int     `json:"pendingUpdates"`
+	LimaRunning          int     `json:"limaRunning"`
+	LimaTotal            int     `json:"limaTotal"`
+	ScreenSharingEnabled *bool   `json:"screenSharingEnabled,omitempty"`
+	RemoteLoginEnabled   *bool   `json:"remoteLoginEnabled,omitempty"`
+	PrimaryIPv4          *string `json:"primaryIPv4,omitempty"`
+	// TailscaleIPv4: the machine's Tailscale address, if it's on a tailnet.
+	TailscaleIPv4   *string         `json:"tailscaleIPv4,omitempty"`
+	Chip            *string         `json:"chip,omitempty"`
+	ModelIdentifier *string         `json:"modelIdentifier,omitempty"`
+	Arch            *string         `json:"arch,omitempty"`
+	Virtualization  *Virtualization `json:"virtualization,omitempty"`
+	DiskTotalBytes  *int64          `json:"diskTotalBytes,omitempty"` // system disk size (for free %)
+	CPUCores        *int            `json:"cpuCores,omitempty"`
 	// ReadOnly: the agent can't run commands (built without a runner).
 	ReadOnly bool `json:"readOnly,omitempty"`
 	// RemoteDesktop: the machine's desktop servers (from its inventory).
