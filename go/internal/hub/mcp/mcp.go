@@ -201,7 +201,7 @@ func (s *Server) handle(ctx context.Context, c caller, req rpcRequest) (any, *rp
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]any{"name": "paddock", "title": "Paddock hub", "version": s.Version},
-			"instructions": instructions(c),
+			"instructions":    instructions(c),
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
