@@ -164,6 +164,11 @@ public struct HubInfo: Codable, Sendable, Hashable {
     /// The hub's internet address in public mode (SPEC §8.4); nil or empty otherwise.
     public var publicURL: String?
     public var adminKeys: [AdminKey]
+    /// The hub's version, its database schema version and when it last kept
+    /// a copy of the database before upgrading it (nil on older hubs).
+    public var version: String?
+    public var schemaVersion: Int?
+    public var lastUpgradeCopyAt: Date?
 }
 
 /// The hub's node on the user's tailnet (GET /api/v1/tailscale).

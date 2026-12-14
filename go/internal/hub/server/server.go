@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/yotelohago/paddock/go/internal/agent"
 	"github.com/yotelohago/paddock/go/internal/hub/alarms"
 	"github.com/yotelohago/paddock/go/internal/hub/public"
 	"io"
@@ -144,6 +145,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 	srv.Fingerprint = fingerprint
 	srv.Vault = &api.VaultStore{Dir: dataDir}
+	srv.Version = agent.Version
 	srv.Backup = func(ctx context.Context, w io.Writer, h backup.Header, passphrase string) error {
 		return backup.Write(w, backup.Source{DataDir: dataDir, Header: h,
 			Snapshot: func(dest string) error { return st.Snapshot(ctx, dest) }}, passphrase)
