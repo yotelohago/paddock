@@ -85,7 +85,7 @@ One SQLite database plus its key, in its data directory (0700).
 | Commands: who, what, when, result, output (≤ 1 MB per stream) | Until the machine is removed, or as long as **Keep command history** says (hub Settings; `commandRetentionDays`) |
 | Audit log (pairing, approvals, rule changes, removals…) | Forever, or as long as **Keep audit log** says (`auditRetentionDays`) |
 | Admin Macs: public key, device name, approval state | Until removed |
-| Tokens (agent, admin, enrollment) | **Only as SHA-256 hashes**; the hub can't recover a token |
+| Tokens (agent, admin, enrollment, MCP) | **Only as SHA-256 hashes**; the hub can't recover a token. MCP tokens also keep a name, scopes, expiry and last use ([LLM access](../mcp.md)) |
 | Watched services/files/ports states | In memory only |
 | Machine secrets: per machine and name, the admin-signed bundle and that machine's ciphertext | Until removed or the machine is deleted. **The hub can't decrypt them** |
 

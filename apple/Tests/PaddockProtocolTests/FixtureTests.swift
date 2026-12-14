@@ -61,6 +61,9 @@ final class FixtureTests: XCTestCase {
             case "secretPayload": try assertRoundTrip(try decode(SecretPayload.self, data, url), data, url)
             case "secretsRequest": try assertRoundTrip(try decode(SecretsRequest.self, data, url), data, url)
             case "secretAssignment": try assertRoundTrip(try decode(SecretAssignment.self, data, url), data, url)
+            case "mcpToken": try assertRoundTrip(try decode(MCPToken.self, data, url), data, url)
+            case "mcpTokenRequest": try assertRoundTrip(try decode(MCPTokenRequest.self, data, url), data, url)
+            case "mcpTokenCreated": try assertRoundTrip(try decode(MCPTokenCreated.self, data, url), data, url)
             case let name: XCTFail("no Swift type for http fixture \(name ?? "?")")
             }
         }

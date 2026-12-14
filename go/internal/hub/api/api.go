@@ -62,6 +62,8 @@ type Server struct {
 	Vault *VaultStore
 	// Backup streams an encrypted hub backup (nil: not available).
 	Backup func(ctx context.Context, w io.Writer, h backup.Header, passphrase string) error
+	// MCP serves LLM access at /mcp (nil: PADDOCK_MCP is off).
+	MCP http.Handler
 
 	pairMu       sync.Mutex
 	pairFailures []time.Time // for rate limiting POST /pair
@@ -101,6 +103,7 @@ func (s *Server) Routes() http.Handler {
 	s.alarmRoutes(mux)
 	s.vaultRoutes(mux)
 	s.secretRoutes(mux)
+	s.mcpRoutes(mux)
 	s.adminDeviceRoutes(mux)
 	mux.Handle("POST /api/v1/hub/backup", s.admin(s.postBackup))
 	return logRequests(mux)
@@ -779,7 +782,7 @@ func (s *Server) agentAdminKeys(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) hubInfo(w http.ResponseWriter, r *http.Request) {
 	info := map[string]any{"hubId": s.Commands.HubID, "fingerprint": s.Fingerprint, "publicURL": s.PublicURL, "adminKeys": s.Commands.ApprovedKeys(r.Context()),
-		"version": s.Version, "schemaVersion": store.SchemaVersion()}
+		"version": s.Version, "schemaVersion": store.SchemaVersion(), "mcpEnabled": s.MCP != nil}
 	if s.Vault != nil { // the data directory
 		if copies, _ := filepath.Glob(filepath.Join(s.Vault.Dir, "*.before-schema-*")); len(copies) > 0 {
 			sort.Strings(copies)

@@ -21,6 +21,7 @@ const (
 	PrefixAgent      = "at_"
 	PrefixEnrollment = "et_"
 	PrefixAdmin      = "ad_"
+	PrefixMCP        = "mt_" // LLM access (SPEC §20), read-only scopes
 )
 
 // NewToken returns a plaintext token "<prefix><id>.<secret>" (secret = 32 random

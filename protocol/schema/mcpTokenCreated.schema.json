@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mcpTokenCreated.schema.json",
+  "title": "POST /api/v1/mcp-tokens response: the token, shown only once (the hub keeps a salted hash)",
+  "type": "object",
+  "required": ["token", "info"],
+  "additionalProperties": false,
+  "properties": {
+    "token": { "type": "string", "pattern": "^mt_[0-9a-f]{12}\\.[A-Za-z0-9_-]{43}$" },
+    "info": { "$ref": "mcpToken.schema.json" }
+  }
+}
