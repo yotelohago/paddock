@@ -232,6 +232,7 @@ func (darwin) Collectors(opts Options) []Collector {
 			return ""
 		}),
 		brewCollector(opts, "/opt/homebrew"),
+		softwareCollector(darwinSoftware(opts, "/opt/homebrew")),
 	}
 }
 

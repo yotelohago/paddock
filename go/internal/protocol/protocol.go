@@ -219,6 +219,8 @@ type Inventory struct {
 	AutoLoginUser            *string          `json:"autoLoginUser,omitempty"`
 	LimaVMs                  []LimaVM         `json:"limaVMs,omitempty"`
 	Services                 []ServiceInfo    `json:"services,omitempty"`
+	// Software: installed packages and applications (name, version, source).
+	Software []Software `json:"software,omitempty"`
 	// LocalUsers: login accounts (root and regular users), for choosing who
 	// an SSH key is installed for.
 	LocalUsers []LocalUser `json:"localUsers,omitempty"`
@@ -229,6 +231,15 @@ type Inventory struct {
 	AgentVersion string            `json:"agentVersion"`
 	CollectedAt  time.Time         `json:"collectedAt"`
 	Errors       map[string]string `json:"errors"`
+}
+
+type Software struct {
+	Name      string `json:"name"`
+	Version   string `json:"version"`
+	Source    string `json:"source"` // deb | rpm | apk | app | brew | cask | windows
+	Arch      string `json:"arch,omitempty"`
+	Publisher string `json:"publisher,omitempty"`
+	ID        string `json:"id,omitempty"` // macOS bundle id
 }
 
 type LocalUser struct {

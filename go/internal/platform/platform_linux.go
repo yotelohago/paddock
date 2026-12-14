@@ -270,6 +270,7 @@ func (linux) Collectors(opts Options) []Collector {
 		collector{"disks", defaultTimeout, collectDisksLinux},
 		collector{"interfaces", defaultTimeout, collectInterfaces},
 		collector{"localUsers", defaultTimeout, collectUsersLinux},
+		softwareCollector(linuxSoftware),
 		collector{"services", defaultTimeout, collectServicesLinux},
 		collector{"networkMounts", defaultTimeout, func(ctx context.Context, inv *protocol.Inventory) error {
 			ms := ParseProcMountsNetwork([]byte(readTrim("/proc/mounts")))

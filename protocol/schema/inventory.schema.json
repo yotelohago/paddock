@@ -389,6 +389,40 @@
           }
         }
       }
+    },
+    "software": {
+      "type": "array",
+      "description": "installed packages and applications: name, version and source (names and versions only)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "version",
+          "source"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "deb, rpm, apk, app, brew, cask or windows"
+          },
+          "arch": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

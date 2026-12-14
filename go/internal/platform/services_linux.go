@@ -96,3 +96,20 @@ func collectUsersLinux(_ context.Context, inv *protocol.Inventory) error {
 	inv.LocalUsers = ParsePasswd(passwd, group, minUID)
 	return nil
 }
+
+func linuxSoftware(ctx context.Context) ([]protocol.Software, error) {
+	switch {
+	case hasTool("dpkg-query"):
+		out, err := Run(ctx, "", "dpkg-query", "-W", "-f", "${Package}\t${Version}\t${Architecture}\t${Status}\n")
+		return ParseTabbed(out, "deb"), err
+	case hasTool("rpm"):
+		out, err := Run(ctx, "", "rpm", "-qa", "--qf", "%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\n")
+		return ParseTabbed(out, "rpm"), err
+	case hasTool("apk"):
+		out, err := Run(ctx, "", "apk", "list", "--installed")
+		return ParseApkInstalled(out), err
+	}
+	return nil, nil
+}
+
+func hasTool(name string) bool { _, err := LookPath(name); return err == nil }
