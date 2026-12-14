@@ -242,6 +242,12 @@ type Software struct {
 	ID        string `json:"id,omitempty"` // macOS bundle id
 }
 
+// SoftwareMatch is one result of GET /api/v1/software: a machine with it.
+type SoftwareMatch struct {
+	MachineID string `json:"machineId"`
+	Software
+}
+
 type LocalUser struct {
 	Name     string `json:"name"`
 	UID      int    `json:"uid"`
