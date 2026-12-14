@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  secrets:
+  secret-scan:
     name: Secret scan
     runs-on: ubuntu-latest
     steps:
@@ -51,7 +51,7 @@ jobs:
             echo "== $t"; CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/paddock
           done
 
-  secrets:
+  secret-scan:
     name: No private keys committed
     runs-on: ubuntu-latest
     steps:
