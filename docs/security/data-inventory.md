@@ -89,7 +89,7 @@ One SQLite database plus its key, in its data directory (0700).
 | Tokens (agent, admin, enrollment, MCP) | **Only as SHA-256 hashes**; the hub can't recover a token. MCP tokens also keep a name, scopes, expiry and last use; commands they propose are kept with their reason and decision ([LLM access](../mcp.md)) |
 | Watched services/files/ports states | In memory only |
 | Machine secrets: per machine and name, the admin-signed bundle and that machine's ciphertext | Until removed or the machine is deleted. **The hub can't decrypt them** |
-| AWS connection (only if turned on): regions, role ARN, external ID (`aws.json`); the latest list of EC2 instances in memory | Until changed. No AWS keys: credentials come from the hub's environment or instance role ([AWS](../aws.md)) |
+| AWS connection (only if turned on): regions, role ARN, external ID (`aws.json`); the latest list of EC2 instances in memory; an access key an admin gave it (`aws-credentials.json`, 0600) or a pushed session (memory only) | Until changed or removed in the app. Otherwise credentials come from the hub's environment or instance role ([AWS](../aws.md)) |
 
 Encrypted backups (`paddock hub backup`, or Export Backup in the app) use
 scrypt and AES-256-GCM with a passphrase the hub never stores.

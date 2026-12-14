@@ -14,13 +14,16 @@ import (
 	"time"
 )
 
-// Where credentials come from, in order (SPEC §18: the hub stores no
-// long-lived keys): the hub's environment (AWS_ACCESS_KEY_ID /
+// Where credentials come from, in order (SPEC §18): what an admin gave the
+// hub (an access key, stored 0600, or a signed-in session pushed from an
+// admin Mac, in memory only), the hub's environment (AWS_ACCESS_KEY_ID /
 // AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN, each with a _FILE variant),
 // then the EC2 instance role (IMDSv2). With a role ARN set, those base
 // credentials assume that role (with the external ID).
 
 type provider struct {
+	// given: credentials an admin gave the hub (checked first).
+	given   func(now time.Time) (Credentials, string, error)
 	getenv  func(string) string
 	imdsURL string // http://169.254.169.254 (tests override)
 	sts     func(region string) string
@@ -100,7 +103,13 @@ func (p *provider) credentials(ctx context.Context, s Settings, now time.Time) (
 	if p.cached.valid(now) {
 		return p.cached, p.source, nil
 	}
-	c, src, err := p.base(ctx)
+	c, src, err := Credentials{}, "", error(nil)
+	if p.given != nil {
+		c, src, err = p.given(now)
+	}
+	if err == nil && src == "" {
+		c, src, err = p.base(ctx)
+	}
 	if err != nil {
 		return Credentials{}, "", err
 	}

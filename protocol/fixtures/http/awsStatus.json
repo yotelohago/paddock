@@ -31,5 +31,12 @@
       "state": "stopped",
       "privateIp": "10.0.1.6"
     }
-  ]
+  ],
+  "hubCredentials": {
+    "kind": "accessKey",
+    "label": "discovery",
+    "keyHint": "MPLE",
+    "setBy": "Alex's MacBook (417f2c30)",
+    "setAt": "2026-12-07T21:00:00Z"
+  }
 }

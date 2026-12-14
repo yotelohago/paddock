@@ -43,6 +43,7 @@ const usage = `usage:
       macOS: install [--hub URL --token T …] also enrolls; uninstall [--forget] also drops the enrollment
   paddock mcp --hub URL [--hub-fingerprint FP | --hub-ca system|FILE] [--token-file F]
                                         stdio MCP bridge to the hub's /mcp for LLM clients (token: mt_…)
+  paddock aws credentials --profile P   AWS CLI credential_process for profiles the Paddock app manages (macOS)
   paddock version
 
 --dir keeps config and state under D (development, unprivileged).
@@ -89,6 +90,8 @@ func main() {
 		err = agentCollect(ctx, os.Args[3:])
 	case "agent service":
 		err = agentService(os.Args[3:])
+	case "aws credentials":
+		err = awsCredentials(ctx, os.Args[3:])
 	default:
 		if os.Args[1] == "mcp" {
 			err = mcpBridge(ctx, os.Args[2:])

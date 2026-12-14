@@ -60,6 +60,7 @@ final class FixtureTests: XCTestCase {
             case "softwareMatch": try assertRoundTrip(try decode(SoftwareMatch.self, data, url), data, url)
             case "awsSettings": try assertRoundTrip(try decode(AWSSettings.self, data, url), data, url)
             case "awsStatus": try assertRoundTrip(try decode(AWSStatus.self, data, url), data, url)
+            case "awsCredentialsRequest": try assertRoundTrip(try decode(AWSCredentialsRequest.self, data, url), data, url)
             case "secretPayload": try assertRoundTrip(try decode(SecretPayload.self, data, url), data, url)
             case "secretsRequest": try assertRoundTrip(try decode(SecretsRequest.self, data, url), data, url)
             case "secretAssignment": try assertRoundTrip(try decode(SecretAssignment.self, data, url), data, url)
