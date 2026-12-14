@@ -256,6 +256,18 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 		}
 		return r.runArgv(ctx, v, "", []string{"loginctl", "lock-sessions"})
 
+	case protocol.KindInstallSSHKey:
+		added, path, err := installAuthorizedKey(str("user"), str("publicKey"))
+		if err != nil {
+			return failed("%v", err)
+		}
+		msg := "key already in " + path + "\n"
+		if added {
+			msg = "added the key to " + path + "\n"
+		}
+		r.output(v.CommandID, "stdout", 0, msg)
+		return ok()
+
 	case protocol.KindLimaCtl:
 		action, vm := str("action"), str("vm")
 		if !vmName.MatchString(vm) {
