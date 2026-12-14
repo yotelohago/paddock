@@ -13,6 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/yotelohago/paddock/go/internal/platform"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 	"github.com/yotelohago/paddock/go/internal/tlspin"
 )
@@ -318,11 +319,32 @@ func (a *Agent) inventoryLoop(ctx context.Context, s *session) {
 		if len(inv.Errors) > 0 {
 			a.Log.Info("inventory sent with collector errors", "errors", inv.Errors)
 		}
+		if !a.waitInventory(ctx, t.C) {
+			return
+		}
+	}
+}
+
+// waitInventory blocks until the next inventory is due: the schedule, a
+// request, or a change in addresses or desktop servers (checked every
+// minute). False when ctx ends.
+func (a *Agent) waitInventory(ctx context.Context, due <-chan time.Time) bool {
+	check := time.NewTicker(time.Minute)
+	defer check.Stop()
+	last := platform.NetworkFingerprint(ctx)
+	for {
 		select {
 		case <-ctx.Done():
-			return
-		case <-t.C:
+			return false
+		case <-due:
+			return true
 		case <-a.invReq:
+			return true
+		case <-check.C:
+			if fp := platform.NetworkFingerprint(ctx); fp != last {
+				a.Log.Info("network or remote desktop changed; sending inventory")
+				return true
+			}
 		}
 	}
 }

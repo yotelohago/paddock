@@ -3,7 +3,9 @@ package platform
 import (
 	"context"
 	"net"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
@@ -59,4 +61,28 @@ func remoteDesktopCollector(extra func(ctx context.Context) []protocol.RemoteDes
 		}
 		return nil
 	}}
+}
+
+// NetworkFingerprint summarizes what the inventory reports about reaching
+// this machine: interface addresses and desktop servers. The agent sends a
+// new inventory when it changes (Tailscale joined, VPN up, VNC started…),
+// instead of waiting for the next scheduled one.
+func NetworkFingerprint(ctx context.Context) string {
+	var parts []string
+	if ifs, err := net.Interfaces(); err == nil {
+		for _, i := range ifs {
+			if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			addrs, _ := i.Addrs()
+			for _, a := range addrs {
+				parts = append(parts, i.Name+"="+a.String())
+			}
+		}
+	}
+	for _, d := range detectRemoteDesktop(ctx, nil) {
+		parts = append(parts, d.Protocol+":"+strconv.Itoa(d.Port))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, ",")
 }
