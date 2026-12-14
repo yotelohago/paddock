@@ -89,7 +89,17 @@ public struct KeyWrap: Codable, Sendable, Equatable {
 
 /// What an item holds once decrypted.
 public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
-    public enum Kind: String, Codable, Sendable, CaseIterable { case connection, sshKey, password, note }
+    /// `system`: a machine without the agent (router, NAS, switch…), known
+    /// only to the vault; its connection details, keys and passwords are
+    /// items with `machineId` "vault:<its id>". Unknown kinds (from a newer
+    /// app) decode as `.unknown` and are skipped, so older apps still open
+    /// the vault.
+    public enum Kind: String, Codable, Sendable, CaseIterable {
+        case connection, sshKey, password, note, system, unknown
+        public init(from decoder: any Decoder) throws {
+            self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
+    }
     public var id: String
     public var kind: Kind
     /// The machine it belongs to (nil: fleet-wide, e.g. a shared key).
@@ -139,7 +149,7 @@ public struct UnlockedVault: Sendable {
 
     /// Every live item with its meta decrypted (secrets stay sealed).
     public func items() throws -> [VaultItem] {
-        try document.items.filter { $0.deleted != true }.map(item(from:))
+        try document.items.filter { $0.deleted != true }.map(item(from:)).filter { $0.kind != .unknown }
     }
 
     public func item(id: String) throws -> VaultItem? {

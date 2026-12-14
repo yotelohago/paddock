@@ -153,6 +153,14 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(v.document.wraps.filter { $0.kind == .recovery }.count, 1)
     }
 
+    func testUnknownKindsAreSkipped() throws {
+        var (v, _) = try newVault()
+        try v.put(VaultItem(kind: .system, meta: .init(label: "router", fields: ["os": "network"])), by: "kA")
+        try v.put(VaultItem(kind: .note, meta: .init(label: "n")), by: "kA")
+        XCTAssertEqual(try v.items().map(\.kind).sorted { $0.rawValue < $1.rawValue }, [.note, .system])
+        XCTAssertEqual(try JSONDecoder().decode(VaultItem.Kind.self, from: Data("\"somethingNew\"".utf8)), .unknown)
+    }
+
     func testRecoveryKeyText() throws {
         let rk = RecoveryKey.generate()
         XCTAssertEqual(rk.groups.count, 13)
