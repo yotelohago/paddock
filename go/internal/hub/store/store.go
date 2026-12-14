@@ -208,6 +208,13 @@ type Store interface {
 	// ListMachineSecrets: one machine's, or all when machineID is "".
 	ListMachineSecrets(ctx context.Context, machineID string) ([]MachineSecret, error)
 
+	// MCP tokens (SPEC §20).
+	CreateMCPToken(ctx context.Context, t MCPToken) error
+	GetMCPToken(ctx context.Context, id string) (MCPToken, error)
+	ListMCPTokens(ctx context.Context) ([]MCPToken, error)
+	RevokeMCPToken(ctx context.Context, id string, now time.Time) error
+	TouchMCPToken(ctx context.Context, id string, now time.Time) error
+
 	Ping(ctx context.Context) error
 	Close() error
 }

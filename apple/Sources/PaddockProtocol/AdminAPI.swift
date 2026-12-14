@@ -173,6 +173,8 @@ public struct HubInfo: Codable, Sendable, Hashable {
     public var version: String?
     public var schemaVersion: Int?
     public var lastUpgradeCopyAt: Date?
+    /// The /mcp endpoint is on (PADDOCK_MCP=on; nil on older hubs).
+    public var mcpEnabled: Bool?
 }
 
 /// The hub's node on the user's tailnet (GET /api/v1/tailscale).

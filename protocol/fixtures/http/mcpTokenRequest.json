@@ -1,0 +1,5 @@
+{
+  "name": "Claude Desktop",
+  "scopes": ["machines:read", "inventory:read", "history:read"],
+  "expiresInDays": 90
+}
