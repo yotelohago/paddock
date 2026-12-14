@@ -121,6 +121,7 @@ func Summary(inv *protocol.Inventory) protocol.MachineSummary {
 	}
 	s.PendingUpdates = len(inv.SoftwareUpdates)
 	s.ReadOnly = inv.ReadOnly
+	s.RemoteDesktop = inv.RemoteDesktop
 	s.LimaTotal = len(inv.LimaVMs)
 	for _, vm := range inv.LimaVMs {
 		if strings.EqualFold(vm.Status, "running") {

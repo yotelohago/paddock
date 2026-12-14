@@ -269,6 +269,7 @@ func (linux) Collectors(opts Options) []Collector {
 		collector{"system", defaultTimeout, collectSystemLinux},
 		collector{"disks", defaultTimeout, collectDisksLinux},
 		collector{"interfaces", defaultTimeout, collectInterfaces},
+		remoteDesktopCollector(nil),
 		collector{"localUsers", defaultTimeout, collectUsersLinux},
 		softwareCollector(linuxSoftware),
 		collector{"services", defaultTimeout, collectServicesLinux},

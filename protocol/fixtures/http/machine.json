@@ -47,7 +47,13 @@
       "type": "physical"
     },
     "diskTotalBytes": 494384795648,
-    "cpuCores": 10
+    "cpuCores": 10,
+    "remoteDesktop": [
+      {
+        "protocol": "vnc",
+        "port": 5900
+      }
+    ]
   },
   "os": "macos"
 }

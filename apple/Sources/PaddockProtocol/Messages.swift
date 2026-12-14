@@ -387,12 +387,21 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var services: [ServiceInfo]?
     public var localUsers: [LocalUser]?
     public var software: [Software]?
+    public var remoteDesktop: [RemoteDesktop]?
     public var readOnly: Bool?
     public var homebrew: Homebrew?
     public var agentConfig: AgentConfig?
     public var agentVersion: String
     public var collectedAt: Date
     public var errors: [String: String]
+}
+
+/// A desktop server the machine offers.
+public struct RemoteDesktop: Codable, Sendable, Hashable {
+    /// vnc or rdp.
+    public var `protocol`: String
+    public var port: Int
+    public init(protocol p: String, port: Int) { self.protocol = p; self.port = port }
 }
 
 /// An installed package or application.
