@@ -187,3 +187,33 @@ func TestIdentityMatchingReplaceAndMerge(t *testing.T) {
 		t.Fatal("self-merge allowed")
 	}
 }
+
+func TestMigrationSafety(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "paddock.db")
+	s, err := OpenSQLite(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Pretend the database is two migrations behind, then reopen: it's copied first.
+	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
+	s.db.ExecContext(ctx, `ALTER TABLE alarm_rules DROP COLUMN stall_sec`)
+	s.db.ExecContext(ctx, `ALTER TABLE alarm_rules DROP COLUMN states`)
+	s.db.ExecContext(ctx, `ALTER TABLE alarm_rules DROP COLUMN target`)
+	s.Close()
+	s, err = OpenSQLite(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies, _ := filepath.Glob(path + ".before-schema-*")
+	if len(copies) != 1 {
+		t.Fatalf("pre-migration copies: %v", copies)
+	}
+	// A database from a newer Paddock is refused.
+	s.db.ExecContext(ctx, `INSERT INTO schema_migrations(version, applied_at) VALUES (?, 0)`, SchemaVersion()+1)
+	s.Close()
+	if _, err := OpenSQLite(ctx, path); !errors.Is(err, ErrNewerSchema) {
+		t.Fatalf("newer schema: %v", err)
+	}
+}

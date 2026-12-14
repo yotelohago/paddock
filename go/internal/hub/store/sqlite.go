@@ -8,6 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -15,7 +18,8 @@ import (
 )
 
 type SQLite struct {
-	db *sql.DB
+	db   *sql.DB
+	path string
 }
 
 var _ Store = (*SQLite)(nil)
@@ -33,7 +37,7 @@ func OpenSQLite(ctx context.Context, path string) (*SQLite, error) {
 	}
 	// One writer avoids SQLITE_BUSY; the hub's load is tiny.
 	db.SetMaxOpenConns(1)
-	s := &SQLite{db: db}
+	s := &SQLite{db: db, path: path}
 	if err := s.migrate(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
@@ -48,6 +52,19 @@ func (s *SQLite) migrate(ctx context.Context) error {
 	var current int
 	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&current); err != nil {
 		return err
+	}
+	// A database written by a newer Paddock: refuse, rather than run on
+	// tables this version doesn't know (and maybe damage them).
+	if current > len(migrations) {
+		return fmt.Errorf("%w: the database is at schema %d, this hub knows up to %d. Install the newer Paddock again, or restore a backup made with this version",
+			ErrNewerSchema, current, len(migrations))
+	}
+	// Before changing an existing database, keep a copy next to it (the last
+	// three are kept): an upgrade that goes wrong can be undone by hand.
+	if current > 0 && current < len(migrations) && s.path != "" && s.path != ":memory:" {
+		if err := s.preMigrationCopy(ctx, current); err != nil {
+			return fmt.Errorf("copy before upgrading the database: %w", err)
+		}
 	}
 	for i := current; i < len(migrations); i++ {
 		tx, err := s.db.BeginTx(ctx, nil)
@@ -65,6 +82,28 @@ func (s *SQLite) migrate(ctx context.Context) error {
 		if err := tx.Commit(); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// ErrNewerSchema: the database comes from a newer Paddock.
+var ErrNewerSchema = errors.New("database from a newer Paddock")
+
+// SchemaVersion is the number of migrations this build knows.
+func SchemaVersion() int { return len(migrations) }
+
+func (s *SQLite) preMigrationCopy(ctx context.Context, from int) error {
+	dir, base := filepath.Split(s.path)
+	dest := filepath.Join(dir, fmt.Sprintf("%s.before-schema-%d-%s", base, from+1, time.Now().UTC().Format("20060102-150405")))
+	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, dest); err != nil {
+		return err
+	}
+	os.Chmod(dest, 0o600)
+	old, _ := filepath.Glob(filepath.Join(dir, base+".before-schema-*"))
+	sort.Strings(old)
+	for len(old) > 3 {
+		os.Remove(old[0])
+		old = old[1:]
 	}
 	return nil
 }
