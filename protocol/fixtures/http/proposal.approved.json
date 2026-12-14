@@ -1,0 +1,20 @@
+{
+  "id": "01JEKZ0000000000000000PR02",
+  "tokenId": "0123456789ab",
+  "tokenName": "Claude Desktop",
+  "machineIds": [
+    "01JEKY000000000000000MAC01",
+    "01JEKY000000000000000MAC02"
+  ],
+  "kind": "reboot",
+  "args": {},
+  "runAs": "root",
+  "timeoutSec": 120,
+  "reason": "Check free space on / before the next backup.",
+  "status": "approved",
+  "createdAt": "2026-12-07T22:00:00Z",
+  "expiresAt": "2026-12-08T22:00:00Z",
+  "decidedAt": "2026-12-07T22:05:00Z",
+  "decidedBy": "Alex's MacBook (417f2c30)",
+  "batchId": "01JEKZ0000000000000000B002"
+}

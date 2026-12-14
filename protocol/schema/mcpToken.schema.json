@@ -3,18 +3,52 @@
   "$id": "mcpToken.schema.json",
   "title": "An MCP token's description (SPEC §20): GET /api/v1/mcp-tokens returns an array. Never the token itself.",
   "type": "object",
-  "required": ["id", "name", "scopes", "createdAt", "expiresAt"],
+  "required": [
+    "id",
+    "name",
+    "scopes",
+    "createdAt",
+    "expiresAt"
+  ],
   "additionalProperties": false,
   "properties": {
-    "id": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
-    "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{12}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
     "scopes": {
       "type": "array",
-      "items": { "enum": ["machines:read", "inventory:read", "history:read", "commands:read", "audit:read"] }
+      "items": {
+        "enum": [
+          "machines:read",
+          "inventory:read",
+          "history:read",
+          "commands:read",
+          "audit:read",
+          "commands:propose"
+        ]
+      }
     },
-    "createdAt": { "type": "string", "format": "date-time" },
-    "expiresAt": { "type": "string", "format": "date-time" },
-    "lastUsedAt": { "type": "string", "format": "date-time" },
-    "revokedAt": { "type": "string", "format": "date-time" }
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lastUsedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "revokedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
   }
 }

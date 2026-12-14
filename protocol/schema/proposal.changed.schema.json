@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "proposal.changed.schema.json",
+  "title": "proposal.changed event (hub -> admin): a proposal was created, decided or expired",
+  "$ref": "proposal.schema.json"
+}

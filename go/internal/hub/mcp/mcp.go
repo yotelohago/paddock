@@ -20,9 +20,11 @@ import (
 
 	"github.com/yotelohago/paddock/go/internal/clock"
 	"github.com/yotelohago/paddock/go/internal/hub/auth"
+	"github.com/yotelohago/paddock/go/internal/hub/events"
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/hub/views"
+	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
 // ProtocolVersions this server speaks, newest first.
@@ -39,7 +41,9 @@ type Server struct {
 	Views    views.Loader
 	Settings *settings.Store
 	Clock    clock.Clock
-	Version  string
+	// Bus announces new proposals to admin apps (nil in some tests).
+	Bus     *events.Bus
+	Version string
 	// Rate: requests per minute per token (default 60), burst = Rate/3.
 	Rate int
 
@@ -197,17 +201,21 @@ func (s *Server) handle(ctx context.Context, c caller, req rpcRequest) (any, *rp
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]any{"name": "paddock", "title": "Paddock hub", "version": s.Version},
-			"instructions": "Read-only access to this Paddock hub's fleet: machines, inventory, status history, command history and the audit log, " +
-				"as far as this token's scopes allow. You can't run commands or read secrets. " + Untrusted,
+			"instructions": instructions(c),
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
 		var out []map[string]any
-		for _, t := range tools {
+		for _, t := range allTools() {
 			if c.has(t.scope) {
+				ann := map[string]any{"readOnlyHint": !t.writes, "openWorldHint": false}
+				if t.writes {
+					ann["destructiveHint"] = false
+					ann["idempotentHint"] = false
+				}
 				out = append(out, map[string]any{"name": t.name, "title": t.title, "description": t.description,
-					"inputSchema": t.schema, "annotations": map[string]any{"readOnlyHint": true, "openWorldHint": false}})
+					"inputSchema": t.schema, "annotations": ann})
 			}
 		}
 		if out == nil {
@@ -229,11 +237,12 @@ func (s *Server) handle(ctx context.Context, c caller, req rpcRequest) (any, *rp
 
 // call runs one tool and audits it (token, tool, arguments, result size).
 func (s *Server) call(ctx context.Context, c caller, name string, args json.RawMessage) (any, *rpcError) {
-	i := slices.IndexFunc(tools, func(t tool) bool { return t.name == name })
+	all := allTools()
+	i := slices.IndexFunc(all, func(t tool) bool { return t.name == name })
 	if i < 0 {
 		return nil, &rpcError{-32602, "unknown tool: " + name}
 	}
-	t := tools[i]
+	t := all[i]
 	if len(args) == 0 || string(args) == "null" {
 		args = json.RawMessage("{}")
 	}
@@ -278,3 +287,14 @@ func compact(b json.RawMessage) json.RawMessage {
 
 // lower for case-insensitive matching.
 func contains(s, sub string) bool { return strings.Contains(strings.ToLower(s), strings.ToLower(sub)) }
+
+func allTools() []tool { return append(slices.Clone(tools), proposalTools...) }
+
+func instructions(c caller) string {
+	s := "Read-only access to this Paddock hub's fleet: machines, inventory, status history, command history and the audit log, " +
+		"as far as this token's scopes allow. You can't run commands or read secrets."
+	if c.has(protocol.ScopeCommandsPropose) {
+		s += " You can propose commands with propose_command: a person reviews each one in the Paddock app and signs it or rejects it; nothing runs otherwise."
+	}
+	return s + " " + Untrusted
+}

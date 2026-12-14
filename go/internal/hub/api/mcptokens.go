@@ -3,6 +3,8 @@ package api
 import (
 	"errors"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +20,9 @@ func (s *Server) mcpRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/mcp-tokens", s.admin(s.listMCPTokens))
 	mux.Handle("POST /api/v1/mcp-tokens", s.admin(s.createMCPToken))
 	mux.Handle("DELETE /api/v1/mcp-tokens/{id}", s.admin(s.revokeMCPToken))
+	mux.Handle("GET /api/v1/proposals", s.admin(s.listProposals))
+	mux.Handle("GET /api/v1/proposals/{id}", s.admin(s.getProposal))
+	mux.Handle("POST /api/v1/proposals/{id}/reject", s.admin(s.rejectProposal))
 	if s.MCP != nil {
 		mux.Handle("POST /mcp", s.MCP)
 		mux.Handle("GET /mcp", s.MCP) // answers 405: no server-sent events
@@ -88,5 +93,58 @@ func (s *Server) revokeMCPToken(w http.ResponseWriter, r *http.Request) {
 	actor, _ := s.Admin.Authenticate(r)
 	summary := "MCP token “" + t.Name + "” (" + t.ID + ")"
 	s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: actor, Action: "mcp.token.revoke", Targets: []string{}, Summary: &summary})
+	// Its pending proposals go with it: a revoked token may be a leaked one.
+	if pending, err := s.Store.ListProposals(r.Context(), protocol.ProposalPending, 500); err == nil {
+		for _, p := range pending {
+			if p.TokenID == t.ID {
+				s.Commands.Reject(r.Context(), p.ID, actor, "Token revoked.")
+			}
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- proposals (SPEC §20) ----
+// Approving is signing: POST /api/v1/commands with proposalId.
+
+func (s *Server) listProposals(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	status := q.Get("status")
+	if status != "" && !slices.Contains([]string{protocol.ProposalPending, protocol.ProposalApproved, protocol.ProposalRejected, protocol.ProposalExpired}, status) {
+		writeError(w, http.StatusBadRequest, "unknown status")
+		return
+	}
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	ps, err := s.Store.ListProposals(r.Context(), status, limit)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ps)
+}
+
+func (s *Server) getProposal(w http.ResponseWriter, r *http.Request) {
+	p, err := s.Store.GetProposal(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "no such proposal")
+		return
+	} else if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *Server) rejectProposal(w http.ResponseWriter, r *http.Request) {
+	var req protocol.ProposalRejection
+	if !decode(w, r, &req) {
+		return
+	}
+	actor, _ := s.Admin.Authenticate(r)
+	p, err := s.Commands.Reject(r.Context(), r.PathValue("id"), actor, strings.TrimSpace(req.Note))
+	if err != nil {
+		cmdError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
 }

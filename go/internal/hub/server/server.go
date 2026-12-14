@@ -105,8 +105,8 @@ func Run(ctx context.Context, cfg config.Config) error {
 	alarmSvc := &alarms.Service{Store: st, Views: vl, Clock: clk, Bus: bus}
 	srv.Alarms = alarmSvc
 	if config.MCPEnabled() { // LLM access (SPEC §20), off by default
-		srv.MCP = &mcp.Server{Store: st, Views: vl, Settings: hubSettings, Clock: clk, Version: agent.Version}
-		slog.Info("MCP endpoint on at /mcp (read-only, mt_ tokens)")
+		srv.MCP = &mcp.Server{Store: st, Views: vl, Settings: hubSettings, Clock: clk, Bus: bus, Version: agent.Version}
+		slog.Info("MCP endpoint on at /mcp (mt_ tokens; read-only tools, command proposals need an admin's signature)")
 	}
 
 	go engine.Run(ctx, 5*time.Second)

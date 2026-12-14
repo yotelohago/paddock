@@ -111,7 +111,11 @@ public struct CommandDetail: Codable, Sendable, Hashable {
 public struct CommandsRequest: Codable, Sendable, Hashable {
     public var batch: Signed
     public var queueIfOffline: Bool?
-    public init(batch: Signed, queueIfOffline: Bool) { self.batch = batch; self.queueIfOffline = queueIfOffline }
+    /// The batch carries out this MCP proposal; it must match it exactly.
+    public var proposalId: String?
+    public init(batch: Signed, queueIfOffline: Bool, proposalId: String? = nil) {
+        self.batch = batch; self.queueIfOffline = queueIfOffline; self.proposalId = proposalId
+    }
 }
 
 public struct CommandsResponse: Codable, Sendable, Hashable {

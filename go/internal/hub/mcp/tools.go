@@ -16,6 +16,8 @@ import (
 type tool struct {
 	name, title, description string
 	scope                    string
+	// writes: the tool changes hub state (a proposal), not machines.
+	writes bool
 	schema                   map[string]any
 	// run returns the result and the machine ids it concerns (for the audit).
 	run func(ctx context.Context, s *Server, c caller, args json.RawMessage) (any, []string, error)

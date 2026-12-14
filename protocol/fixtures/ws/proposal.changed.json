@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "type": "proposal.changed",
+  "id": "01JEKZ0000000000000000EV31",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "id": "01JEKZ0000000000000000PR01",
+    "tokenId": "0123456789ab",
+    "tokenName": "Claude Desktop",
+    "machineIds": [
+      "01JEKY000000000000000MAC01",
+      "01JEKY000000000000000MAC02"
+    ],
+    "kind": "shell",
+    "args": {
+      "script": "df -h /",
+      "shell": "/bin/sh"
+    },
+    "runAs": "alex",
+    "timeoutSec": 120,
+    "reason": "Check free space on / before the next backup.",
+    "status": "pending",
+    "createdAt": "2026-12-07T22:00:00Z",
+    "expiresAt": "2026-12-08T22:00:00Z"
+  }
+}
