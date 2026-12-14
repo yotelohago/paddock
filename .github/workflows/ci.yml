@@ -8,6 +8,14 @@ permissions:
   contents: read
 
 jobs:
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: no keys, tokens or secret files in the tree
+        run: scripts/secret-scan.sh --all
+
   go:
     name: Go (${{ matrix.os }})
     strategy:

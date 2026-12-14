@@ -18,3 +18,12 @@ credentials.json
 .env.*
 .DS_Store
 dist/
+# Keys and tokens kept next to the code by mistake
+*authkey*
+*auth-key*
+*.key
+id_rsa*
+id_ed25519*
+id_ecdsa*
+aws-credentials.json
+vault.json

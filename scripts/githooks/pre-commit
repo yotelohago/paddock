@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuse commits that contain keys, tokens or secret files (scripts/secret-scan.sh).
+exec "$(git rev-parse --show-toplevel)/scripts/secret-scan.sh" --staged

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Refuse pushes whose commits contain keys, tokens or secret files.
+# stdin: <local ref> <local sha> <remote ref> <remote sha>
+scan="$(git rev-parse --show-toplevel)/scripts/secret-scan.sh"
+zero=0000000000000000000000000000000000000000
+while read -r _ local _ remote; do
+	[ "$local" = "$zero" ] && continue # deleting a branch
+	if [ "$remote" = "$zero" ]; then
+		"$scan" --range "$local" --not --remotes || exit 1 # new branch: commits no remote has
+	else
+		"$scan" --range "$remote..$local" || exit 1
+	fi
+done

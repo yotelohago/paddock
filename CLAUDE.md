@@ -30,4 +30,5 @@ cd apple && swift build && swift test
 - The agent must not require TCC permissions (Screen Recording, Accessibility, Full Disk Access) on macOS.
 - Status logic lives only in the hub's `status` package, with a fake clock for tests. Clients display what the hub computes.
 - Platform-specific agent code lives in `go/internal/platform` (`*_darwin.go`, `*_linux.go`) behind the `Platform` interface; parsers stay OS-agnostic and unit-tested.
+- **Secrets**: stage files by name (never `git add -A`, `git add .` or `commit -a`) and read `git diff --cached --stat` before every commit. `scripts/secret-scan.sh` runs as the pre-commit and pre-push hook (`git config core.hooksPath scripts/githooks`, once per clone) and in CI; never bypass it with `--no-verify`. A hit means remove the secret; mark a line `secret-scan:allow` only for documented examples or test vectors.
 - Prefer small, reviewable commits with clear messages. Ask before deleting files or changing the DB schema.
