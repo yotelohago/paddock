@@ -6,6 +6,20 @@ and the **agent** (on every machine you want to see). Both are the same
 
 Every release has `checksums.txt` (SHA-256 of every file) and SBOMs.
 
+## The admin app (macOS)
+
+`Paddock-X.Y.Z.dmg` on each release: universal, macOS 14.4 or later,
+Developer ID signed and notarized. Or with Homebrew:
+
+```sh
+brew install --cask yotelohago/tap/paddock
+```
+
+On first launch it starts a hub on your Mac ("This Mac") and offers to monitor
+the Mac itself, so you can try Paddock without a server. It checks GitHub for
+a newer release once a day (Settings → This Mac → Updates; can be turned off);
+nothing about your Mac or fleet is sent.
+
 ## Agent
 
 The admin app's **Add Machine** shows the exact command for the machine,
