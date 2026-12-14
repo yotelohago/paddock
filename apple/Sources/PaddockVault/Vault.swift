@@ -252,11 +252,16 @@ public struct UnlockedVault: Sendable {
     /// Creates a new recovery key, replacing the previous one. Show it once.
     public mutating func newRecoveryKey() throws -> RecoveryKey {
         let rk = RecoveryKey.generate()
+        try setRecoveryKey(rk)
+        return rk
+    }
+
+    /// Makes `rk` the recovery key (the previous one stops opening the vault).
+    public mutating func setRecoveryKey(_ rk: RecoveryKey) throws {
         let w = KeyWrap(kind: .recovery, sealed: try Wrapping.seal(key.raw, with: rk.wrappingKey(vaultId: document.vaultId),
                                                                    aad: Wrapping.aad(document.vaultId, .recovery, nil)))
         document.wraps.removeAll { $0.kind == .recovery }
         document.wraps.append(w)
-        return rk
     }
 
     /// Sets (or, with nil, removes) the optional recovery passphrase.
