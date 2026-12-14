@@ -410,6 +410,24 @@ public struct Software: Codable, Sendable, Hashable, Identifiable {
     enum CodingKeys: String, CodingKey { case name, version, source, arch, publisher, bundleId = "id" }
 }
 
+/// GET /api/v1/software result: a machine that has the software.
+public struct SoftwareMatch: Codable, Sendable, Hashable, Identifiable {
+    public var machineId: String
+    public var software: Software
+    public var id: String { machineId + "/" + software.id }
+
+    enum Key: String, CodingKey { case machineId }
+    public init(from decoder: any Decoder) throws {
+        machineId = try decoder.container(keyedBy: Key.self).decode(String.self, forKey: .machineId)
+        software = try Software(from: decoder)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        try software.encode(to: encoder)
+        var c = encoder.container(keyedBy: Key.self)
+        try c.encode(machineId, forKey: .machineId)
+    }
+}
+
 /// A login account on the machine (root and regular users).
 public struct LocalUser: Codable, Sendable, Hashable, Identifiable {
     public var name: String

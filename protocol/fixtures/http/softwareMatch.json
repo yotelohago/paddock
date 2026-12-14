@@ -1,0 +1,7 @@
+{
+  "machineId": "01JEKY000000000000000MAC01",
+  "name": "openssl",
+  "version": "3.0.15-1~deb12u1",
+  "source": "deb",
+  "arch": "arm64"
+}

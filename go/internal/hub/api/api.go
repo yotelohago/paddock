@@ -78,6 +78,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /agent/v1/admin-keys", s.agentAdminKeys)
 
 	mux.Handle("GET /api/v1/machines", s.admin(s.listMachines))
+	mux.Handle("GET /api/v1/software", s.admin(s.searchSoftware))
 	mux.Handle("GET /api/v1/machines/{id}", s.admin(s.getMachine))
 	mux.Handle("PATCH /api/v1/machines/{id}", s.admin(s.patchMachine))
 	mux.Handle("DELETE /api/v1/machines/{id}", s.admin(s.deleteMachine))
