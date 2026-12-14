@@ -1,9 +1,12 @@
 package platform
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
@@ -71,4 +74,25 @@ func (linux) ProcessCPU(_ context.Context, pid int) (time.Duration, bool) {
 	}
 	ticks, ok := ParseProcStatCPU(b)
 	return time.Duration(ticks) * 10 * time.Millisecond, ok
+}
+
+func collectUsersLinux(_ context.Context, inv *protocol.Inventory) error {
+	passwd, err := os.ReadFile("/etc/passwd")
+	if err != nil {
+		return err
+	}
+	group, _ := os.ReadFile("/etc/group")
+	minUID := 1000
+	if b, err := os.ReadFile("/etc/login.defs"); err == nil {
+		sc := bufio.NewScanner(bytes.NewReader(b))
+		for sc.Scan() {
+			if f := strings.Fields(sc.Text()); len(f) == 2 && f[0] == "UID_MIN" {
+				if n, err := strconv.Atoi(f[1]); err == nil && n > 0 {
+					minUID = n
+				}
+			}
+		}
+	}
+	inv.LocalUsers = ParsePasswd(passwd, group, minUID)
+	return nil
 }

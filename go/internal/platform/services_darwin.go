@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
@@ -45,4 +46,19 @@ func (darwin) ProcessCPU(ctx context.Context, pid int) (time.Duration, bool) {
 		return 0, false
 	}
 	return ParsePsTime(string(out))
+}
+
+func collectUsersDarwin(ctx context.Context, inv *protocol.Inventory) error {
+	out, err := Run(ctx, "", "/usr/bin/dscl", ".", "-readall", "/Users", "UniqueID", "UserShell", "NFSHomeDirectory", "RealName")
+	if err != nil {
+		return err
+	}
+	var admins []string
+	if g, err := Run(ctx, "", "/usr/bin/dscl", ".", "-read", "/Groups/admin", "GroupMembership"); err == nil {
+		if _, v, ok := strings.Cut(string(g), ":"); ok {
+			admins = strings.Fields(v)
+		}
+	}
+	inv.LocalUsers = ParseDsclUsers(out, admins)
+	return nil
 }

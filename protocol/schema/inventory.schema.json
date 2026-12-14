@@ -357,6 +357,38 @@
     "readOnly": {
       "type": "boolean",
       "description": "the agent was built without a command runner (read-only agent)"
+    },
+    "localUsers": {
+      "type": "array",
+      "description": "login accounts (root and regular users), for choosing who an SSH key is installed for",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "uid"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "integer"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "home": {
+            "type": "string"
+          },
+          "shell": {
+            "type": "string"
+          },
+          "admin": {
+            "type": "boolean"
+          }
+        }
+      }
     }
   }
 }

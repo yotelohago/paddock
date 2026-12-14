@@ -219,6 +219,9 @@ type Inventory struct {
 	AutoLoginUser            *string          `json:"autoLoginUser,omitempty"`
 	LimaVMs                  []LimaVM         `json:"limaVMs,omitempty"`
 	Services                 []ServiceInfo    `json:"services,omitempty"`
+	// LocalUsers: login accounts (root and regular users), for choosing who
+	// an SSH key is installed for.
+	LocalUsers []LocalUser `json:"localUsers,omitempty"`
 	// ReadOnly: the agent was built without a command runner (SPEC C1).
 	ReadOnly     bool              `json:"readOnly,omitempty"`
 	Homebrew     *Homebrew         `json:"homebrew,omitempty"`
@@ -226,6 +229,15 @@ type Inventory struct {
 	AgentVersion string            `json:"agentVersion"`
 	CollectedAt  time.Time         `json:"collectedAt"`
 	Errors       map[string]string `json:"errors"`
+}
+
+type LocalUser struct {
+	Name     string `json:"name"`
+	UID      int    `json:"uid"`
+	FullName string `json:"fullName,omitempty"`
+	Home     string `json:"home,omitempty"`
+	Shell    string `json:"shell,omitempty"`
+	Admin    bool   `json:"admin,omitempty"`
 }
 
 type CommandAccepted struct {
