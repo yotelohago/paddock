@@ -98,7 +98,13 @@ public struct VaultItem: Codable, Sendable, Equatable, Identifiable {
         /// machineSecret: an assignment of a vault value to machines (SPEC
         /// §26): label = secret name; fields: source item, machines, format,
         /// owner, restart, last version, and each machine's pinned key.
-        case connection, sshKey, password, note, system, machineSecret, unknown
+        /// awsAccount: an AWS profile (SPEC §18); label = profile name;
+        /// fields: auth (sso, accessKey, assumeRole), region, and per auth
+        /// startUrl, ssoRegion, sessionName, accountId, accountName,
+        /// roleName / accessKeyId (secret: the secret access key) /
+        /// sourceProfile, roleArn, externalId. SSO sessions themselves stay
+        /// in each Mac's Keychain, never in the vault.
+        case connection, sshKey, password, note, system, machineSecret, awsAccount, unknown
         public init(from decoder: any Decoder) throws {
             self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
         }

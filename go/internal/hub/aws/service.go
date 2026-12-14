@@ -35,6 +35,7 @@ type Service struct {
 	mu       sync.Mutex
 	settings Settings
 	status   protocol.AWSStatus
+	given    *givenCreds
 	kick     chan struct{}
 }
 
@@ -48,7 +49,7 @@ func New(dir string, getenv func(string) string, offline bool) (*Service, error)
 	hc := &http.Client{Timeout: 30 * time.Second}
 	s := &Service{path: filepath.Join(dir, "aws.json"), offline: offline, hc: hc, Endpoint: defaultEndpoint, Now: time.Now,
 		kick: make(chan struct{}, 1)}
-	s.prov = &provider{getenv: getenv, imdsURL: "http://169.254.169.254", client: &http.Client{Timeout: 3 * time.Second},
+	s.prov = &provider{given: s.givenNow, getenv: getenv, imdsURL: "http://169.254.169.254", client: &http.Client{Timeout: 3 * time.Second},
 		sts: func(r string) string { return s.Endpoint("sts", r) }}
 	if b, err := os.ReadFile(s.path); err == nil {
 		var v Settings
@@ -58,6 +59,7 @@ func New(dir string, getenv func(string) string, offline bool) (*Service, error)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	s.loadGiven()
 	return s, nil
 }
 
@@ -104,6 +106,10 @@ func (s *Service) Status() protocol.AWSStatus {
 	}
 	if st.Settings.Regions == nil {
 		st.Settings.Regions = []string{}
+	}
+	if s.given != nil {
+		info := s.given.Info
+		st.HubCredentials = &info
 	}
 	return st
 }

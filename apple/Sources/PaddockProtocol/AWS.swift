@@ -43,4 +43,32 @@ public struct AWSStatus: Codable, Sendable, Hashable {
     public var error: String?
     public var regionErrors: [String: String]?
     public var instances: [AWSInstance]
+    /// Credentials an admin gave the hub (never the secret).
+    public var hubCredentials: AWSHubCredentials?
+}
+
+/// Credentials an admin gave the hub: an access key (stored on the hub) or a
+/// signed-in session pushed from an admin Mac (memory only, renewed by it).
+public struct AWSHubCredentials: Codable, Sendable, Hashable {
+    public static let accessKey = "accessKey", session = "session"
+    public var kind: String
+    public var label: String
+    public var keyHint: String
+    public var expiresAt: Date?
+    public var setBy: String
+    public var setAt: Date
+}
+
+/// PUT /api/v1/aws/credentials.
+public struct AWSCredentialsRequest: Codable, Sendable, Hashable {
+    public var kind: String
+    public var label: String
+    public var accessKeyId: String
+    public var secretAccessKey: String
+    public var sessionToken: String?
+    public var expiration: Date?
+    public init(kind: String, label: String, accessKeyId: String, secretAccessKey: String, sessionToken: String? = nil, expiration: Date? = nil) {
+        self.kind = kind; self.label = label; self.accessKeyId = accessKeyId; self.secretAccessKey = secretAccessKey
+        self.sessionToken = sessionToken; self.expiration = expiration
+    }
 }

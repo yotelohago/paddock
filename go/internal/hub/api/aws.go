@@ -14,6 +14,8 @@ func (s *Server) awsRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/aws", s.admin(s.getAWS))
 	mux.Handle("PUT /api/v1/aws/settings", s.admin(s.putAWSSettings))
 	mux.Handle("POST /api/v1/aws/refresh", s.admin(s.refreshAWS))
+	mux.Handle("PUT /api/v1/aws/credentials", s.admin(s.putAWSCredentials))
+	mux.Handle("DELETE /api/v1/aws/credentials", s.admin(s.deleteAWSCredentials))
 	mux.Handle("GET /api/v1/aws/policy", s.admin(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(aws.Policy))
@@ -66,5 +68,51 @@ func (s *Server) refreshAWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.AWS.Refresh(r.Context())
+	writeJSON(w, http.StatusOK, s.AWS.Status())
+}
+
+// putAWSCredentials: an access key (stored on the hub) or a signed-in
+// session (memory only) that an admin Mac gives the hub. Never logged.
+func (s *Server) putAWSCredentials(w http.ResponseWriter, r *http.Request) {
+	if s.AWS == nil {
+		writeError(w, http.StatusNotFound, "AWS isn't available on this hub")
+		return
+	}
+	var v protocol.AWSCredentialsRequest
+	if !decode(w, r, &v) {
+		return
+	}
+	actor := "admin"
+	if id, ok := s.Admin.Authenticate(r); ok {
+		actor = id
+	}
+	prev := s.AWS.Status().HubCredentials
+	if err := s.AWS.SetCredentials(v, actor); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// A session is renewed every hour or so: audit only when it changes hands.
+	if v.Kind != protocol.AWSCredSession || prev == nil || prev.Kind != v.Kind || prev.Label != v.Label || prev.SetBy != actor {
+		summary := v.Kind + " “" + v.Label + "” (…" + v.AccessKeyID[len(v.AccessKeyID)-4:] + ")"
+		s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "aws.credentials", Summary: &summary})
+	}
+	writeJSON(w, http.StatusOK, s.AWS.Status())
+}
+
+func (s *Server) deleteAWSCredentials(w http.ResponseWriter, r *http.Request) {
+	if s.AWS == nil {
+		writeError(w, http.StatusNotFound, "AWS isn't available on this hub")
+		return
+	}
+	if err := s.AWS.ClearCredentials(); err != nil {
+		internalError(w, err)
+		return
+	}
+	actor := "admin"
+	if id, ok := s.Admin.Authenticate(r); ok {
+		actor = id
+	}
+	summary := "removed; back to the hub's environment or instance role"
+	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "aws.credentials", Summary: &summary})
 	writeJSON(w, http.StatusOK, s.AWS.Status())
 }

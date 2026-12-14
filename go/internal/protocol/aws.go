@@ -9,7 +9,8 @@ import (
 // AWS read-only discovery on the hub (SPEC §18).
 
 // AWSSettings is the hub's AWS connection. No secrets: credentials come
-// from the hub's environment (or its EC2 instance role).
+// from what an admin gave the hub (AWSCredentialsRequest), else the hub's
+// environment, else its EC2 instance role.
 type AWSSettings struct {
 	Enabled bool     `json:"enabled"`
 	Regions []string `json:"regions"`
@@ -72,12 +73,71 @@ type AWSInstance struct {
 type AWSStatus struct {
 	Settings AWSSettings `json:"settings"`
 	// Available: false when the hub runs with PADDOCK_OFFLINE.
-	Available        bool              `json:"available"`
-	CredentialSource string            `json:"credentialSource,omitempty"`
-	Account          string            `json:"account,omitempty"`
-	Arn              string            `json:"arn,omitempty"`
-	LastRefresh      *time.Time        `json:"lastRefresh,omitempty"`
-	Error            string            `json:"error,omitempty"`
-	RegionErrors     map[string]string `json:"regionErrors,omitempty"`
-	Instances        []AWSInstance     `json:"instances"`
+	Available        bool   `json:"available"`
+	CredentialSource string `json:"credentialSource,omitempty"`
+	// HubCredentials: what an admin gave the hub, if anything (never the secret).
+	HubCredentials *AWSHubCredentials `json:"hubCredentials,omitempty"`
+	Account        string             `json:"account,omitempty"`
+	Arn            string             `json:"arn,omitempty"`
+	LastRefresh    *time.Time         `json:"lastRefresh,omitempty"`
+	Error          string             `json:"error,omitempty"`
+	RegionErrors   map[string]string  `json:"regionErrors,omitempty"`
+	Instances      []AWSInstance      `json:"instances"`
+}
+
+// AWS credentials an admin gives the hub (PUT /api/v1/aws/credentials).
+const (
+	// AWSCredAccessKey: a long-term access key, stored on the hub (0600).
+	AWSCredAccessKey = "accessKey"
+	// AWSCredSession: temporary credentials from an admin Mac's signed-in
+	// session, kept in memory only and renewed by that Mac.
+	AWSCredSession = "session"
+)
+
+type AWSCredentialsRequest struct {
+	Kind            string     `json:"kind"`
+	Label           string     `json:"label"` // the profile they came from
+	AccessKeyID     string     `json:"accessKeyId"`
+	SecretAccessKey string     `json:"secretAccessKey"`
+	SessionToken    string     `json:"sessionToken,omitempty"`
+	Expiration      *time.Time `json:"expiration,omitempty"`
+}
+
+var awsKeyIDRe = regexp.MustCompile(`^[A-Z0-9]{16,128}$`)
+
+func (r AWSCredentialsRequest) Validate(now time.Time) error {
+	if r.Kind != AWSCredAccessKey && r.Kind != AWSCredSession {
+		return fmt.Errorf("kind: accessKey or session")
+	}
+	if l := len(r.Label); l == 0 || l > 64 {
+		return fmt.Errorf("label: 1 to 64 characters")
+	}
+	if !awsKeyIDRe.MatchString(r.AccessKeyID) {
+		return fmt.Errorf("access key ID")
+	}
+	if l := len(r.SecretAccessKey); l < 16 || l > 128 {
+		return fmt.Errorf("secret access key")
+	}
+	if len(r.SessionToken) > 8192 {
+		return fmt.Errorf("session token too long")
+	}
+	if r.Kind == AWSCredSession {
+		if r.SessionToken == "" || r.Expiration == nil {
+			return fmt.Errorf("a session needs its token and expiration")
+		}
+		if !r.Expiration.After(now) || r.Expiration.After(now.Add(36*time.Hour)) {
+			return fmt.Errorf("expiration: in the future, within 36 hours")
+		}
+	}
+	return nil
+}
+
+// AWSHubCredentials describes credentials an admin gave the hub.
+type AWSHubCredentials struct {
+	Kind      string     `json:"kind"`
+	Label     string     `json:"label"`
+	KeyHint   string     `json:"keyHint"` // last 4 characters of the access key ID
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	SetBy     string     `json:"setBy"`
+	SetAt     time.Time  `json:"setAt"`
 }

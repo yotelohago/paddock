@@ -13,16 +13,47 @@ CloudTrail shows the person, not the hub.
 
 ## Credentials
 
-The hub never stores AWS keys. It uses, in order:
+The hub uses, in order:
 
-1. **Environment variables** of the hub: `AWS_ACCESS_KEY_ID`,
+1. **What you give it in the app** (Settings → hub → Integrations → AWS):
+   - **an access key** for a dedicated, read-only IAM user (recommended
+     unless the hub runs on EC2). The hub stores it in
+     `<data>/aws-credentials.json` (mode 0600, included in hub backups like
+     the hub's TLS key). Replace or remove it there any time.
+   - **your Mac's signed-in session** (IAM Identity Center): the app pushes
+     temporary credentials, which the hub keeps in memory only and the app
+     renews about every hour. Discovery pauses when your Mac is off or the
+     session ends. Convenient for trying it out; not for a hub that should run
+     on its own.
+2. **Environment variables** of the hub: `AWS_ACCESS_KEY_ID`,
    `AWS_SECRET_ACCESS_KEY`, optionally `AWS_SESSION_TOKEN` (each also as
    `*_FILE`, e.g. for container secrets).
-2. **The EC2 instance role**, when the hub runs on EC2 (IMDSv2).
+3. **The EC2 instance role**, when the hub runs on EC2 (IMDSv2).
 
 Optionally, set a **role ARN** (and an **external ID**) in the app: the hub then
 assumes that role with the credentials above. Use this to reach other
 accounts, or to keep the hub's own role to `sts:AssumeRole` only.
+
+## AWS accounts on your Mac
+
+The app's vault also holds your AWS profiles (IAM Identity Center, access
+keys, or a role assumed from another profile), shared with the other admins of
+the hub. **Sign-in sessions are personal**: each Mac signs in for itself and
+keeps its session in its Keychain, never in the vault. The app renews the
+session, tells you before it ends, and **Sign In** opens your browser (your
+company's sign-in page, through AWS).
+
+With **Use with the AWS CLI**, the app adds those profiles to `~/.aws/config`
+(in a block it manages, after a backup) with
+
+```ini
+credential_process = "/Applications/Paddock.app/Contents/MacOS/paddock" aws credentials --profile NAME
+```
+
+so `aws`, Terraform and the SDKs use the session Paddock keeps. `paddock aws
+credentials` asks the running app over a socket only your user can open
+(`~/Library/Application Support/Paddock/aws.sock`), starts the app if needed,
+and waits while you sign in.
 
 ## The IAM policy
 
