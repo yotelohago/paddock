@@ -9,6 +9,9 @@
 #   scripts/lab.sh status           VMs and their agent service state
 #   scripts/lab.sh stop [name…]     stop VMs (keeps them)
 #   scripts/lab.sh destroy [name…]  delete VMs (asks first)
+#   scripts/lab.sh tailscale [name…]  join VMs to your tailnet (Tailscale's official
+#                                   installer; auth key from PADDOCK_TS_AUTHKEY_FILE,
+#                                   default ~/.config/paddock-dev/ts-authkey; never printed)
 #
 # Windows (opt-in, name it explicitly: scripts/lab.sh up paddock-windows):
 # Windows 11 ARM64 under QEMU (brew install qemu swtpm). Download the ISO
@@ -328,6 +331,47 @@ status() {
 
 stop() { for e in $(selected "$@"); do limactl stop $(field $e 1) 2>/dev/null || true; done; }
 
+# Joins VMs to the tailnet so the Mac reaches them (SSH, VNC, RDP) at their
+# 100.x address, like real machines elsewhere. Containers share their VM's.
+# The key is copied into the VM for `tailscale up` and deleted right after.
+tailscale() {
+  local key=${PADDOCK_TS_AUTHKEY_FILE:-$HOME/.config/paddock-dev/ts-authkey} e n kind
+  [[ -s $key ]] || { echo "!! no auth key at $key (a reusable key from the Tailscale admin console)"; return 1; }
+  for e in $(selected "$@"); do
+    n=$(field $e 1) kind=$(field $e 5)
+    [[ $(vm_status $n) == Running ]] || { echo "== $n is not running"; continue; }
+    echo "== $n: tailscale"
+    if [[ $kind == windows ]]; then
+      limactl copy "$key" $n:ts-authkey
+      winps $n <<PS
+\$ts = 'C:\\Program Files\\Tailscale\\tailscale.exe'
+if (-not (Test-Path \$ts)) {
+  Invoke-WebRequest https://pkgs.tailscale.com/stable/tailscale-setup-latest-arm64.msi -OutFile \$env:TEMP\\ts.msi
+  Start-Process msiexec -Wait -ArgumentList '/i', "\$env:TEMP\\ts.msi", '/qn', 'TS_UNATTENDEDMODE=always'
+}
+for (\$i = 0; \$i -lt 30 -and (Get-Service Tailscale -ErrorAction SilentlyContinue).Status -ne 'Running'; \$i++) { Start-Sleep 1 }
+Start-Sleep 3
+& \$ts up --unattended --hostname=$n "--auth-key=file:\$((Resolve-Path ts-authkey).Path)" 2>&1 | % { "\$_" }
+Remove-Item ts-authkey
+& \$ts ip -4
+PS
+      continue
+    fi
+    limactl copy "$key" $n:/tmp/ts-authkey
+    limactl shell $n sudo sh -eu -c '
+      chmod 600 /tmp/ts-authkey
+      if ! command -v tailscale >/dev/null; then
+        if command -v apk >/dev/null; then apk add -q tailscale >/tmp/ts-install.log 2>&1
+        else curl -fsSL https://tailscale.com/install.sh | sh >/tmp/ts-install.log 2>&1; fi
+      fi
+      if command -v rc-service >/dev/null; then rc-update add tailscale default >/dev/null 2>&1 || true; rc-service tailscale start >/dev/null 2>&1 || true
+      else systemctl enable --now tailscaled >/dev/null 2>&1 || true; fi
+      tailscale up --hostname="$1" --auth-key=file:/tmp/ts-authkey; rc=$?
+      rm -f /tmp/ts-authkey
+      tailscale ip -4; exit $rc' sh $n || echo "!! $n: tailscale failed (see /tmp/ts-install.log in the VM)"
+  done
+}
+
 destroy() {
   local names=($(for e in $(selected "$@"); do field $e 1; done))
   read -q "?Delete ${names[*]}? [y/N] " || { echo; exit 0; }
@@ -336,6 +380,6 @@ destroy() {
 
 cmd=${1:-}; shift || true
 case $cmd in
-  up|enroll|update|retrust|status|stop|destroy) $cmd "$@" ;;
+  up|enroll|update|retrust|status|stop|destroy|tailscale) $cmd "$@" ;;
   *) sed -n '2,21p' "$0"; exit 2 ;;
 esac
