@@ -31,8 +31,18 @@ that wrote it; nothing else is visible. Its content is two sealed parts:
   to, a label and fields (host, user, public key…). Readable while the vault
   is open.
 - `secret`: the private key or password. The app asks for Touch ID again to
-  reveal or copy it, and records the reveal in the hub's audit log (which
-  item, who, when; never the value).
+  reveal, copy or use it (loading a key into ssh-agent for an hour, through a
+  pipe, never a file), and records that in the hub's audit log (which item,
+  who, when; never the value).
+
+## More admin Macs
+
+A Mac without access adds a request to the document: its key-agreement
+public key, signed with its admin signing key. A Mac with the vault open
+checks the signature against that Mac's approved admin key and, after a
+person clicks Allow, wraps the vault key to it. Admin Macs removed from the
+hub lose their wrap on the next save (the vault key itself isn't changed: a
+removed Mac may still have copies of what it saw).
 
 Both are AES-256-GCM with a random nonce and the additional data
 `paddock.vault.item.v1|<vault id>|<item id>|<meta or secret>|<revision>`, so
