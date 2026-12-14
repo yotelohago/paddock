@@ -123,6 +123,30 @@
       "bufferMaxHours": 24,
       "bufferMaxMB": 10,
       "reconnectMaxSec": 60
-    }
+    },
+    "software": [
+      {
+        "name": "openssl",
+        "version": "3.0.15-1~deb12u1",
+        "source": "deb",
+        "arch": "arm64"
+      },
+      {
+        "name": "Safari",
+        "version": "18.2",
+        "source": "app",
+        "id": "com.apple.Safari"
+      }
+    ],
+    "localUsers": [
+      {
+        "name": "ops",
+        "uid": 1000,
+        "fullName": "Ops Team",
+        "home": "/home/ops",
+        "shell": "/bin/bash",
+        "admin": true
+      }
+    ]
   }
 }

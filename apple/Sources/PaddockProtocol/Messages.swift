@@ -386,12 +386,28 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var limaVMs: [LimaVM]?
     public var services: [ServiceInfo]?
     public var localUsers: [LocalUser]?
+    public var software: [Software]?
     public var readOnly: Bool?
     public var homebrew: Homebrew?
     public var agentConfig: AgentConfig?
     public var agentVersion: String
     public var collectedAt: Date
     public var errors: [String: String]
+}
+
+/// An installed package or application.
+public struct Software: Codable, Sendable, Hashable, Identifiable {
+    public var name: String
+    public var version: String
+    /// deb, rpm, apk, app, brew, cask or windows.
+    public var source: String
+    public var arch: String?
+    public var publisher: String?
+    /// macOS bundle identifier ("id" on the wire).
+    public var bundleId: String?
+    public var id: String { "\(source)/\(name)/\(version)" }
+
+    enum CodingKeys: String, CodingKey { case name, version, source, arch, publisher, bundleId = "id" }
 }
 
 /// A login account on the machine (root and regular users).

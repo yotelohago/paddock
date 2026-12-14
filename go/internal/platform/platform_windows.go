@@ -304,6 +304,7 @@ func (win) Collectors(opts Options) []Collector {
 		collector{"disks", defaultTimeout, collectDisksWindows},
 		collector{"interfaces", defaultTimeout, collectInterfaces},
 		collector{"services", defaultTimeout, collectServicesWindows},
+		softwareCollector(windowsSoftware),
 		collector{"networkMounts", defaultTimeout, collectNetworkMountsWindows},
 		collector{"virtualization", defaultTimeout, func(ctx context.Context, inv *protocol.Inventory) error {
 			inv.Arch = NormalizeArch(nativeArch())
