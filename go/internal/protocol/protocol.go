@@ -219,6 +219,8 @@ type Inventory struct {
 	AutoLoginUser            *string          `json:"autoLoginUser,omitempty"`
 	LimaVMs                  []LimaVM         `json:"limaVMs,omitempty"`
 	Services                 []ServiceInfo    `json:"services,omitempty"`
+	// RemoteDesktop: desktop servers on the machine (VNC, RDP) and their ports.
+	RemoteDesktop []RemoteDesktop `json:"remoteDesktop,omitempty"`
 	// Software: installed packages and applications (name, version, source).
 	Software []Software `json:"software,omitempty"`
 	// LocalUsers: login accounts (root and regular users), for choosing who
@@ -240,6 +242,12 @@ type Software struct {
 	Arch      string `json:"arch,omitempty"`
 	Publisher string `json:"publisher,omitempty"`
 	ID        string `json:"id,omitempty"` // macOS bundle id
+}
+
+// RemoteDesktop is a desktop server the machine offers.
+type RemoteDesktop struct {
+	Protocol string `json:"protocol"` // vnc | rdp
+	Port     int    `json:"port"`
 }
 
 // SoftwareMatch is one result of GET /api/v1/software: a machine with it.
@@ -565,6 +573,8 @@ type MachineSummary struct {
 	CPUCores             *int            `json:"cpuCores,omitempty"`
 	// ReadOnly: the agent can't run commands (built without a runner).
 	ReadOnly bool `json:"readOnly,omitempty"`
+	// RemoteDesktop: the machine's desktop servers (from its inventory).
+	RemoteDesktop []RemoteDesktop `json:"remoteDesktop,omitempty"`
 }
 
 type MachineDetail struct {

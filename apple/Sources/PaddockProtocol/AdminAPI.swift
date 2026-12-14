@@ -28,6 +28,8 @@ public struct MachineSummary: Codable, Sendable, Hashable {
     public var cpuCores: Int?
     /// Read-only agent: built without a command runner, refuses every command.
     public var readOnly: Bool?
+    /// Desktop servers the machine offers (VNC, RDP).
+    public var remoteDesktop: [RemoteDesktop]?
 
     public init(pendingUpdates: Int = 0, limaRunning: Int = 0, limaTotal: Int = 0, screenSharingEnabled: Bool? = nil,
                 remoteLoginEnabled: Bool? = nil, primaryIPv4: String? = nil, chip: String? = nil, modelIdentifier: String? = nil,

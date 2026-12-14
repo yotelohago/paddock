@@ -303,6 +303,7 @@ func (win) Collectors(opts Options) []Collector {
 		collector{"system", defaultTimeout, collectSystemWindows},
 		collector{"disks", defaultTimeout, collectDisksWindows},
 		collector{"interfaces", defaultTimeout, collectInterfaces},
+		remoteDesktopCollector(windowsRDP),
 		collector{"services", defaultTimeout, collectServicesWindows},
 		softwareCollector(windowsSoftware),
 		collector{"networkMounts", defaultTimeout, collectNetworkMountsWindows},

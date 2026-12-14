@@ -423,6 +423,31 @@
           }
         }
       }
+    },
+    "remoteDesktop": {
+      "type": "array",
+      "description": "desktop servers on the machine",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "protocol",
+          "port"
+        ],
+        "properties": {
+          "protocol": {
+            "enum": [
+              "vnc",
+              "rdp"
+            ]
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        }
+      }
     }
   }
 }
