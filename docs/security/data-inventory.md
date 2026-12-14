@@ -48,6 +48,7 @@ Power events (going to sleep, waking, shutting down) are sent when they happen.
 | Network interfaces | Name, IPv4 and IPv6 addresses (not link-local), MAC address, whether it's Tailscale or carries the default route |
 | Software updates | Pending OS updates: label, title, version, restart required |
 | Security settings | Disk encryption (FileVault/LUKS on), SIP (macOS), whether Screen Sharing / Remote Login (SSH) are enabled, auto-login user name (macOS) |
+| Local users | Login accounts only (root and regular users; not system or service accounts): name, uid, full name, home folder, shell, whether in an admin group. Used to choose who an SSH key is installed for |
 | Services | Every service's name, display name and state (systemd, OpenRC, launchd, Windows services), to choose which to watch |
 | Development tools (macOS) | Lima VMs (name, status, size), Homebrew (installed, number of outdated packages) |
 | Agent | Version, configuration (intervals, buffer size), read-only or not |

@@ -385,12 +385,24 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var autoLoginUser: String?
     public var limaVMs: [LimaVM]?
     public var services: [ServiceInfo]?
+    public var localUsers: [LocalUser]?
     public var readOnly: Bool?
     public var homebrew: Homebrew?
     public var agentConfig: AgentConfig?
     public var agentVersion: String
     public var collectedAt: Date
     public var errors: [String: String]
+}
+
+/// A login account on the machine (root and regular users).
+public struct LocalUser: Codable, Sendable, Hashable, Identifiable {
+    public var name: String
+    public var uid: Int
+    public var fullName: String?
+    public var home: String?
+    public var shell: String?
+    public var admin: Bool?
+    public var id: String { name }
 }
 
 public struct CommandAccepted: Codable, Sendable, Hashable {

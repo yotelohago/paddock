@@ -163,6 +163,7 @@ func (darwin) Collectors(opts Options) []Collector {
 		collector{"system", defaultTimeout, collectSystemDarwin},
 		collector{"disks", defaultTimeout, collectDisksDarwin},
 		collector{"interfaces", defaultTimeout, collectInterfaces},
+		collector{"localUsers", defaultTimeout, collectUsersDarwin},
 		collector{"services", defaultTimeout, collectServicesDarwin},
 		collector{"networkMounts", defaultTimeout, collectNetworkMountsDarwin},
 		collector{"virtualization", defaultTimeout, func(ctx context.Context, inv *protocol.Inventory) error {
