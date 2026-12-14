@@ -12,6 +12,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,6 +56,8 @@ type Server struct {
 	Tailnet Tailnet
 	// Offline: PADDOCK_OFFLINE is on (no Tailscale, no public mode).
 	Offline bool
+	// Version of this hub (the paddock binary).
+	Version string
 	// Vault stores the encrypted vault document (nil: not available).
 	Vault *VaultStore
 	// Backup streams an encrypted hub backup (nil: not available).
@@ -771,5 +776,15 @@ func (s *Server) agentAdminKeys(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) hubInfo(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"hubId": s.Commands.HubID, "fingerprint": s.Fingerprint, "publicURL": s.PublicURL, "adminKeys": s.Commands.ApprovedKeys(r.Context())})
+	info := map[string]any{"hubId": s.Commands.HubID, "fingerprint": s.Fingerprint, "publicURL": s.PublicURL, "adminKeys": s.Commands.ApprovedKeys(r.Context()),
+		"version": s.Version, "schemaVersion": store.SchemaVersion()}
+	if s.Vault != nil { // the data directory
+		if copies, _ := filepath.Glob(filepath.Join(s.Vault.Dir, "*.before-schema-*")); len(copies) > 0 {
+			sort.Strings(copies)
+			if fi, err := os.Stat(copies[len(copies)-1]); err == nil {
+				info["lastUpgradeCopyAt"] = fi.ModTime().UTC()
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, info)
 }
