@@ -4,8 +4,9 @@ Self-hosted fleet monitoring and remote commands for Macs and Linux machines.
 A small **agent** on each machine reports status and inventory to a **hub**
 that you run yourself. There's no cloud service in between and no telemetry.
 
-> **Status: pre-release.** It works end to end in development, but there are no
-> packages yet. Build from source. Interfaces may still change.
+> **Status: beta.** Packages for Linux, macOS and Windows are on
+> [GitHub Releases](https://github.com/yotelohago/paddock/releases). Interfaces
+> may still change before 1.0.
 
 ## What it does
 
@@ -37,8 +38,10 @@ that you run yourself. There's no cloud service in between and no telemetry.
 | `apple/` | Swift packages: `PaddockProtocol` (models) and `PaddockSigning` (Secure Enclave command signing) |
 | `scripts/` | Development loop, a real-systems lab (Lima VMs, Docker/Podman), protocol validation |
 
-The macOS admin app is a separate product built on this repository's protocol
-and Swift packages.
+The macOS admin app is a separate, closed-source product built on this
+repository's protocol and Swift packages. It's a free download: `Paddock-X.Y.Z.dmg`
+on each release (signed and notarized), or
+`brew install --cask yotelohago/tap/paddock`.
 
 ## Install
 
