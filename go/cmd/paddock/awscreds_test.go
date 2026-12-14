@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,9 @@ func fakeApp(t *testing.T, answer string) (string, chan string) {
 }
 
 func TestAWSCredentialsFromApp(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Paddock app's socket is macOS only")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	sock, got := fakeApp(t, `{"Version":1,"AccessKeyId":"ASIAEXAMPLE0000000","SecretAccessKey":"secretsecretsecret","SessionToken":"tok","Expiration":"2026-12-14T20:00:00Z"}`)
