@@ -15,7 +15,7 @@ let package = Package(
         // Admin signing key in the Secure Enclave (Touch ID) + batch/cancel signing.
         .target(name: "PaddockSigning", dependencies: ["PaddockProtocol"]),
         // The vault (SPEC §17): items encrypted on the admin Mac; the hub stores ciphertext only.
-        .target(name: "PaddockVault"),
+        .target(name: "PaddockVault", dependencies: ["PaddockProtocol"]),
         .testTarget(name: "PaddockProtocolTests", dependencies: ["PaddockProtocol"]),
         .testTarget(name: "PaddockVaultTests", dependencies: ["PaddockVault"]),
         .testTarget(name: "PaddockSigningTests", dependencies: ["PaddockSigning", "PaddockProtocol"]),

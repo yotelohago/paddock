@@ -100,6 +100,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/v1/tailscale/disable", s.admin(s.tailscaleDisable))
 	s.alarmRoutes(mux)
 	s.vaultRoutes(mux)
+	s.secretRoutes(mux)
 	s.adminDeviceRoutes(mux)
 	mux.Handle("POST /api/v1/hub/backup", s.admin(s.postBackup))
 	return logRequests(mux)

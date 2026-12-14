@@ -53,6 +53,7 @@ Power events (going to sleep, waking, shutting down) are sent when they happen.
 | Services | Every service's name, display name and state (systemd, OpenRC, launchd, Windows services), to choose which to watch |
 | Development tools (macOS) | Lima VMs (name, status, size), Homebrew (installed, number of outdated packages) |
 | Agent | Version, configuration (intervals, buffer size), read-only or not |
+| Machine secrets | The agent's two public keys for secrets, and per assigned secret: name, version, file path, when applied, any error. **Never the value** |
 
 ### Commands (only when an admin runs one)
 
@@ -67,7 +68,9 @@ Read-only agents never run commands; they only report "rejected: read-only".
 | Where (macOS / Linux / Windows) | What | Protection |
 |---|---|---|
 | `/Library/Application Support/Paddock` / `/etc/paddock`, `/var/lib/paddock` / `%ProgramData%\Paddock` | Configuration, the agent's token, the trusted admin keys, a buffer of heartbeats not yet delivered (default: 24 h or 10 MB), recently run command IDs (replay protection) | Owned by root / LocalSystem; directories 0700, files 0600; on Windows a protected ACL (SYSTEM and Administrators only) |
-| System log locations | The agent's own log | Never contains tokens |
+| Same folders | Two private keys for machine secrets; the latest encrypted bundle per assigned secret (so values come back after a reboot without the hub) | As above |
+| `/var/run/paddock/secrets` / `/run/paddock/secrets` / `%ProgramData%\Paddock\secrets` | Machine secrets you assigned, decrypted, one file each | Folder 0711 (root); each file 0400 owned by the user you chose; on Windows SYSTEM, Administrators and that user. Linux `/run` is RAM only and macOS clears `/var/run` at boot |
+| System log locations | The agent's own log | Never contains tokens or secret values |
 
 ## What the hub stores
 
@@ -84,6 +87,7 @@ One SQLite database plus its key, in its data directory (0700).
 | Admin Macs: public key, device name, approval state | Until removed |
 | Tokens (agent, admin, enrollment) | **Only as SHA-256 hashes**; the hub can't recover a token |
 | Watched services/files/ports states | In memory only |
+| Machine secrets: per machine and name, the admin-signed bundle and that machine's ciphertext | Until removed or the machine is deleted. **The hub can't decrypt them** |
 
 Encrypted backups (`paddock hub backup`, or Export Backup in the app) use
 scrypt and AES-256-GCM with a passphrase the hub never stores.

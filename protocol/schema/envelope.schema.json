@@ -41,7 +41,8 @@
         "alarm.changed",
         "adminKeys",
         "adminDevices.changed",
-        "watch"
+        "watch",
+        "secrets"
       ]
     },
     "id": {

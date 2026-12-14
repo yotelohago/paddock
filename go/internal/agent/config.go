@@ -34,23 +34,26 @@ func (c Config) InventoryInterval() time.Duration {
 type Paths struct {
 	ConfigFile string
 	StateDir   string // credentials, seq state, buffer (root-only)
+	// SecretsDir: where machine secrets are written (SPEC §26); a tmpfs on
+	// Linux and cleared at boot on macOS, so values don't persist on disk.
+	SecretsDir string
 }
 
 // DefaultPaths returns the system locations, or everything under dir when dir
 // is set (development: run unprivileged with --dir).
 func DefaultPaths(dir string) Paths {
 	if dir != "" {
-		return Paths{ConfigFile: filepath.Join(dir, "agent.json"), StateDir: filepath.Join(dir, "state")}
+		return Paths{ConfigFile: filepath.Join(dir, "agent.json"), StateDir: filepath.Join(dir, "state"), SecretsDir: filepath.Join(dir, "secrets")}
 	}
 	if runtime.GOOS == "windows" {
 		base := filepath.Join(programData(), "Paddock")
-		return Paths{ConfigFile: filepath.Join(base, "agent.json"), StateDir: filepath.Join(base, "state")}
+		return Paths{ConfigFile: filepath.Join(base, "agent.json"), StateDir: filepath.Join(base, "state"), SecretsDir: filepath.Join(base, "secrets")}
 	}
 	if runtime.GOOS == "darwin" {
 		base := "/Library/Application Support/Paddock"
-		return Paths{ConfigFile: filepath.Join(base, "agent.json"), StateDir: filepath.Join(base, "state")}
+		return Paths{ConfigFile: filepath.Join(base, "agent.json"), StateDir: filepath.Join(base, "state"), SecretsDir: "/var/run/paddock/secrets"}
 	}
-	return Paths{ConfigFile: "/etc/paddock/agent.json", StateDir: "/var/lib/paddock"}
+	return Paths{ConfigFile: "/etc/paddock/agent.json", StateDir: "/var/lib/paddock", SecretsDir: "/run/paddock/secrets"}
 }
 
 func programData() string {

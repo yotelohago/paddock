@@ -265,4 +265,21 @@ ALTER TABLE alarm_rules ADD COLUMN target TEXT;
 ALTER TABLE alarm_rules ADD COLUMN states TEXT;
 ALTER TABLE alarm_rules ADD COLUMN stall_sec INTEGER NOT NULL DEFAULT 0;
 `,
+	// 8: M12 machine secrets (SPEC §26): the latest admin-signed bundle per
+	// machine and name, with that machine's ciphertext. The hub can't read
+	// values; meta holds the non-secret destination fields for the app.
+	`
+CREATE TABLE machine_secrets (
+	machine_id  TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	name        TEXT NOT NULL,
+	version     INTEGER NOT NULL,
+	removed     INTEGER NOT NULL DEFAULT 0,
+	bundle      TEXT NOT NULL,
+	ciphertext  TEXT,
+	meta        TEXT NOT NULL,
+	actor       TEXT NOT NULL,
+	updated_at  INTEGER NOT NULL,
+	PRIMARY KEY (machine_id, name)
+);
+`,
 }

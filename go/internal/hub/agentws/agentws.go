@@ -352,6 +352,7 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		}
 		go h.Commands.DeliverQueued(context.WithoutCancel(ctx), id)
 		h.SendWatch(ctx, id)
+		h.SendSecrets(ctx, id)
 		return nil
 
 	case protocol.TypeHeartbeat:
@@ -538,6 +539,34 @@ func (h *Handler) SendWatch(ctx context.Context, machineID string) {
 	}
 	// Sent even when empty, so an agent whose last rule was deleted stops reporting.
 	h.Send(machineID, protocol.TypeWatch, w)
+}
+
+// SendSecrets sends a connected agent every machine secret held for it
+// (SPEC §26), in messages of at most ~2 MB (agents read up to 4 MB).
+// Agents that predate machine secrets ignore the message.
+func (h *Handler) SendSecrets(ctx context.Context, machineID string) {
+	rows, err := h.Store.ListMachineSecrets(ctx, machineID)
+	if err != nil {
+		slog.Error("machine secrets", "machine", machineID, "err", err)
+		return
+	}
+	var batch []protocol.SecretDelivery
+	size := 0
+	flush := func() {
+		if len(batch) > 0 {
+			h.Send(machineID, protocol.TypeSecrets, protocol.Secrets{Deliveries: batch})
+		}
+		batch, size = nil, 0
+	}
+	for _, m := range rows {
+		n := len(m.Bundle.Payload) + len(m.Ciphertext) + 512
+		if size+n > 2<<20 {
+			flush()
+		}
+		batch = append(batch, protocol.SecretDelivery{Bundle: m.Bundle, Ciphertext: m.Ciphertext})
+		size += n
+	}
+	flush()
 }
 
 func (h *Handler) publishMachine(ctx context.Context, m store.Machine) {

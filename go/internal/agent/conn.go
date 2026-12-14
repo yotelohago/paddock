@@ -223,6 +223,11 @@ func (a *Agent) readLoop(ctx context.Context, s *session) error {
 			if json.Unmarshal(env.Payload, &c) == nil {
 				go a.handleCancel(c)
 			}
+		case protocol.TypeSecrets:
+			var m protocol.Secrets
+			if json.Unmarshal(env.Payload, &m) == nil {
+				go a.handleSecrets(ctx, m)
+			}
 		case protocol.TypeAdminKeys:
 			var u protocol.AdminKeysUpdate
 			if json.Unmarshal(env.Payload, &u) == nil {
@@ -302,6 +307,7 @@ func (a *Agent) inventoryLoop(ctx context.Context, s *session) {
 		inv := CollectInventory(ctx, a.collectors)
 		cfg := a.Config.AgentConfig
 		inv.AgentConfig = &cfg
+		a.decorateInventory(&inv)
 		if ctx.Err() != nil {
 			return
 		}

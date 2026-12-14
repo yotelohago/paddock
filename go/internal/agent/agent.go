@@ -58,6 +58,8 @@ type Agent struct {
 	replay *replayCache
 	run    *runner
 	runCtx context.Context // agent lifetime: commands survive reconnects
+	// secrets: machine secrets (SPEC §26); nil when unavailable or read-only.
+	secrets *secretStore
 }
 
 type outMsg struct {
@@ -110,6 +112,7 @@ func signal(ch chan struct{}) {
 func (a *Agent) Run(ctx context.Context) error {
 	defer a.Buffer.Close()
 	a.runCtx = ctx
+	a.initSecrets()
 	a.Log.Info("agent starting", "version", Version, "hub", a.Config.HubURL, "agentId", a.Creds.AgentID,
 		"epoch", a.Buffer.Epoch(), "lastSeq", a.Buffer.LastSeq())
 	var wg sync.WaitGroup

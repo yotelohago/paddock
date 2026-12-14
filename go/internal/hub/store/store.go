@@ -202,6 +202,29 @@ type Store interface {
 	ListAlarmEvents(ctx context.Context, machineID string, limit int) ([]protocol.AlarmEvent, error)
 	PruneAlarmEvents(ctx context.Context, before time.Time) error
 
+	// Machine secrets (SPEC §26). PutMachineSecret stores only a newer
+	// version than the one held and reports whether it did.
+	PutMachineSecret(ctx context.Context, m MachineSecret) (bool, error)
+	// ListMachineSecrets: one machine's, or all when machineID is "".
+	ListMachineSecrets(ctx context.Context, machineID string) ([]MachineSecret, error)
+
 	Ping(ctx context.Context) error
 	Close() error
+}
+
+// MachineSecret is a stored delivery: signed bundle, this machine's
+// ciphertext, and the non-secret fields for listing.
+type MachineSecret struct {
+	MachineID  string
+	Name       string
+	Version    int64
+	Removed    bool
+	Bundle     protocol.Signed
+	Ciphertext string
+	Format     string
+	EnvName    string
+	Owner      string
+	Restart    string
+	Actor      string
+	UpdatedAt  time.Time
 }
