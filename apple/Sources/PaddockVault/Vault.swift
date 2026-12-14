@@ -206,6 +206,29 @@ public struct UnlockedVault: Sendable {
         document.updatedAt = max(document.updatedAt, other.updatedAt)
     }
 
+    /// Restores from an export of the same vault (opened with its recovery
+    /// key): items the file has that are deleted or missing here come back,
+    /// and items newer in the file replace older ones here; items changed
+    /// here since the export keep their newer version. Unlike `merge`, a
+    /// deletion doesn't beat the file: restoring is the point. Returns the
+    /// ids restored or updated.
+    @discardableResult
+    public mutating func restore(from file: UnlockedVault, by keyId: String, now: Date = .now) throws -> [String] {
+        guard file.document.vaultId == document.vaultId else { throw VaultError.malformed("a different vault") }
+        var changed: [String] = []
+        for r in file.document.items where r.deleted != true {
+            let mine = document.items.first { $0.id == r.id }
+            let restore = mine == nil || mine?.deleted == true || (mine!.revision < r.revision)
+            guard restore else { continue }
+            var item = try file.item(id: r.id)!
+            item.secret = try file.revealSecret(id: r.id)
+            // put() bumps past the current revision (tombstone included).
+            try put(item, by: keyId, now: now)
+            changed.append(r.id)
+        }
+        return changed
+    }
+
     // MARK: wraps
 
     /// Wraps VK to an admin Mac's key-agreement key (its own, or another
