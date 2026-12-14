@@ -19,7 +19,7 @@ final class VaultTests: XCTestCase {
         var (v, _) = try newVault()
         let key = VaultItem(kind: .sshKey, machineId: "m1",
                             meta: .init(label: "deploy", fields: ["type": "ed25519", "publicKey": "ssh-ed25519 AAAA… deploy"]),
-                            secret: "-----BEGIN OPENSSH PRIVATE KEY-----\n…")
+                            secret: "(placeholder private key)")
         try v.put(key, by: "kA")
         // Nothing readable in the stored document.
         let json = String(decoding: try JSONEncoder().encode(v.document), as: UTF8.self)
