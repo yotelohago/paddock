@@ -41,6 +41,8 @@ const usage = `usage:
   paddock agent trust reset --admin-keys ID   recovery: trust only these admin keys (from this machine's hub)
   paddock agent service install|uninstall|start|stop|status   (Windows, macOS) install and manage the agent service
       macOS: install [--hub URL --token T …] also enrolls; uninstall [--forget] also drops the enrollment
+  paddock mcp --hub URL [--hub-fingerprint FP | --hub-ca system|FILE] [--token-file F]
+                                        stdio MCP bridge to the hub's /mcp for LLM clients (token: mt_…)
   paddock version
 
 --dir keeps config and state under D (development, unprivileged).
@@ -88,6 +90,10 @@ func main() {
 	case "agent service":
 		err = agentService(os.Args[3:])
 	default:
+		if os.Args[1] == "mcp" {
+			err = mcpBridge(ctx, os.Args[2:])
+			break
+		}
 		if os.Args[1] == "version" {
 			if agent.ReadOnly {
 				fmt.Println("paddock", agent.Version, "(read-only agent: no command runner)")

@@ -43,6 +43,7 @@ admin key, so the hub can't add its own.
 | **Has an admin's Mac** | With the user's password or fingerprint: run commands, like the admin | Sign without Touch ID / password; export the Secure Enclave key | Remove that admin device (another admin re-signs the key set); FileVault and MDM on admin Macs |
 | **Steals an enrollment token** | Enroll a machine of their own until the token expires or is used up | Get commands run anywhere | Single-use, short-lived tokens; new machines are visible in the list and audit log |
 | **Steals the static admin token** (only if `PADDOCK_ADMIN_TOKEN` is set) | Read data and change settings and alarm rules | Sign commands | Leave it unset (pairing doesn't need it); refused in public mode |
+| **Steals an MCP token** (only if `PADDOCK_MCP=on`) | Read what the token's scopes allow (machines, inventory, history, commands, audit), 60 requests a minute | Run commands, change settings, read the vault or machine secrets | Off by default; scoped, expiring tokens; revoke in the app; every call in the audit log ([LLM access](../mcp.md)) |
 | **Ships a malicious update of Paddock** | — | — | Checksums and SBOMs per release; code signing being set up; pin a version for rollouts |
 
 ## Residual risks, stated plainly
