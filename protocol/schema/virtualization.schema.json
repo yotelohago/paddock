@@ -10,7 +10,7 @@
     "type"
   ],
   "additionalProperties": false,
-  "description": "How the system runs (SPEC \u00a716.2)",
+  "description": "How the system runs (SPEC §16.2)",
   "properties": {
     "type": {
       "enum": [
@@ -25,14 +25,22 @@
         "string",
         "null"
       ],
-      "description": "apple-virtualization | kvm | qemu | vmware | virtualbox | hyperv | xen | parallels | docker | podman | lxc | wsl | containerd | \u2026"
+      "description": "apple-virtualization | kvm | qemu | vmware | virtualbox | hyperv | xen | parallels | docker | podman | lxc | wsl | containerd | …"
     },
     "cloud": {
       "type": [
         "string",
         "null"
       ],
-      "description": "aws | gcp | azure | \u2026 (cloud the system runs in, if any)"
+      "description": "aws | gcp | azure | … (cloud the system runs in, if any)"
+    },
+    "instanceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^i-[0-9a-f]{8,17}$",
+      "description": "EC2 instance id from the board asset tag (no network call)"
     }
   }
 }

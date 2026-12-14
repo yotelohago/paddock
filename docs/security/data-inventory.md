@@ -53,6 +53,7 @@ Power events (going to sleep, waking, shutting down) are sent when they happen.
 | Services | Every service's name, display name and state (systemd, OpenRC, launchd, Windows services), to choose which to watch |
 | Development tools (macOS) | Lima VMs (name, status, size), Homebrew (installed, number of outdated packages) |
 | Agent | Version, configuration (intervals, buffer size), read-only or not |
+| Cloud instance | On EC2: the instance ID, read from the machine's board asset tag (no network call) |
 | Machine secrets | The agent's two public keys for secrets, and per assigned secret: name, version, file path, when applied, any error. **Never the value** |
 
 ### Commands (only when an admin runs one)
@@ -88,6 +89,7 @@ One SQLite database plus its key, in its data directory (0700).
 | Tokens (agent, admin, enrollment) | **Only as SHA-256 hashes**; the hub can't recover a token |
 | Watched services/files/ports states | In memory only |
 | Machine secrets: per machine and name, the admin-signed bundle and that machine's ciphertext | Until removed or the machine is deleted. **The hub can't decrypt them** |
+| AWS connection (only if turned on): regions, role ARN, external ID (`aws.json`); the latest list of EC2 instances in memory | Until changed. No AWS keys: credentials come from the hub's environment or instance role ([AWS](../aws.md)) |
 
 Encrypted backups (`paddock hub backup`, or Export Backup in the app) use
 scrypt and AES-256-GCM with a passphrase the hub never stores.

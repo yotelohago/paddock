@@ -301,8 +301,10 @@ public struct Virtualization: Codable, Sendable, Hashable {
     public var type: String // physical | vm | container | unknown
     public var technology: String?
     public var cloud: String?
-    public init(type: String, technology: String? = nil, cloud: String? = nil) {
-        self.type = type; self.technology = technology; self.cloud = cloud
+    /// EC2 instance id (from the board asset tag).
+    public var instanceId: String?
+    public init(type: String, technology: String? = nil, cloud: String? = nil, instanceId: String? = nil) {
+        self.type = type; self.technology = technology; self.cloud = cloud; self.instanceId = instanceId
     }
 }
 

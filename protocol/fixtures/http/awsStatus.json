@@ -1,0 +1,35 @@
+{
+  "settings": {
+    "enabled": true,
+    "regions": [
+      "us-east-1"
+    ]
+  },
+  "available": true,
+  "credentialSource": "instance role",
+  "account": "123456789012",
+  "arn": "arn:aws:sts::123456789012:assumed-role/paddock-hub/i-0000000000000000a",
+  "lastRefresh": "2026-12-14T00:00:00Z",
+  "instances": [
+    {
+      "instanceId": "i-0000000000000000a",
+      "region": "us-east-1",
+      "name": "web-1",
+      "state": "running",
+      "type": "t4g.small",
+      "arch": "arm64",
+      "platform": "Linux/UNIX",
+      "privateIp": "10.0.1.5",
+      "launchTime": "2026-12-01T00:00:00Z",
+      "ssmStatus": "Online",
+      "ssmAgentVersion": "3.3.0",
+      "machineId": "01JEKZ0000000000000000M001"
+    },
+    {
+      "instanceId": "i-0000000000000000b",
+      "region": "us-east-1",
+      "state": "stopped",
+      "privateIp": "10.0.1.6"
+    }
+  ]
+}

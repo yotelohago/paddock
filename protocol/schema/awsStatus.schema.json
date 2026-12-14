@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "awsStatus.schema.json",
+  "title": "GET /api/v1/aws: settings, connection state and discovered EC2 instances",
+  "type": "object",
+  "required": [
+    "settings",
+    "available",
+    "instances"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "settings": {
+      "$ref": "awsSettings.schema.json"
+    },
+    "available": {
+      "type": "boolean"
+    },
+    "credentialSource": {
+      "type": "string"
+    },
+    "account": {
+      "type": "string"
+    },
+    "arn": {
+      "type": "string"
+    },
+    "lastRefresh": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "error": {
+      "type": "string"
+    },
+    "regionErrors": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "instances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "instanceId",
+          "region",
+          "state"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "instanceId": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "arch": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "privateIp": {
+            "type": "string"
+          },
+          "publicIp": {
+            "type": "string"
+          },
+          "imageId": {
+            "type": "string"
+          },
+          "launchTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ssmStatus": {
+            "type": "string"
+          },
+          "ssmAgentVersion": {
+            "type": "string"
+          },
+          "machineId": {
+            "type": "string",
+            "description": "the enrolled machine running on this instance"
+          }
+        }
+      }
+    }
+  }
+}

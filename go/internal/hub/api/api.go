@@ -25,6 +25,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/clock"
 	"github.com/yotelohago/paddock/go/internal/hub/agentws"
 	"github.com/yotelohago/paddock/go/internal/hub/auth"
+	"github.com/yotelohago/paddock/go/internal/hub/aws"
 	"github.com/yotelohago/paddock/go/internal/hub/backup"
 	"github.com/yotelohago/paddock/go/internal/hub/commands"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
@@ -58,6 +59,8 @@ type Server struct {
 	Offline bool
 	// Version of this hub (the paddock binary).
 	Version string
+	// AWS is the read-only AWS discovery (nil: not available).
+	AWS *aws.Service
 	// Vault stores the encrypted vault document (nil: not available).
 	Vault *VaultStore
 	// Backup streams an encrypted hub backup (nil: not available).
@@ -101,6 +104,7 @@ func (s *Server) Routes() http.Handler {
 	s.alarmRoutes(mux)
 	s.vaultRoutes(mux)
 	s.secretRoutes(mux)
+	s.awsRoutes(mux)
 	s.adminDeviceRoutes(mux)
 	mux.Handle("POST /api/v1/hub/backup", s.admin(s.postBackup))
 	return logRequests(mux)

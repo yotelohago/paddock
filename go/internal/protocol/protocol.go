@@ -167,6 +167,9 @@ type Virtualization struct {
 	Type       string  `json:"type"` // physical | vm | container | unknown
 	Technology *string `json:"technology,omitempty"`
 	Cloud      *string `json:"cloud,omitempty"`
+	// InstanceID: the cloud instance (EC2 "i-…", from the board asset tag;
+	// no network call), to match the machine with cloud discovery.
+	InstanceID *string `json:"instanceId,omitempty"`
 }
 
 type SoftwareUpdate struct {

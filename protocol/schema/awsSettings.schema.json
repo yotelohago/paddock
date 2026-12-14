@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "awsSettings.schema.json",
+  "title": "The hub's read-only AWS connection (SPEC §18). No secrets: credentials come from the hub's environment or EC2 instance role.",
+  "type": "object",
+  "required": [
+    "enabled",
+    "regions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "enabled": {
+      "type": "boolean"
+    },
+    "regions": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z]{2}(-[a-z]+)+-\\d{1,2}$"
+      }
+    },
+    "roleArn": {
+      "type": "string",
+      "pattern": "^arn:aws[a-z-]*:iam::\\d{12}:role/.+$"
+    },
+    "externalId": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 1224
+    }
+  }
+}

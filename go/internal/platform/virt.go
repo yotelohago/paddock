@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
@@ -17,6 +18,7 @@ type VirtFacts struct {
 	ProductName     string // /sys/class/dmi/id/product_name
 	BiosVendor      string // /sys/class/dmi/id/bios_vendor
 	ChassisAssetTag string // /sys/class/dmi/id/chassis_asset_tag
+	BoardAssetTag   string // /sys/class/dmi/id/board_asset_tag (EC2 Nitro: the instance id)
 	HypervisorUUID  string // /sys/hypervisor/uuid (Xen-based EC2)
 }
 
@@ -30,13 +32,15 @@ var detectVirtNames = map[string]string{
 
 const azureAssetTag = "7783-7084-3265-9085-8269-3286-77"
 
+var ec2InstanceRe = regexp.MustCompile(`^i-[0-9a-f]{8,17}$`)
+
 func ptr(s string) *string { return &s }
 
 func clean(s string) string { return strings.TrimSpace(s) }
 
 // ClassifyLinux decides physical / vm / container, the technology and the cloud.
-func ClassifyLinux(f VirtFacts) protocol.Virtualization {
-	v := protocol.Virtualization{Type: "physical"}
+func ClassifyLinux(f VirtFacts) (v protocol.Virtualization) {
+	v = protocol.Virtualization{Type: "physical"}
 	vendor, product := clean(f.SysVendor), clean(f.ProductName)
 	lv, lp, lb := strings.ToLower(vendor), strings.ToLower(product), strings.ToLower(clean(f.BiosVendor))
 
@@ -49,6 +53,18 @@ func ClassifyLinux(f VirtFacts) protocol.Virtualization {
 	case clean(f.ChassisAssetTag) == azureAssetTag:
 		v.Cloud = ptr("azure")
 	}
+
+	// EC2 (Nitro) puts the instance id in the board asset tag. A container
+	// on the instance isn't the instance, so it's set below for VMs only.
+	ec2ID := ""
+	if v.Cloud != nil && *v.Cloud == "aws" && ec2InstanceRe.MatchString(clean(f.BoardAssetTag)) {
+		ec2ID = clean(f.BoardAssetTag)
+	}
+	defer func() {
+		if ec2ID != "" && v.Type != "container" {
+			v.InstanceID = ptr(ec2ID)
+		}
+	}()
 
 	// Containers first: a container on a VM is still a container.
 	if c := clean(f.DetectContainer); c != "" && c != "none" {
