@@ -144,6 +144,15 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(try v.restore(from: file, by: "kA"), [])
     }
 
+    func testNewRecoveryKeyRetiresTheOldOne() throws {
+        var (v, old) = try newVault()
+        let new = RecoveryKey.generate()
+        try v.setRecoveryKey(new)
+        XCTAssertNoThrow(try UnlockedVault.unlock(v.document, recoveryKey: new))
+        XCTAssertThrowsError(try UnlockedVault.unlock(v.document, recoveryKey: old))
+        XCTAssertEqual(v.document.wraps.filter { $0.kind == .recovery }.count, 1)
+    }
+
     func testRecoveryKeyText() throws {
         let rk = RecoveryKey.generate()
         XCTAssertEqual(rk.groups.count, 13)
