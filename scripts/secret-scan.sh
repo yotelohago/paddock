@@ -12,10 +12,10 @@
 set -eu
 
 # Content patterns (extended regex).
-PATTERNS='tskey-[a-z]+-[A-Za-z0-9]{6,}|(^|[^A-Za-z0-9])(AKIA|ASIA)[A-Z0-9]{16}([^A-Za-z0-9]|$)|aws_secret_access_key[[:space:]]*=[[:space:]]*[A-Za-z0-9/+=]{30,}|aws_session_token[[:space:]]*=[[:space:]]*[A-Za-z0-9/+=]{100,}|^[[:space:]]*-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xox[abprs]-[A-Za-z0-9-]{10,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|^[[:space:]]*-----BEGIN PGP PRIVATE KEY BLOCK-----'
+PATTERNS='tskey-[a-z]+-[A-Za-z0-9]{6,}|(^|[^A-Za-z0-9])(AKIA|ASIA)[A-Z0-9]{16}([^A-Za-z0-9]|$)|aws_secret_access_key[[:space:]]*=[[:space:]]*[A-Za-z0-9/+=]{30,}|aws_session_token[[:space:]]*=[[:space:]]*[A-Za-z0-9/+=]{100,}|^[[:space:]]*-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xox[abprs]-[A-Za-z0-9-]{10,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|^[[:space:]]*-----BEGIN PGP PRIVATE KEY BLOCK-----|^PuTTY-User-Key-File'
 ALLOW='secret-scan:allow|(AKIA|ASIA)[A-Z0-9]*EXAMPLE|EXAMPLEKEY'
 # File names that never belong in git.
-BADNAMES='(^|/)(id_rsa|id_ecdsa|id_ed25519|id_dsa)$|authkey|auth-key|(^|/)\.env(\..*)?$|\.(p12|pfx|keychain|mobileprovision)$|(^|/)credentials(\.json)?$|(^|/)aws-credentials\.json$|(^|/)vault\.json$|(^|/)hub-tls\.key$|\.key$'
+BADNAMES='(^|/)(id_rsa|id_ecdsa|id_ed25519|id_dsa)$|authkey|auth-key|(^|/)\.env(\..*)?$|\.(p12|pfx|jks|keystore|keychain|mobileprovision)$|(^|/)credentials(\.json)?$|(^|/)aws-credentials\.json$|(^|/)vault\.json$|(^|/)hub-tls\.key$|\.key$'
 
 report() { echo "secret-scan: $*"; }
 
