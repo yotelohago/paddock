@@ -150,8 +150,17 @@ public enum CommandSigning {
 
     /// Signs several batches (one per hub) with a single prompt.
     public static func signAll(_ batches: [BatchPayload], with signer: AdminSigner, reason: String) async throws -> [Signed] {
+        try await signAllPayloads(batches, signer: signer, reason: reason)
+    }
+
+    /// Signs several machine-secret bundles with a single prompt.
+    public static func signAll(_ secrets: [SecretPayload], with signer: AdminSigner, reason: String) async throws -> [Signed] {
+        try await signAllPayloads(secrets, signer: signer, reason: reason)
+    }
+
+    private static func signAllPayloads<T: Encodable>(_ values: [T], signer: AdminSigner, reason: String) async throws -> [Signed] {
         let enc = PaddockJSON.makeEncoder()
-        let bytes = try batches.map { try enc.encode($0) }
+        let bytes = try values.map { try enc.encode($0) }
         let sigs = try await signer.signAll(bytes, reason: reason)
         return zip(bytes, sigs).map { Signed(payload: $0.base64EncodedString(), keyId: signer.keyId, signature: $1.base64EncodedString()) }
     }
