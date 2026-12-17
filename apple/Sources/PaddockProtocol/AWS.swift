@@ -27,6 +27,8 @@ public struct AWSInstance: Codable, Sendable, Hashable, Identifiable {
     /// Session Manager ping status (Online, ConnectionLost, Inactive); nil: not managed by SSM.
     public var ssmStatus: String?
     public var ssmAgentVersion: String?
+    /// The OS Session Manager reports ("Ubuntu 24.04", "Amazon Linux 2023").
+    public var osName: String?
     /// The enrolled machine running on this instance.
     public var machineId: String?
     public var id: String { instanceId }

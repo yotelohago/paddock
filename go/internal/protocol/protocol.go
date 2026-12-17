@@ -513,13 +513,41 @@ type EnrollmentTokenRequest struct {
 	Uses             int     `json:"uses"`
 	ExpiresInHours   int     `json:"expiresInHours"`
 	ReplaceMachineID *string `json:"replaceMachineId,omitempty"`
+	// Label names a long-lived token (a launch template, a golden image) so
+	// admins can find and revoke it.
+	Label *string `json:"label,omitempty"`
 }
 
+// Enrollment token limits: a token for a launch template or golden image
+// may live a year and enroll many machines; revoke it when it leaks.
+const (
+	MaxEnrollmentTokenUses  = 100000
+	MaxEnrollmentTokenHours = 24 * 366
+	MaxEnrollmentLabelLen   = 80
+)
+
 type EnrollmentTokenResponse struct {
+	// ID is the token's public id (between the et_ prefix and the dot), for revoking.
+	ID               string    `json:"id,omitempty"`
 	Token            string    `json:"token"`
 	Uses             int       `json:"uses"`
 	ExpiresAt        time.Time `json:"expiresAt"`
 	ReplaceMachineID *string   `json:"replaceMachineId,omitempty"`
+	Label            *string   `json:"label,omitempty"`
+}
+
+// EnrollmentTokenInfo is GET /api/v1/enrollment-tokens: a token that can
+// still enroll machines (never its secret).
+type EnrollmentTokenInfo struct {
+	ID               string     `json:"id"`
+	Label            *string    `json:"label,omitempty"`
+	UsesRemaining    int        `json:"usesRemaining"`
+	Used             int        `json:"used"`
+	ExpiresAt        time.Time  `json:"expiresAt"`
+	CreatedAt        time.Time  `json:"createdAt"`
+	CreatedBy        *string    `json:"createdBy,omitempty"`
+	LastUsedAt       *time.Time `json:"lastUsedAt,omitempty"`
+	ReplaceMachineID *string    `json:"replaceMachineId,omitempty"`
 }
 
 // Machine is the admin API view of a machine (machine.schema.json).

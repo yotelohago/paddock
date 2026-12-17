@@ -209,19 +209,38 @@ public struct EnrollResponse: Codable, Sendable, Hashable {
 }
 
 public struct EnrollmentTokenRequest: Codable, Sendable, Hashable {
+    public static let maxUses = 100_000, maxHours = 24 * 366, maxLabel = 80
     public var uses: Int
     public var expiresInHours: Int
     /// Bind the token to an existing machine: the new installation takes over its record.
     public var replaceMachineId: String?
-    public init(uses: Int, expiresInHours: Int, replaceMachineId: String? = nil) {
-        self.uses = uses; self.expiresInHours = expiresInHours; self.replaceMachineId = replaceMachineId
+    /// Names a long-lived token (a launch template, a golden image) so admins can find and revoke it.
+    public var label: String?
+    public init(uses: Int, expiresInHours: Int, replaceMachineId: String? = nil, label: String? = nil) {
+        self.uses = uses; self.expiresInHours = expiresInHours; self.replaceMachineId = replaceMachineId; self.label = label
     }
 }
 
 public struct EnrollmentTokenResponse: Codable, Sendable, Hashable {
+    /// The token's public id, for revoking (older hubs don't send it).
+    public var id: String?
     public var token: String
     public var uses: Int
     public var expiresAt: Date
+    public var replaceMachineId: String?
+    public var label: String?
+}
+
+/// A token that can still enroll machines (GET /api/v1/enrollment-tokens; never its secret).
+public struct EnrollmentTokenInfo: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var label: String?
+    public var usesRemaining: Int
+    public var used: Int
+    public var expiresAt: Date
+    public var createdAt: Date
+    public var createdBy: String?
+    public var lastUsedAt: Date?
     public var replaceMachineId: String?
 }
 

@@ -320,4 +320,13 @@ CREATE TABLE mcp_proposals (
 );
 CREATE INDEX mcp_proposals_status ON mcp_proposals(status, created_at);
 `,
+	// 11: long-lived enrollment tokens (launch templates, golden images;
+	// approved 2026-12-17): a label, who made it, and how often it was used,
+	// so admins can find and revoke them.
+	`
+ALTER TABLE enrollment_tokens ADD COLUMN label TEXT;
+ALTER TABLE enrollment_tokens ADD COLUMN created_by TEXT;
+ALTER TABLE enrollment_tokens ADD COLUMN used INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE enrollment_tokens ADD COLUMN last_used_at INTEGER;
+`,
 }

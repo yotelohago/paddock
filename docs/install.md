@@ -86,6 +86,11 @@ sudo paddock agent enroll --hub https://hub.example:8080 --token et_… --hub-fi
 sudo systemctl enable --now paddock-agent  # Alpine: rc-update add paddock-agent default && rc-service paddock-agent start
 ```
 
+Enrollment tokens from Add Machine are short-lived. For images and launch
+templates that enroll machines over months, create a **named token** (up to
+a year, up to 100,000 machines) and revoke it when you're done; see
+[AWS → Launch templates](aws.md#launch-templates-and-auto-scaling).
+
 **Unattended** (Ansible, cloud-init, golden images): write
 `/etc/paddock/enroll.env` before installing the package; it enrolls and
 starts the agent, then deletes the file (the token is single-use):

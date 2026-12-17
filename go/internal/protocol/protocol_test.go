@@ -84,6 +84,8 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &EnrollmentTokenRequest{}
 			case "enrollmentTokenResponse":
 				v = &EnrollmentTokenResponse{}
+			case "enrollmentTokenInfo":
+				v = &EnrollmentTokenInfo{}
 			case "machine":
 				v = &Machine{}
 			case "machineDetail":

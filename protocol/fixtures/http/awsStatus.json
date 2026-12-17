@@ -23,6 +23,7 @@
       "launchTime": "2026-12-01T00:00:00Z",
       "ssmStatus": "Online",
       "ssmAgentVersion": "3.3.0",
+      "osName": "Ubuntu 24.04",
       "machineId": "01JEKZ0000000000000000M001"
     },
     {

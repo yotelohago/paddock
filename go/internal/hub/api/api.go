@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/coder/websocket"
 
@@ -90,6 +91,8 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/v1/machines/{id}/status-history", s.admin(s.statusHistory))
 	mux.Handle("POST /api/v1/machines/{id}/merge", s.admin(s.mergeMachine))
 	mux.Handle("POST /api/v1/enrollment-tokens", s.admin(s.createEnrollmentToken))
+	mux.Handle("GET /api/v1/enrollment-tokens", s.admin(s.listEnrollmentTokens))
+	mux.Handle("DELETE /api/v1/enrollment-tokens/{id}", s.admin(s.revokeEnrollmentToken))
 	mux.Handle("GET /api/v1/events", s.admin(s.events))
 	mux.Handle("POST /api/v1/commands", s.admin(s.createCommands))
 	mux.Handle("GET /api/v1/commands", s.admin(s.listCommands))
@@ -207,6 +210,18 @@ func (s *Server) createEnrollmentToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "uses and expiresInHours must be >= 1")
 		return
 	}
+	if req.Uses > protocol.MaxEnrollmentTokenUses || req.ExpiresInHours > protocol.MaxEnrollmentTokenHours {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("at most %d uses and %d hours", protocol.MaxEnrollmentTokenUses, protocol.MaxEnrollmentTokenHours))
+		return
+	}
+	if req.Label != nil {
+		l := strings.TrimSpace(*req.Label)
+		if l == "" || len(l) > protocol.MaxEnrollmentLabelLen || strings.ContainsFunc(l, unicode.IsControl) {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("label: 1-%d characters, no control characters", protocol.MaxEnrollmentLabelLen))
+			return
+		}
+		req.Label = &l
+	}
 	if req.ReplaceMachineID != nil {
 		if _, err := s.Store.GetMachine(r.Context(), *req.ReplaceMachineID); err != nil {
 			writeError(w, http.StatusBadRequest, "replaceMachineId: machine not found")
@@ -218,11 +233,58 @@ func (s *Server) createEnrollmentToken(w http.ResponseWriter, r *http.Request) {
 	tok, rec := auth.NewToken(auth.PrefixEnrollment)
 	rec.CreatedAt = now
 	exp := now.Add(time.Duration(req.ExpiresInHours) * time.Hour)
-	if err := s.Store.CreateEnrollmentToken(r.Context(), store.EnrollmentToken{TokenRecord: rec, UsesRemaining: req.Uses, ExpiresAt: exp, ReplaceMachineID: req.ReplaceMachineID}); err != nil {
+	actor, _ := s.Admin.Authenticate(r)
+	var by *string
+	if actor != "" {
+		by = &actor
+	}
+	if err := s.Store.CreateEnrollmentToken(r.Context(), store.EnrollmentToken{TokenRecord: rec, UsesRemaining: req.Uses, ExpiresAt: exp,
+		ReplaceMachineID: req.ReplaceMachineID, Label: req.Label, CreatedBy: by}); err != nil {
 		internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, protocol.EnrollmentTokenResponse{Token: tok, Uses: req.Uses, ExpiresAt: exp, ReplaceMachineID: req.ReplaceMachineID})
+	// Named tokens are the long-lived ones: their creation is worth an audit line.
+	if req.Label != nil {
+		summary := fmt.Sprintf("enrollment token “%s” (%s): %d uses until %s", *req.Label, rec.ID, req.Uses, exp.Format(time.RFC3339))
+		s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: actor, Action: "enrollment.token.create", Targets: []string{}, Summary: &summary})
+	}
+	writeJSON(w, http.StatusCreated, protocol.EnrollmentTokenResponse{ID: rec.ID, Token: tok, Uses: req.Uses, ExpiresAt: exp,
+		ReplaceMachineID: req.ReplaceMachineID, Label: req.Label})
+}
+
+func (s *Server) listEnrollmentTokens(w http.ResponseWriter, r *http.Request) {
+	ts, err := s.Store.ListEnrollmentTokens(r.Context(), s.Clock.Now())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := make([]protocol.EnrollmentTokenInfo, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, protocol.EnrollmentTokenInfo{ID: t.ID, Label: t.Label, UsesRemaining: t.UsesRemaining, Used: t.Used,
+			ExpiresAt: t.ExpiresAt, CreatedAt: t.CreatedAt, CreatedBy: t.CreatedBy, LastUsedAt: t.LastUsedAt, ReplaceMachineID: t.ReplaceMachineID})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// revokeEnrollmentToken deletes a token: machines it already enrolled keep
+// their own agent tokens; nothing new can enroll with it.
+func (s *Server) revokeEnrollmentToken(w http.ResponseWriter, r *http.Request) {
+	t, err := s.Store.DeleteEnrollmentToken(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "token not found")
+		return
+	} else if err != nil {
+		internalError(w, err)
+		return
+	}
+	actor, _ := s.Admin.Authenticate(r)
+	name := t.ID
+	if t.Label != nil {
+		name = "“" + *t.Label + "” (" + t.ID + ")"
+	}
+	summary := fmt.Sprintf("enrollment token %s, used %d times", name, t.Used)
+	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "enrollment.token.revoke", Targets: []string{}, Summary: &summary})
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ---- machines ----
