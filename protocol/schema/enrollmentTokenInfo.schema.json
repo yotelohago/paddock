@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enrollmentTokenInfo.schema.json",
+  "title": "GET /api/v1/enrollment-tokens item: a token that can still enroll machines (never its secret); DELETE /api/v1/enrollment-tokens/{id} revokes it",
+  "type": "object",
+  "required": [
+    "id",
+    "usesRemaining",
+    "used",
+    "expiresAt",
+    "createdAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "label": {
+      "type": "string"
+    },
+    "usesRemaining": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "used": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "createdBy": {
+      "type": "string",
+      "description": "the admin (device) that created it"
+    },
+    "lastUsedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "replaceMachineId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

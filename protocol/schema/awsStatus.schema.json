@@ -89,6 +89,10 @@
           "ssmAgentVersion": {
             "type": "string"
           },
+          "osName": {
+            "type": "string",
+            "description": "the OS Session Manager reports, e.g. Ubuntu 24.04"
+          },
           "machineId": {
             "type": "string",
             "description": "the enrolled machine running on this instance"

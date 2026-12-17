@@ -11,11 +11,13 @@
   "properties": {
     "uses": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "maximum": 100000
     },
     "expiresInHours": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "maximum": 8784
     },
     "replaceMachineId": {
       "type": [
@@ -23,6 +25,12 @@
         "null"
       ],
       "description": "bind the token to an existing machine: the enrolling agent takes over its record (name, tags, notes, history)"
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "names a long-lived token (a launch template, a golden image) so admins can find and revoke it"
     }
   }
 }

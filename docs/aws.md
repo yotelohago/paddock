@@ -24,7 +24,12 @@ The hub uses, in order:
 
 1. **What you give it in the app** (Settings → hub → Integrations → AWS):
    - **an access key** for a dedicated, read-only IAM user (recommended
-     unless the hub runs on EC2). The hub stores it in
+     unless the hub runs on EC2). **Create Read-Only User…** makes one with
+     your own sign-in: the IAM user `/paddock/paddock-hub-<hub name>`, the
+     inline policy below (or, when you set a role ARN, permission to assume
+     only that role), and an access key that goes straight to the hub (the
+     app keeps no copy). It never deletes keys: if the user already has two,
+     delete one in the IAM console first. The hub stores the key in
      `<data>/aws-credentials.json` (mode 0600, included in hub backups like
      the hub's TLS key). Replace or remove it there any time.
    - **your Mac's signed-in session** (IAM Identity Center): the app pushes
@@ -61,6 +66,44 @@ so `aws`, Terraform and the SDKs use the session Paddock keeps. `paddock aws
 credentials` asks the running app over a socket only your user can open
 (`~/Library/Application Support/Paddock/aws.sock`), starts the app if needed,
 and waits while you sign in.
+
+## From the app, with your own sign-in
+
+These run on your Mac with your AWS profile, never through the hub:
+
+- **Open Shell**: a Session Manager shell in Terminal (AWS CLI v2 and the
+  Session Manager plugin; the app offers to install both with Homebrew).
+- **SSH…** (Linux): `ssh` tunnelled through Session Manager
+  (`AWS-StartSSHSession`), so port forwarding, `scp` and editors' remote
+  modes work with no open port. The app makes a key for that connection
+  only, offers it to the instance for 60 seconds with EC2 Instance Connect,
+  and deletes it when the session ends; without Instance Connect on the
+  image, ssh tries your own keys. The user (`ec2-user`, `ubuntu`, `admin`)
+  is guessed from the OS Session Manager reports and can be changed.
+- **Start / Stop**, and **Install Paddock Agent…** on Linux and Windows
+  instances (Run Command; it can turn on Session Manager's Default Host
+  Management for the region). Linux runs `install.sh`; Windows downloads the
+  MSI for the instance's architecture, checks it against
+  `checksums-msi.txt` and installs it, which enrolls the agent.
+
+## Launch templates and Auto Scaling
+
+Settings → *hub* → Integrations → **Enrollment tokens** → **Create User
+Data…** makes a named enrollment token that lasts 30 days to a year and
+enrolls up to the number of machines you choose, plus the user data for a
+launch template: a shell script for cloud-init on Linux, a `<powershell>`
+block for EC2Launch on Windows. Each instance started from the template
+installs the agent and enrolls on first boot. If the hub is on a tailnet,
+give it a **reusable, ephemeral** Tailscale key, so terminated instances
+leave the tailnet on their own.
+
+User data is not secret: anyone who can describe the instance, and any
+process on it, can read the token. Keep its lifetime reasonable. The same
+list shows every token that can still enroll machines (uses, last use,
+expiry), and **Revoke…** stops new enrollments with it; machines it already
+enrolled keep their own credentials. Over the API: `GET
+/api/v1/enrollment-tokens` and `DELETE /api/v1/enrollment-tokens/{id}`
+(creation takes an optional `label`).
 
 ## The IAM policy
 

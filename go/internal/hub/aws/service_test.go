@@ -39,7 +39,7 @@ func fakeAWS(t *testing.T, calls *atomic.Int32) *httptest.Server {
 		}
 		b, _ := io.ReadAll(r.Body)
 		if r.Header.Get("X-Amz-Target") == "AmazonSSM.DescribeInstanceInformation" {
-			io.WriteString(w, `{"InstanceInformationList":[{"InstanceId":"i-0000000000000000a","PingStatus":"Online","AgentVersion":"3.3.0"}]}`)
+			io.WriteString(w, `{"InstanceInformationList":[{"InstanceId":"i-0000000000000000a","PingStatus":"Online","AgentVersion":"3.3.0","PlatformName":"Ubuntu","PlatformVersion":"24.04","PlatformType":"Linux"}]}`)
 			return
 		}
 		form, _ := url.ParseQuery(string(b))
@@ -105,7 +105,7 @@ func TestDiscovery(t *testing.T) {
 		t.Fatalf("instances %+v", st.Instances)
 	}
 	web := st.Instances[1]
-	if web.SSMStatus != "Online" || web.MachineID != "m-web" || web.Arch != "arm64" || web.State != "running" {
+	if web.SSMStatus != "Online" || web.OSName != "Ubuntu 24.04" || web.MachineID != "m-web" || web.Arch != "arm64" || web.State != "running" {
 		t.Fatalf("web %+v", web)
 	}
 	if st.Instances[0].MachineID != "m-old" {

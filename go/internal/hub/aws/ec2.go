@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
@@ -76,6 +77,7 @@ func describeInstances(ctx context.Context, hc *http.Client, c Credentials, endp
 type ssmInfo struct {
 	Ping         string
 	AgentVersion string
+	OS           string // "Ubuntu 24.04", "Amazon Linux 2023", "Microsoft Windows Server 2022 Datacenter …"
 }
 
 // describeSSM: Session Manager status per instance in a region.
@@ -93,7 +95,8 @@ func describeSSM(ctx context.Context, hc *http.Client, c Credentials, endpoint, 
 		}
 		var v struct {
 			InstanceInformationList []struct {
-				InstanceId, PingStatus, AgentVersion string
+				InstanceId, PingStatus, AgentVersion        string
+				PlatformName, PlatformVersion, PlatformType string
 			}
 			NextToken string
 		}
@@ -101,7 +104,12 @@ func describeSSM(ctx context.Context, hc *http.Client, c Credentials, endpoint, 
 			return nil, err
 		}
 		for _, i := range v.InstanceInformationList {
-			out[i.InstanceId] = ssmInfo{i.PingStatus, i.AgentVersion}
+			os := strings.TrimSpace(i.PlatformName)
+			// Windows' PlatformName already carries the edition; its version is a build number.
+			if v := strings.TrimSpace(i.PlatformVersion); v != "" && i.PlatformType != "Windows" && !strings.Contains(os, v) {
+				os = strings.TrimSpace(os + " " + v)
+			}
+			out[i.InstanceId] = ssmInfo{i.PingStatus, i.AgentVersion, os}
 		}
 		if v.NextToken == "" {
 			return out, nil

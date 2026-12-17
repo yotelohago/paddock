@@ -1,0 +1,5 @@
+{
+  "uses": 1000,
+  "expiresInHours": 2160,
+  "label": "web launch template"
+}

@@ -46,6 +46,9 @@ func TestEnrollmentTokenUses(t *testing.T) {
 	if _, err := s.ConsumeEnrollmentToken(ctx, "e1", t0, ok); !errors.Is(err, ErrTokenInvalid) {
 		t.Fatalf("third use: %v", err)
 	}
+	if list, _ := s.ListEnrollmentTokens(ctx, t0); len(list) != 0 {
+		t.Fatalf("used-up token listed: %+v", list)
+	}
 	if err := s.CreateEnrollmentToken(ctx, EnrollmentToken{TokenRecord: TokenRecord{ID: "e2", CreatedAt: t0, Salt: []byte{}, Hash: []byte{}}, UsesRemaining: 5, ExpiresAt: t0.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
@@ -197,9 +200,13 @@ func TestMigrationSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pretend the database is one migration behind (undo the newest,
-	// migration 10), then reopen: it's copied first.
+	// migration 11), then reopen: it's copied first.
 	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
-	s.db.ExecContext(ctx, `DROP TABLE mcp_proposals`)
+	for _, c := range []string{"label", "created_by", "used", "last_used_at"} {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE enrollment_tokens DROP COLUMN `+c); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s.Close()
 	s, err = OpenSQLite(ctx, path)
 	if err != nil {

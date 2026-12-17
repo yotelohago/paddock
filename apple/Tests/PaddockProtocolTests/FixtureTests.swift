@@ -35,6 +35,7 @@ final class FixtureTests: XCTestCase {
             case "enrollResponse": try assertRoundTrip(try decode(EnrollResponse.self, data, url), data, url)
             case "enrollmentTokenRequest": try assertRoundTrip(try decode(EnrollmentTokenRequest.self, data, url), data, url)
             case "enrollmentTokenResponse": try assertRoundTrip(try decode(EnrollmentTokenResponse.self, data, url), data, url)
+            case "enrollmentTokenInfo": try assertRoundTrip(try decode(EnrollmentTokenInfo.self, data, url), data, url)
             case "machine": try assertRoundTrip(try decode(Machine.self, data, url), data, url)
             case "machineDetail": try assertRoundTrip(try decode(MachineDetail.self, data, url), data, url)
             case "statusEvent": try assertRoundTrip(try decode(StatusEvent.self, data, url), data, url)

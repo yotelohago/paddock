@@ -203,6 +203,7 @@ func (s *Service) Refresh(ctx context.Context) {
 		for i := range insts {
 			if info, ok := ssm[insts[i].InstanceID]; ok {
 				insts[i].SSMStatus, insts[i].SSMAgentVersion = info.Ping, info.AgentVersion
+				insts[i].OSName = info.OS
 			}
 			if id := matches["id:"+insts[i].InstanceID]; id != "" {
 				insts[i].MachineID = id

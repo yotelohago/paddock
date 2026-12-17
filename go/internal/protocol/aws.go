@@ -65,6 +65,9 @@ type AWSInstance struct {
 	// Inactive); empty when the instance isn't managed by SSM.
 	SSMStatus       string `json:"ssmStatus,omitempty"`
 	SSMAgentVersion string `json:"ssmAgentVersion,omitempty"`
+	// OSName: the operating system Session Manager reports ("Ubuntu 24.04",
+	// "Amazon Linux 2023"); empty when the instance isn't managed by SSM.
+	OSName string `json:"osName,omitempty"`
 	// MachineID: the enrolled Paddock machine running on this instance.
 	MachineID string `json:"machineId,omitempty"`
 }

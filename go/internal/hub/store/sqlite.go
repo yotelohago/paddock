@@ -142,34 +142,76 @@ func ntv(t *time.Time) driver.Value {
 
 func (s *SQLite) CreateEnrollmentToken(ctx context.Context, t EnrollmentToken) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO enrollment_tokens(id, salt, hash, uses_remaining, expires_at, created_at, replace_machine_id) VALUES (?,?,?,?,?,?,?)`,
-		t.ID, t.Salt, t.Hash, t.UsesRemaining, ms(t.ExpiresAt), ms(t.CreatedAt), t.ReplaceMachineID)
+		`INSERT INTO enrollment_tokens(id, salt, hash, uses_remaining, expires_at, created_at, replace_machine_id, label, created_by) VALUES (?,?,?,?,?,?,?,?,?)`,
+		t.ID, t.Salt, t.Hash, t.UsesRemaining, ms(t.ExpiresAt), ms(t.CreatedAt), t.ReplaceMachineID, t.Label, t.CreatedBy)
 	return err
 }
 
-func (s *SQLite) ConsumeEnrollmentToken(ctx context.Context, id string, now time.Time, verify func(TokenRecord) bool) (EnrollmentToken, error) {
+const enrollmentTokenCols = `id, salt, hash, uses_remaining, expires_at, created_at, replace_machine_id, label, created_by, used, last_used_at`
+
+func scanEnrollmentToken(row interface{ Scan(...any) error }) (EnrollmentToken, error) {
 	var t EnrollmentToken
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+	var expires, created int64
+	var last sql.NullInt64
+	if err := row.Scan(&t.ID, &t.Salt, &t.Hash, &t.UsesRemaining, &expires, &created, &t.ReplaceMachineID, &t.Label, &t.CreatedBy, &t.Used, &last); err != nil {
 		return t, err
 	}
+	t.ExpiresAt = time.UnixMilli(expires).UTC()
+	t.CreatedAt = time.UnixMilli(created).UTC()
+	if last.Valid {
+		l := time.UnixMilli(last.Int64).UTC()
+		t.LastUsedAt = &l
+	}
+	return t, nil
+}
+
+func (s *SQLite) ConsumeEnrollmentToken(ctx context.Context, id string, now time.Time, verify func(TokenRecord) bool) (EnrollmentToken, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return EnrollmentToken{}, err
+	}
 	defer tx.Rollback()
-	var expires int64
-	err = tx.QueryRowContext(ctx, `SELECT id, salt, hash, uses_remaining, expires_at, replace_machine_id FROM enrollment_tokens WHERE id = ?`, id).
-		Scan(&t.ID, &t.Salt, &t.Hash, &t.UsesRemaining, &expires, &t.ReplaceMachineID)
+	t, err := scanEnrollmentToken(tx.QueryRowContext(ctx, `SELECT `+enrollmentTokenCols+` FROM enrollment_tokens WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrTokenInvalid
 	} else if err != nil {
 		return t, err
 	}
-	t.ExpiresAt = time.UnixMilli(expires).UTC()
-	if !verify(t.TokenRecord) || t.UsesRemaining <= 0 || ms(now) >= expires {
+	if !verify(t.TokenRecord) || t.UsesRemaining <= 0 || !now.Before(t.ExpiresAt) {
 		return t, ErrTokenInvalid
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE enrollment_tokens SET uses_remaining = uses_remaining - 1 WHERE id = ?`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE enrollment_tokens SET uses_remaining = uses_remaining - 1, used = used + 1, last_used_at = ? WHERE id = ?`, ms(now), id); err != nil {
 		return t, err
 	}
 	return t, tx.Commit()
+}
+
+func (s *SQLite) ListEnrollmentTokens(ctx context.Context, now time.Time) ([]EnrollmentToken, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+enrollmentTokenCols+` FROM enrollment_tokens WHERE uses_remaining > 0 AND expires_at > ? ORDER BY created_at DESC`, ms(now))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []EnrollmentToken
+	for rows.Next() {
+		t, err := scanEnrollmentToken(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLite) DeleteEnrollmentToken(ctx context.Context, id string) (EnrollmentToken, error) {
+	t, err := scanEnrollmentToken(s.db.QueryRowContext(ctx, `SELECT `+enrollmentTokenCols+` FROM enrollment_tokens WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return t, ErrNotFound
+	} else if err != nil {
+		return t, err
+	}
+	_, err = s.db.ExecContext(ctx, `DELETE FROM enrollment_tokens WHERE id = ?`, id)
+	return t, err
 }
 
 // ---- enrollment / agent tokens ----

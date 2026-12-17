@@ -84,6 +84,10 @@ type EnrollmentToken struct {
 	UsesRemaining    int
 	ExpiresAt        time.Time
 	ReplaceMachineID *string // bound to an existing machine (replacement)
+	Label            *string
+	CreatedBy        *string
+	Used             int
+	LastUsedAt       *time.Time
 }
 
 type EnrollParams struct {
@@ -121,6 +125,10 @@ type Store interface {
 	CreateEnrollmentToken(ctx context.Context, t EnrollmentToken) error
 	// ConsumeEnrollmentToken decrements uses if verify(token) is true and it is unexpired.
 	ConsumeEnrollmentToken(ctx context.Context, id string, now time.Time, verify func(TokenRecord) bool) (EnrollmentToken, error)
+	// ListEnrollmentTokens returns the tokens that can still enroll a machine.
+	ListEnrollmentTokens(ctx context.Context, now time.Time) ([]EnrollmentToken, error)
+	// DeleteEnrollmentToken revokes a token (ErrNotFound when there's none).
+	DeleteEnrollmentToken(ctx context.Context, id string) (EnrollmentToken, error)
 
 	// EnrollMachine creates or re-enrolls a machine (matched on any of its identifiers,
 	// or the bound ReplaceMachineID), revokes its old agent tokens and stores the new one.
