@@ -55,6 +55,10 @@ type Agent struct {
 
 	services serviceWatch
 
+	// Live traffic (SPEC §22): what the hub asked to watch, and where counters come from.
+	traffic    trafficWatch
+	trafficSrc trafficSource
+
 	replay *replayCache
 	run    *runner
 	runCtx context.Context // agent lifetime: commands survive reconnects
@@ -96,6 +100,8 @@ func New(cfg Config, paths Paths, p platform.Platform, log *slog.Logger) (*Agent
 		tails:      map[string][]byte{},
 		replay:     openReplayCache(paths),
 		runCtx:     context.Background(),
+		traffic:    trafficWatch{kick: make(chan struct{}, 1)},
+		trafficSrc: platformTraffic{},
 	}
 	a.run = newRunner(a)
 	return a, nil
@@ -116,8 +122,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	a.Log.Info("agent starting", "version", Version, "hub", a.Config.HubURL, "agentId", a.Creds.AgentID,
 		"epoch", a.Buffer.Epoch(), "lastSeq", a.Buffer.LastSeq())
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(4)
 	go func() { defer wg.Done(); a.sampleLoop(ctx) }()
+	go func() { defer wg.Done(); a.trafficLoop(ctx) }()
 	go func() { defer wg.Done(); a.powerLoop(ctx) }()
 	go func() { defer wg.Done(); a.connectLoop(ctx) }()
 	wg.Wait()
@@ -148,9 +155,11 @@ func (a *Agent) recordHeartbeat(ctx context.Context) {
 	now := time.Now()
 	svcs := a.services.sample(ctx, a.Platform, now)
 	files, ports := a.services.sampleChecks(ctx, now)
+	net := a.netCounters()
 	_, err = a.Buffer.Add(protocol.TypeHeartbeat, func(seq int64, at time.Time) any {
 		return protocol.Heartbeat{Seq: seq, SampledAt: at, UptimeSec: s.UptimeSec, IdleSeconds: s.IdleSeconds, ConsoleUser: s.ConsoleUser,
-			Load1: s.Load1, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes, Services: svcs, Files: files, Ports: ports}
+			Load1: s.Load1, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes, Services: svcs, Files: files, Ports: ports,
+			Net: net}
 	})
 	if err != nil {
 		a.Log.Error("buffer heartbeat", "err", err)
