@@ -45,14 +45,18 @@ func MachineReport(m protocol.LoadTestMachine, points []protocol.LoadTestPoint) 
 	if len(points) == 0 {
 		return r
 	}
-	// Port counts if any point has them; otherwise machine-wide accepts.
+	// The kernel's count of accepted connections when the agent reads it:
+	// it counts every connection, while the port's count only sees the ones
+	// still open at a 1-second snapshot (a load test's connections often
+	// last milliseconds). On a load-test target the tested service is
+	// nearly all of it. The port's count only when that's all there is.
 	for _, p := range points {
-		if p.NewPerSec != nil {
-			r.RateSource = protocol.RateFromPort
+		if p.AcceptsPerSec != nil {
+			r.RateSource = protocol.RateFromMachine
 			break
 		}
-		if p.AcceptsPerSec != nil && r.RateSource == "" {
-			r.RateSource = protocol.RateFromMachine
+		if p.NewPerSec != nil {
+			r.RateSource = protocol.RateFromPort
 		}
 	}
 	var drops *float64

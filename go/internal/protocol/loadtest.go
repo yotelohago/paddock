@@ -152,8 +152,8 @@ type LoadTestSeries struct {
 
 // Which counter a report's connection rates come from.
 const (
-	RateFromPort    = "port"    // new connections on the recorded port
-	RateFromMachine = "machine" // new inbound connections on any port (port counts unreadable)
+	RateFromMachine = "machine" // every accepted inbound connection (the kernel's count; preferred)
+	RateFromPort    = "port"    // new connections seen on the port between 1-s snapshots (misses short ones)
 )
 
 // Resources a machine can run out of during a test.

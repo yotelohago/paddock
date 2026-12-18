@@ -1,10 +1,12 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/yotelohago/paddock/go/internal/hub/traffic"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
@@ -106,5 +108,43 @@ func TestTrafficHistoryEndpoint(t *testing.T) {
 	}
 	if code := h.do("GET", "/api/v1/machines/nope/traffic", adminToken, nil, nil); code != 404 {
 		t.Fatalf("unknown machine: %d", code)
+	}
+}
+
+// sendAt sends with the envelope stamped at ts (an agent whose clock is off).
+func sendAt(t *testing.T, c *websocket.Conn, ts time.Time, typ string, payload any) {
+	t.Helper()
+	env, _ := protocol.NewEnvelope(typ, ts, payload)
+	b, _ := json.Marshal(env)
+	if err := c.Write(context.Background(), websocket.MessageText, b); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An agent clock that drifts after hello: heartbeats re-measure the offset,
+// so live samples stay on the hub's clock.
+func TestLiveTrafficFollowsClockDrift(t *testing.T) {
+	h := newHarness(t)
+	mgr := &traffic.Manager{Send: h.api.Agents.Send, Connected: h.api.Agents.Connected, Bus: h.api.Bus, Now: h.clock.Now}
+	h.api.Traffic = mgr
+	h.api.Agents.OnTraffic = func(id string, s protocol.TrafficSample) { mgr.Sample(id, s) }
+	enr := enrollMachine(t, h, "HW-DRIFT")
+	agent := h.dial("/agent/v1/connect", enr.AgentToken)
+	defer agent.CloseNow()
+	send(t, agent, protocol.TypeHello, protocol.Hello{AgentVersion: "0.3.0", Hostname: "vm", OS: "linux", BootTime: time.Now()})
+	var w protocol.Welcome
+	readUntil(t, agent, protocol.TypeWelcome, &w)
+	evs := h.dial("/api/v1/events", adminToken)
+	defer evs.CloseNow()
+	h.do("POST", "/api/v1/traffic/watch", adminToken, protocol.TrafficWatchRequest{MachineIDs: []string{enr.AgentID}, Ports: []int{}}, nil)
+
+	// The agent's clock is now 3 minutes behind what it was at hello.
+	agentNow := time.Now().Add(-3 * time.Minute)
+	sendAt(t, agent, agentNow, protocol.TypeHeartbeat, protocol.Heartbeat{Seq: 1, SampledAt: agentNow, MemoryPressure: "normal"})
+	sendAt(t, agent, agentNow, protocol.TypeTrafficSample, protocol.TrafficSample{SampledAt: agentNow, RxBytesPerSec: 1})
+	var mt protocol.MachineTraffic
+	nextEvent(t, evs, protocol.TypeMachineTraffic, &mt)
+	if d := mt.Sample.SampledAt.Sub(h.clock.Now()); d < -5*time.Second || d > 5*time.Second {
+		t.Fatalf("drift not followed: off by %v", d)
 	}
 }
