@@ -1,5 +1,13 @@
 {
   "name": "Claude Desktop",
-  "scopes": ["machines:read", "inventory:read", "history:read"],
-  "expiresInDays": 90
+  "scopes": [
+    "machines:read",
+    "inventory:read",
+    "history:read"
+  ],
+  "expiresInDays": 90,
+  "redact": [
+    "hostnames",
+    "ips"
+  ]
 }

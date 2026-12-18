@@ -13,6 +13,18 @@ public enum MCPScope: String, CaseIterable, Codable, Sendable {
 }
 
 /// A token's description (never the token itself).
+/// What a token can hide from the LLM: each value becomes a stable pseudonym.
+public enum MCPRedaction: String, CaseIterable, Sendable {
+    case hostnames, ips, usernames
+    public var title: String {
+        switch self {
+        case .hostnames: "Hostnames"
+        case .ips: "IP addresses"
+        case .usernames: "Usernames"
+        }
+    }
+}
+
 public struct MCPToken: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var name: String
@@ -21,10 +33,13 @@ public struct MCPToken: Codable, Sendable, Hashable, Identifiable {
     public var expiresAt: Date
     public var lastUsedAt: Date?
     public var revokedAt: Date?
+    /// What the LLM sees only as pseudonyms (MCPRedaction raw values).
+    public var redact: [String]?
 
-    public init(id: String, name: String, scopes: [String], createdAt: Date, expiresAt: Date, lastUsedAt: Date? = nil, revokedAt: Date? = nil) {
+    public init(id: String, name: String, scopes: [String], createdAt: Date, expiresAt: Date, lastUsedAt: Date? = nil, revokedAt: Date? = nil,
+                redact: [String]? = nil) {
         self.id = id; self.name = name; self.scopes = scopes; self.createdAt = createdAt; self.expiresAt = expiresAt
-        self.lastUsedAt = lastUsedAt; self.revokedAt = revokedAt
+        self.lastUsedAt = lastUsedAt; self.revokedAt = revokedAt; self.redact = redact
     }
 }
 
@@ -33,8 +48,9 @@ public struct MCPTokenRequest: Codable, Sendable, Hashable {
     public var name: String
     public var scopes: [String]
     public var expiresInDays: Int
-    public init(name: String, scopes: [String], expiresInDays: Int) {
-        self.name = name; self.scopes = scopes; self.expiresInDays = expiresInDays
+    public var redact: [String]?
+    public init(name: String, scopes: [String], expiresInDays: Int, redact: [String]? = nil) {
+        self.name = name; self.scopes = scopes; self.expiresInDays = expiresInDays; self.redact = redact
     }
 }
 

@@ -11,8 +11,11 @@ import (
 // MCPToken is a stored MCP token (SPEC §20): only the salted hash of its secret.
 type MCPToken struct {
 	TokenRecord
-	Name       string
-	Scopes     []string
+	Name   string
+	Scopes []string
+	// Redact: what the LLM sees only as pseudonyms. Stored with the scopes as
+	// "redact:<what>" entries, so tokens need no extra column.
+	Redact     []string
 	ExpiresAt  time.Time
 	LastUsedAt *time.Time
 	RevokedAt  *time.Time
@@ -20,8 +23,18 @@ type MCPToken struct {
 
 func (s *SQLite) CreateMCPToken(ctx context.Context, t MCPToken) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO mcp_tokens(id, name, salt, hash, scopes, created_at, expires_at) VALUES (?,?,?,?,?,?,?)`,
-		t.ID, t.Name, t.Salt, t.Hash, strings.Join(t.Scopes, ","), ms(t.CreatedAt), ms(t.ExpiresAt))
+		t.ID, t.Name, t.Salt, t.Hash, strings.Join(joinScopes(t.Scopes, t.Redact), ","), ms(t.CreatedAt), ms(t.ExpiresAt))
 	return err
+}
+
+const redactPrefix = "redact:"
+
+func joinScopes(scopes, redact []string) []string {
+	out := append([]string{}, scopes...)
+	for _, r := range redact {
+		out = append(out, redactPrefix+r)
+	}
+	return out
 }
 
 const mcpCols = `id, name, salt, hash, scopes, created_at, expires_at, last_used_at, revoked_at`
@@ -35,7 +48,13 @@ func scanMCPToken(sc interface{ Scan(...any) error }) (MCPToken, error) {
 		return t, err
 	}
 	if scopes != "" {
-		t.Scopes = strings.Split(scopes, ",")
+		for _, x := range strings.Split(scopes, ",") {
+			if r, ok := strings.CutPrefix(x, redactPrefix); ok {
+				t.Redact = append(t.Redact, r)
+			} else {
+				t.Scopes = append(t.Scopes, x)
+			}
+		}
 	}
 	t.CreatedAt = time.UnixMilli(created).UTC()
 	t.ExpiresAt = time.UnixMilli(expires).UTC()

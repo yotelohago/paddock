@@ -33,6 +33,18 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 365
+    },
+    "redact": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "hostnames",
+          "ips",
+          "usernames"
+        ]
+      },
+      "uniqueItems": true,
+      "description": "what the LLM sees only as stable pseudonyms (host-…, ip-…, user-…), different for every token"
     }
   }
 }
