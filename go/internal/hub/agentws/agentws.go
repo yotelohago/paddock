@@ -396,6 +396,13 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		if stale {
 			return nil
 		}
+		// Re-measure the clock offset on every live heartbeat (the envelope is
+		// stamped when sent): a VM's clock drifts or steps after a resume, and
+		// a skew measured only at hello goes stale. Jitter under a second is
+		// ignored so intervals between samples stay exact.
+		if d := now.Sub(env.TS); absDur(d-s.skew) > time.Second {
+			s.skew = d
+		}
 		if h.Services != nil {
 			h.Services.Update(id, p)
 		}

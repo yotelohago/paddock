@@ -36,9 +36,12 @@ Per machine:
   elsewhere: the load generator, the network, or a service behind the target.
 - Maximum open connections and total listen-queue drops; charts over time.
 
-When the agent can't read per-port connections (see the per-OS notes in
-[Live traffic](traffic.md)), rates count new inbound connections on every
-port, and the report says so. New connections per second stands in for
+New connections per second come from the kernel's count of accepted
+connections, which sees every one, on any port; on a load-test target the
+tested service is nearly all of them. The port's own count (connections seen
+between 1-second snapshots) misses connections shorter than a second, which
+is most of a load test's, so it's used only where the kernel's count isn't
+available, and the report says so. New connections per second stands in for
 requests per second: keep-alive connections carry many requests, so test
 with keep-alive off when you want the two to match.
 

@@ -27,19 +27,19 @@ func ramp(n int) []protocol.LoadTestPoint {
 
 func TestReportPeakSustainedSaturation(t *testing.T) {
 	r := MachineReport(protocol.LoadTestMachine{ID: "m1", Name: "web-1"}, ramp(200))
-	if r.Samples != 200 || r.RateSource != protocol.RateFromPort {
+	if r.Samples != 200 || r.RateSource != protocol.RateFromMachine {
 		t.Fatalf("%+v", r)
 	}
-	if *r.PeakNewPerSec != 1990 || !r.AtPeak.At.Equal(t0.Add(199*time.Second)) || *r.AtPeak.CPUPercent != 99.5 {
+	if *r.PeakNewPerSec != 1995 || !r.AtPeak.At.Equal(t0.Add(199*time.Second)) || *r.AtPeak.CPUPercent != 99.5 {
 		t.Fatalf("peak %v at %+v", *r.PeakNewPerSec, r.AtPeak)
 	}
-	// Best 30-s window: seconds 170–199, mean rate 1845.
-	if *r.SustainedNewPerSec != 1845 {
+	// Best 30-s window: seconds 170–199, mean accept rate 1850.
+	if *r.SustainedNewPerSec != 1850 {
 		t.Fatalf("sustained %v", *r.SustainedNewPerSec)
 	}
 	// CPU ≥ 90% from second 180 (rate 1800); five seconds held → 180..184.
 	s := r.Saturation
-	if s == nil || s.Limit != protocol.LimitCPU || !s.At.Equal(t0.Add(180*time.Second)) || *s.NewPerSec != 1820 {
+	if s == nil || s.Limit != protocol.LimitCPU || !s.At.Equal(t0.Add(180*time.Second)) || *s.NewPerSec != 1825 {
 		t.Fatalf("saturation %+v", s)
 	}
 	if *r.MaxCPUPercent != 99.5 || *r.MaxMemUsedPercent != 40 || *r.MaxEstablished != 398 || *r.ListenDrops != 0 || r.MaxTxBytesPerSec != 1990*9000 {
@@ -85,6 +85,14 @@ func TestReportNoLimitGapsAndEmpty(t *testing.T) {
 	}
 	if r := MachineReport(protocol.LoadTestMachine{ID: "m1"}, gapped); r.SustainedNewPerSec != nil {
 		t.Fatalf("sustained across a pause: %v", *r.SustainedNewPerSec)
+	}
+	// No kernel count (an agent that can't read it): the port's count.
+	portOnly := ramp(40)
+	for i := range portOnly {
+		portOnly[i].AcceptsPerSec = nil
+	}
+	if r := MachineReport(protocol.LoadTestMachine{ID: "m1"}, portOnly); r.RateSource != protocol.RateFromPort || *r.PeakNewPerSec != 390 {
+		t.Fatalf("port fallback %+v", r)
 	}
 	if r := MachineReport(protocol.LoadTestMachine{ID: "m1", Name: "x"}, nil); r.Samples != 0 || r.PeakNewPerSec != nil || r.RateSource != "" {
 		t.Fatalf("empty %+v", r)
