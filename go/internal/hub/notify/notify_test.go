@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -78,8 +79,7 @@ func TestPutKeepsSecretsAndNeverReturnsThem(t *testing.T) {
 	if s.channels[0].Token != fakePushover || s.channels[0].Name != "My phone" {
 		t.Fatalf("stored %+v", s.channels[0])
 	}
-	fi, _ := os.Stat(s.path)
-	if fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(s.path); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 { // Windows has no Unix modes
 		t.Fatalf("mode %v", fi.Mode())
 	}
 	again, err := New(filepath.Dir(s.path), false)
