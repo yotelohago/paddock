@@ -49,6 +49,18 @@
     "revokedAt": {
       "type": "string",
       "format": "date-time"
+    },
+    "redact": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "hostnames",
+          "ips",
+          "usernames"
+        ]
+      },
+      "uniqueItems": true,
+      "description": "what the LLM sees only as stable pseudonyms (host-…, ip-…, user-…), different for every token"
     }
   }
 }

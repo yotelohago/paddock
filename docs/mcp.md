@@ -42,6 +42,30 @@ once; the hub keeps only a salted hash. Revoke it there any time.
 Each token is limited to 60 requests a minute (bursts of 20). Every tool call
 is written to the hub's audit log: token name, tool, arguments and result size.
 
+### Hiding names and addresses
+
+A token can also **hide hostnames, IP addresses and usernames** from the LLM
+(New Token… → Hide from the LLM; `"redact": ["hostnames", "ips", "usernames"]`
+in the API). Hidden values reach the model only as stable pseudonyms:
+`finance-db-01` becomes something like `host-3f9a1c`, `10.20.30.40` becomes
+`ip-e75604`, a user `user-94a37b`. Each value keeps its pseudonym for that token, so
+the model can still tell machines apart, follow one across calls and pass the
+pseudonym back (`get_machine host-3f9a1c`); different tokens get different
+pseudonyms, keyed with each token's random salt.
+
+What's hidden: the names and addresses the hub knows (machine hostnames,
+display and computer names, network interfaces, console and local users,
+admin device names) wherever they appear, including notes, tags, command
+output and error messages; any IPv4 or IPv6 address in text (loopback
+excepted; version fields such as `10.0.19045.1` are left alone); and the
+user in home-folder paths (`/Users/…`, `/home/…`, `C:\Users\…`). Common
+system accounts (`root`, `admin`, `ubuntu`…) and machine ids stay as they are.
+
+Names the hub has never seen, such as another server mentioned in a script's
+output, can still appear: redaction lowers what leaves your network, it
+doesn't sanitize arbitrary text. Proposed commands are shown to you with the
+real names, since pseudonyms in a proposal are mapped back before you review it.
+
 ## Connect a client
 
 **Claude Code** (HTTP):
@@ -107,7 +131,3 @@ people. Every tool result carries a note telling the model to treat them as
 data, not instructions. The worst a manipulated model can do with a token is
 read what the token's scopes allow and, with `commands:propose`, put a
 proposal in front of you: read the script before you approve it.
-
-## Not yet
-
-- Per-token redaction of user names, addresses and hostnames.

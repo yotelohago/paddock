@@ -35,7 +35,7 @@ func mcpTokenView(t store.MCPToken) protocol.MCPToken {
 		scopes = []string{}
 	}
 	return protocol.MCPToken{ID: t.ID, Name: t.Name, Scopes: scopes, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt,
-		LastUsedAt: t.LastUsedAt, RevokedAt: t.RevokedAt}
+		LastUsedAt: t.LastUsedAt, RevokedAt: t.RevokedAt, Redact: t.Redact}
 }
 
 func (s *Server) listMCPTokens(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +63,7 @@ func (s *Server) createMCPToken(w http.ResponseWriter, r *http.Request) {
 	plain, rec := auth.NewToken(auth.PrefixMCP)
 	now := s.Clock.Now()
 	rec.CreatedAt = now
-	t := store.MCPToken{TokenRecord: rec, Name: strings.TrimSpace(req.Name), Scopes: req.Scopes,
+	t := store.MCPToken{TokenRecord: rec, Name: strings.TrimSpace(req.Name), Scopes: req.Scopes, Redact: req.Redact,
 		ExpiresAt: now.Add(time.Duration(req.ExpiresInDays) * 24 * time.Hour)}
 	if err := s.Store.CreateMCPToken(r.Context(), t); err != nil {
 		internalError(w, err)
@@ -71,6 +71,9 @@ func (s *Server) createMCPToken(w http.ResponseWriter, r *http.Request) {
 	}
 	actor, _ := s.Admin.Authenticate(r)
 	summary := "MCP token “" + t.Name + "” (" + t.ID + "): " + strings.Join(t.Scopes, ", ")
+	if len(t.Redact) > 0 {
+		summary += "; hides " + strings.Join(t.Redact, ", ")
+	}
 	s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: actor, Action: "mcp.token.create", Targets: []string{}, Summary: &summary})
 	writeJSON(w, http.StatusCreated, protocol.MCPTokenCreated{Token: plain, Info: mcpTokenView(t)})
 }

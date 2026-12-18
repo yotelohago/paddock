@@ -23,6 +23,17 @@ const (
 	ScopeCommandsPropose = "commands:propose"
 )
 
+// What a token can hide from the LLM: each value becomes a stable
+// pseudonym (host-…, ip-…, user-…), different for every token.
+const (
+	RedactHostnames = "hostnames"
+	RedactIPs       = "ips"
+	RedactUsernames = "usernames"
+)
+
+// MCPRedactions are every redaction a token may ask for.
+var MCPRedactions = []string{RedactHostnames, RedactIPs, RedactUsernames}
+
 // MCPScopes are every scope a token may hold.
 var MCPScopes = []string{ScopeMachinesRead, ScopeInventoryRead, ScopeHistoryRead, ScopeCommandsRead, ScopeAuditRead, ScopeCommandsPropose}
 
@@ -35,6 +46,8 @@ type MCPToken struct {
 	ExpiresAt  time.Time  `json:"expiresAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
+	// Redact: what the LLM sees only as pseudonyms (MCPRedactions).
+	Redact []string `json:"redact,omitempty"`
 }
 
 // MCPTokenRequest is POST /api/v1/mcp-tokens.
@@ -42,6 +55,7 @@ type MCPTokenRequest struct {
 	Name          string   `json:"name"`
 	Scopes        []string `json:"scopes"`
 	ExpiresInDays int      `json:"expiresInDays"`
+	Redact        []string `json:"redact,omitempty"`
 }
 
 // MaxMCPTokenDays bounds a token's life.
@@ -58,6 +72,11 @@ func (r MCPTokenRequest) Validate() error {
 	for _, s := range r.Scopes {
 		if !slices.Contains(MCPScopes, s) {
 			return fmt.Errorf("unknown scope %q", s)
+		}
+	}
+	for _, x := range r.Redact {
+		if !slices.Contains(MCPRedactions, x) {
+			return fmt.Errorf("unknown redaction %q", x)
 		}
 	}
 	if r.ExpiresInDays < 1 || r.ExpiresInDays > MaxMCPTokenDays {

@@ -87,6 +87,10 @@ type caller struct {
 	id     string
 	name   string
 	scopes []string
+	redact []string
+	// salt: the token's own random salt keys its pseudonyms (stable for this
+	// token, unrelated across tokens).
+	salt []byte
 }
 
 func (c caller) has(scope string) bool { return slices.Contains(c.scopes, scope) }
@@ -111,7 +115,7 @@ func (s *Server) authenticate(r *http.Request) (caller, int, string) {
 		return caller{}, http.StatusTooManyRequests, "rate limit: slow down"
 	}
 	_ = s.Store.TouchMCPToken(r.Context(), t.ID, now)
-	return caller{id: t.ID, name: t.Name, scopes: t.Scopes}, 0, ""
+	return caller{id: t.ID, name: t.Name, scopes: t.Scopes, redact: t.Redact, salt: t.Salt}, 0, ""
 }
 
 type rpcRequest struct {
@@ -249,16 +253,24 @@ func (s *Server) call(ctx context.Context, c caller, name string, args json.RawM
 	var out any
 	var err error
 	var targets []string
+	var red *redactor
 	if !c.has(t.scope) {
 		err = fmt.Errorf("this token lacks the %s scope", t.scope)
-	} else {
-		out, targets, err = t.run(ctx, s, c, args)
+	} else if red, err = s.newRedactor(ctx, c); err == nil {
+		out, targets, err = t.run(ctx, s, c, red.unmask(args))
 	}
 	var result map[string]any
 	if err != nil {
-		result = map[string]any{"content": []map[string]any{{"type": "text", "text": err.Error()}}, "isError": true}
+		msg := err.Error()
+		if red != nil {
+			msg = red.redactText(msg, false)
+		}
+		result = map[string]any{"content": []map[string]any{{"type": "text", "text": msg}}, "isError": true}
 	} else {
-		structured := map[string]any{"untrustedDataNote": Untrusted, "result": out}
+		structured := map[string]any{"untrustedDataNote": Untrusted, "result": red.apply(out)}
+		if red != nil {
+			structured["redactionNote"] = red.note()
+		}
 		b, _ := json.Marshal(structured)
 		result = map[string]any{"content": []map[string]any{{"type": "text", "text": string(b)}}, "structuredContent": structured, "isError": false}
 	}
@@ -295,6 +307,9 @@ func instructions(c caller) string {
 		"as far as this token's scopes allow. You can't run commands or read secrets."
 	if c.has(protocol.ScopeCommandsPropose) {
 		s += " You can propose commands with propose_command: a person reviews each one in the Paddock app and signs it or rejects it; nothing runs otherwise."
+	}
+	if len(c.redact) > 0 {
+		s += " Some values (" + strings.Join(c.redact, ", ") + ") are replaced with stable pseudonyms such as host-1a2b3c; use them or machine ids as arguments."
 	}
 	return s + " " + Untrusted
 }
