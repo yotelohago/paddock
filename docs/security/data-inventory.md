@@ -34,6 +34,13 @@ Agent version, hostname, OS name/version/build, boot time.
 | Watched services | Only services named in an alarm rule: state, main process ID, last restart time, seconds without CPU use (if asked) |
 | Watched files and folders | Only paths named in an alarm rule: exists or not, seconds since last modification. **Never contents** |
 | Watched ports | Only ports named in an alarm rule, on the machine itself: answering or not, connect time |
+| Network interface counters | Per interface (loopback excluded): name, bytes and packets sent and received since boot. No addresses, no traffic contents |
+
+**Live traffic** (only while an admin watches the machine, one sample a
+second): bytes and packets per second per interface, new inbound TCP
+connections and listen-queue drops per second, and for ports the admin
+chose, how many connections are open; CPU, memory and load. Relayed to the
+watching admins, never stored ([Live traffic](../traffic.md)).
 
 Power events (going to sleep, waking, shutting down) are sent when they happen.
 
@@ -81,6 +88,7 @@ One SQLite database plus its key, in its data directory (0700).
 |---|---|
 | Machine records: the latest heartbeat values, latest inventory, display name, tags, notes | Until the machine is removed |
 | Status history (online, offline, asleep…) and heartbeat samples | 30 days |
+| Traffic history: bytes in and out per machine per minute, from heartbeat interface counters ([Live traffic](../traffic.md)) | 30 days, like other history. Live one-second samples are relayed to admins watching and never stored |
 | Alarm rules, current alarms | Until changed |
 | Alarm history (fired, resolved, acknowledged) | 90 days |
 | Commands: who, what, when, result, output (≤ 1 MB per stream) | Until the machine is removed, or as long as **Keep command history** says (hub Settings; `commandRetentionDays`) |

@@ -9,6 +9,7 @@ package platform
 import "C"
 
 import (
+	"bytes"
 	"context"
 	"time"
 	"unsafe"
@@ -56,7 +57,10 @@ func trafficSnapshot(ctx context.Context, ports []int) TrafficStats {
 		cctx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
 		out, err := Run(cctx, "", "/usr/sbin/netstat", "-a", "-n", "-p", "tcp")
 		cancel()
-		if err == nil {
+		// macOS hides the Internet section from processes its privacy rules
+		// don't allow (it prints only the headers, no error): then the counts
+		// are unknown, not zero.
+		if err == nil && bytes.Contains(out, []byte("Active Internet connections")) {
 			conns := emptyConns(ports)
 			ParseNetstatAn(out, ports, conns)
 			st.Conns = conns
