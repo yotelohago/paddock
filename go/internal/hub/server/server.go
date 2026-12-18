@@ -30,6 +30,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/discovery"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
 	"github.com/yotelohago/paddock/go/internal/hub/mcp"
+	"github.com/yotelohago/paddock/go/internal/hub/notify"
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
 	"github.com/yotelohago/paddock/go/internal/hub/status"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
@@ -168,6 +169,28 @@ func Run(ctx context.Context, cfg config.Config) error {
 		return nil
 	}
 	alarmSvc.CloudRefresh = awsSvc.Kick
+	// Alarm notifications (ntfy, Pushover, webhooks, email): off until
+	// configured in the app; never in offline mode.
+	notifySvc, err := notify.New(dataDir, cfg.Offline)
+	if err != nil {
+		return err
+	}
+	notifySvc.HubName, _ = os.Hostname()
+	notifySvc.MachineName = func(ctx context.Context, id string) string {
+		m, err := st.GetMachine(ctx, id)
+		if err != nil {
+			return ""
+		}
+		if m.DisplayName != "" {
+			return m.DisplayName
+		}
+		return m.Hostname
+	}
+	srv.Notify = notifySvc
+	go notifySvc.Run(ctx)
+	alarmSvc.Notify = func(kind string, a protocol.Alarm, machineID string, at time.Time) {
+		notifySvc.Enqueue(notify.Event{Kind: kind, Alarm: a, MachineID: machineID, At: at})
+	}
 	go alarmSvc.Run(ctx, 15*time.Second)
 	srv.Version = agent.Version
 	srv.Backup = func(ctx context.Context, w io.Writer, h backup.Header, passphrase string) error {

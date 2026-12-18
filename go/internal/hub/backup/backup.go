@@ -39,7 +39,7 @@ const (
 )
 
 // Files restored next to the database, besides it. Missing ones are skipped.
-var dataFiles = []string{"hub-tls.key", "hub-tls.crt", "hub-identity.json", "hub-settings.json", "vault.json", "aws.json", "aws-credentials.json"}
+var dataFiles = []string{"hub-tls.key", "hub-tls.crt", "hub-identity.json", "hub-settings.json", "vault.json", "aws.json", "aws-credentials.json", "notify.json"}
 
 var (
 	ErrPassphrase  = errors.New("wrong passphrase, or the backup is damaged")

@@ -3,6 +3,7 @@ package alarms
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,7 +177,11 @@ func TestServiceEndToEnd(t *testing.T) {
 	bus := events.NewBus()
 	evs, cancel := bus.Subscribe(16)
 	defer cancel()
-	svc := &Service{Store: st, Views: views.Loader{Store: st}, Clock: clk, Bus: bus}
+	var notified []string
+	notify := func(kind string, a protocol.Alarm, machineID string, _ time.Time) {
+		notified = append(notified, kind+":"+machineID+":"+a.Severity)
+	}
+	svc := &Service{Store: st, Views: views.Loader{Store: st}, Clock: clk, Bus: bus, Notify: notify}
 
 	rules, _ := st.ListAlarmRules(ctx)
 	if len(rules) != 3 {
@@ -203,7 +208,7 @@ func TestServiceEndToEnd(t *testing.T) {
 		t.Fatalf("acknowledging a non-firing alarm: %v", err)
 	}
 	// Survives a hub restart (fresh service, same database).
-	svc2 := &Service{Store: st, Views: views.Loader{Store: st}, Clock: clk, Bus: bus}
+	svc2 := &Service{Store: st, Views: views.Loader{Store: st}, Clock: clk, Bus: bus, Notify: notify}
 	list, _ = svc2.List(ctx)
 	if len(list) != 1 || list[0].AcknowledgedBy == nil || *list[0].AcknowledgedBy != "admin key 417f2c30" {
 		t.Fatalf("after restart: %+v", list)
@@ -222,6 +227,10 @@ func TestServiceEndToEnd(t *testing.T) {
 	}
 	if len(kinds) != 3 || kinds[0] != Resolved || kinds[1] != Acknowledged || kinds[2] != Fired {
 		t.Fatalf("history (newest first): %v", kinds)
+	}
+	// Notification channels hear firing and resolving, not pending or acknowledging.
+	if strings.Join(notified, ",") != "fired:m1:critical,resolved:m1:critical" {
+		t.Fatalf("notified: %v", notified)
 	}
 
 	// pending → firing → acknowledged → cleared = 4 events published.

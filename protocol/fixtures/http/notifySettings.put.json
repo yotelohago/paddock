@@ -1,0 +1,14 @@
+{
+  "available": true,
+  "channels": [
+    {
+      "name": "Phone",
+      "type": "pushover",
+      "enabled": true,
+      "minSeverity": "warning",
+      "resolved": false,
+      "token": "aaaaaaaaaabbbbbbbbbbcccccccccc",
+      "userKey": "aaaaaaaaaabbbbbbbbbbcccccccccc"
+    }
+  ]
+}
