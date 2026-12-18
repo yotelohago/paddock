@@ -48,6 +48,10 @@ func TestLiveTrafficEndToEnd(t *testing.T) {
 	if mt.MachineID != enr.AgentID || mt.Sample.TxBytesPerSec != 18400000 || *mt.Sample.AcceptsPerSec != 1840 {
 		t.Fatalf("event %+v", mt)
 	}
+	// Sent on the agent's (real) clock, relayed on the hub's (fake) one.
+	if d := mt.Sample.SampledAt.Sub(h.clock.Now()); d < -5*time.Second || d > 5*time.Second {
+		t.Fatalf("sampledAt not on the hub's clock: off by %v", d)
+	}
 	// Stopping the watch tells the agent to stop.
 	h.do("POST", "/api/v1/traffic/watch", adminToken, protocol.TrafficWatchRequest{MachineIDs: []string{}, Ports: []int{}}, nil)
 	readUntil(t, agent, protocol.TypeTrafficWatch, &tw)
