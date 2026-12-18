@@ -546,6 +546,9 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		if err := json.Unmarshal(env.Payload, &p); err != nil {
 			return err
 		}
+		// On the hub's clock, like heartbeats: an agent whose clock is off
+		// (a VM resumed from suspend) would otherwise plot outside the live window.
+		p.SampledAt = p.SampledAt.Add(s.skew).UTC()
 		if h.OnTraffic != nil {
 			h.OnTraffic(id, p)
 		}
