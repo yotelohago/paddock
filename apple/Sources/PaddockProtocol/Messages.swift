@@ -39,6 +39,8 @@ public enum MessageType {
     public static let trafficWatch = "trafficWatch"
     public static let trafficSample = "trafficSample"
     public static let machineTraffic = "machine.traffic"
+    // load-test recordings (SPEC §23)
+    public static let loadTestChanged = "loadtest.changed"
 }
 
 /// A decoded WebSocket message.
@@ -72,6 +74,7 @@ public enum Message: Sendable, Hashable {
     case trafficWatch(TrafficWatch)
     case trafficSample(TrafficSample)
     case machineTraffic(MachineTraffic)
+    case loadTestChanged(LoadTestChanged)
     /// A type this build does not know; ignored by clients.
     case unknown(type: String)
 }
@@ -122,6 +125,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .trafficWatch: MessageType.trafficWatch
         case .trafficSample: MessageType.trafficSample
         case .machineTraffic: MessageType.machineTraffic
+        case .loadTestChanged: MessageType.loadTestChanged
         case .unknown(let t): t
         }
     }
@@ -163,6 +167,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.trafficWatch: message = .trafficWatch(try p(TrafficWatch.self))
         case MessageType.trafficSample: message = .trafficSample(try p(TrafficSample.self))
         case MessageType.machineTraffic: message = .machineTraffic(try p(MachineTraffic.self))
+        case MessageType.loadTestChanged: message = .loadTestChanged(try p(LoadTestChanged.self))
         default: message = .unknown(type: type)
         }
     }
@@ -202,6 +207,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .trafficWatch(let x): try c.encode(x, forKey: .payload)
         case .trafficSample(let x): try c.encode(x, forKey: .payload)
         case .machineTraffic(let x): try c.encode(x, forKey: .payload)
+        case .loadTestChanged(let x): try c.encode(x, forKey: .payload)
         case .requestInventory, .unknown: try c.encode([String: String](), forKey: .payload)
         }
     }

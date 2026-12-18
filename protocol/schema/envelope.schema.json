@@ -46,7 +46,8 @@
         "proposal.changed",
         "trafficWatch",
         "trafficSample",
-        "machine.traffic"
+        "machine.traffic",
+        "loadtest.changed"
       ]
     },
     "id": {

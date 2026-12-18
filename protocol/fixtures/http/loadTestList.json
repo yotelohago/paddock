@@ -1,0 +1,43 @@
+{
+  "tests": [
+    {
+      "id": "01JEKZ0000000000000000TT02",
+      "name": "canary",
+      "port": 80,
+      "machines": [
+        {
+          "id": "01JEKY000000000000000LNX01",
+          "name": "web-2"
+        }
+      ],
+      "createdBy": "Admin Mac (3f2a9c1e)",
+      "startedAt": "2026-12-17T21:00:00Z",
+      "endsBy": "2026-12-17T21:30:00Z",
+      "recording": true,
+      "samples": 42
+    },
+    {
+      "id": "01JEKZ0000000000000000TT01",
+      "name": "api before resize",
+      "note": "k6, 50→2000 VUs",
+      "port": 443,
+      "machines": [
+        {
+          "id": "01JEKY000000000000000MAC01",
+          "name": "web-1"
+        },
+        {
+          "id": "01JEKY000000000000000LNX01",
+          "name": "web-2"
+        }
+      ],
+      "createdBy": "Admin Mac (3f2a9c1e)",
+      "startedAt": "2026-12-17T20:00:00Z",
+      "endsBy": "2026-12-17T21:00:00Z",
+      "endedAt": "2026-12-17T20:10:00Z",
+      "stopReason": "stopped",
+      "recording": false,
+      "samples": 1200
+    }
+  ]
+}

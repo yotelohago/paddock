@@ -1,0 +1,7 @@
+{
+  "name": "canary",
+  "machineIds": [
+    "01JEKY000000000000000LNX01"
+  ],
+  "port": 80
+}

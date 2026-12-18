@@ -342,4 +342,29 @@ CREATE TABLE traffic_minutes (
 	PRIMARY KEY (machine_id, minute)
 );
 `,
+	// 13: M11 load-test recordings (SPEC §23; approved 2026-12-17): the
+	// recording and its 1-second samples (LoadTestPoint JSON). Samples don't
+	// reference machines, so a report outlives a removed machine; they go
+	// with their recording. Kept until an admin deletes the recording.
+	`
+CREATE TABLE load_tests (
+	id          TEXT PRIMARY KEY,
+	name        TEXT NOT NULL,
+	note        TEXT NOT NULL DEFAULT '',
+	port        INTEGER NOT NULL,
+	machines    TEXT NOT NULL,
+	created_by  TEXT NOT NULL,
+	started_at  INTEGER NOT NULL,
+	ends_by     INTEGER NOT NULL,
+	ended_at    INTEGER,
+	stop_reason TEXT
+);
+CREATE TABLE load_test_samples (
+	test_id     TEXT NOT NULL REFERENCES load_tests(id) ON DELETE CASCADE,
+	machine_id  TEXT NOT NULL,
+	at          INTEGER NOT NULL,
+	data        TEXT NOT NULL,
+	PRIMARY KEY (test_id, machine_id, at)
+);
+`,
 }

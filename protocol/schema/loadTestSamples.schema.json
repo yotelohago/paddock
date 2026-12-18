@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "loadTestSamples.schema.json",
+  "title": "GET /api/v1/loadtests/{id}/samples: every stored second per machine",
+  "type": "object",
+  "required": [
+    "testId",
+    "series"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "testId": {
+      "type": "string"
+    },
+    "series": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "points"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineId": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/point"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "object",
+      "required": [
+        "at",
+        "rxBytesPerSec",
+        "txBytesPerSec"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "newPerSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "established": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "acceptsPerSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "listenDropsPerSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cpuPercent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "memUsedPercent": {
+          "type": "number",
+          "minimum": 0
+        },
+        "load1": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rxBytesPerSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "txBytesPerSec": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

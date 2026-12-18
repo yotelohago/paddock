@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "loadTest.schema.json",
+  "title": "A load-test recording (SPEC \u00a723)",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "port",
+    "machines",
+    "createdBy",
+    "startedAt",
+    "endsBy",
+    "recording",
+    "samples"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "machines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "createdBy": {
+      "type": "string"
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "endsBy": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "endedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "stopReason": {
+      "enum": [
+        "stopped",
+        "timeLimit"
+      ]
+    },
+    "recording": {
+      "type": "boolean"
+    },
+    "samples": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

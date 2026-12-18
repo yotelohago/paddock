@@ -34,7 +34,8 @@ to keep watching those machines; the hub tells each agent to send one
 sample a second, for 30 seconds at a time. Close the window (or let the Mac
 sleep) and the agents stop within 30 seconds. Several admins can watch the
 same machine; each agent then reports the union of the ports they chose.
-Live samples are relayed to the admins watching and **never stored**.
+Live samples are relayed to the admins watching and **never stored**
+(except by a [load-test recording](load-tests.md), which keeps its own).
 
 `POST /api/v1/traffic/watch` with `{"machineIds": [...], "ports": [443]}`
 (an empty list stops); samples arrive on the admin event stream as

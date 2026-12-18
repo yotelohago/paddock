@@ -29,6 +29,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/config"
 	"github.com/yotelohago/paddock/go/internal/hub/discovery"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
+	"github.com/yotelohago/paddock/go/internal/hub/loadtest"
 	"github.com/yotelohago/paddock/go/internal/hub/mcp"
 	"github.com/yotelohago/paddock/go/internal/hub/notify"
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
@@ -191,9 +192,18 @@ func Run(ctx context.Context, cfg config.Config) error {
 	go notifySvc.Run(ctx)
 	// Live traffic (SPEC §22): agents stream only while an admin watches.
 	trafficMgr := &traffic.Manager{Send: agents.Send, Connected: agents.Connected, Bus: bus, Now: clk.Now}
-	agents.OnTraffic = func(id string, s protocol.TrafficSample) { trafficMgr.Sample(id, s) }
 	srv.Traffic = trafficMgr
 	go trafficMgr.Run(ctx)
+	// Load-test recordings (SPEC §23) hold their own watches and keep the samples.
+	recorder := &loadtest.Recorder{Store: st, Traffic: trafficMgr, Bus: bus, Now: clk.Now,
+		NewID: func() string { return protocol.NewULID(clk.Now()) }}
+	agents.OnTraffic = func(id string, s protocol.TrafficSample) {
+		if trafficMgr.Sample(id, s) {
+			recorder.Sample(id, s)
+		}
+	}
+	srv.LoadTests = recorder
+	go recorder.Run(ctx)
 	trafficAgg := &traffic.Aggregator{Store: st, Now: clk.Now}
 	agents.OnCounters = trafficAgg.Heartbeat
 	srv.TrafficHistory = trafficAgg

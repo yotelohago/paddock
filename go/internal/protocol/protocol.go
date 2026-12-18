@@ -724,6 +724,8 @@ func PayloadFor(typ string) any {
 		return &TrafficSample{}
 	case TypeMachineTraffic:
 		return &MachineTraffic{}
+	case TypeLoadTestChanged:
+		return &LoadTestChanged{}
 	case TypeSecrets:
 		return &Secrets{}
 	case TypeAdminDevicesChanged:
