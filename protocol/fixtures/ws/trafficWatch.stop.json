@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "trafficWatch",
+  "id": "01JEKZ0000000000000000TW02",
+  "ts": "2026-12-17T20:00:01Z",
+  "payload": {
+    "seconds": 0,
+    "ports": []
+  }
+}

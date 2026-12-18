@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trafficWatchRequest.schema.json",
+  "title": "POST /api/v1/traffic/watch: watch these machines for 30 s (repeat while the view is open); empty stops",
+  "type": "object",
+  "required": [
+    "machineIds",
+    "ports"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "machineIds": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "string"
+      }
+    },
+    "ports": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+      }
+    }
+  }
+}

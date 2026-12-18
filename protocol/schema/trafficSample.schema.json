@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trafficSample.schema.json",
+  "title": "trafficSample (agent -> hub): one second of traffic; rates over the last second; never stored",
+  "type": "object",
+  "required": [
+    "sampledAt",
+    "rxBytesPerSec",
+    "txBytesPerSec",
+    "rxPacketsPerSec",
+    "txPacketsPerSec"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "sampledAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "rxBytesPerSec": {
+      "type": "number",
+      "minimum": 0
+    },
+    "txBytesPerSec": {
+      "type": "number",
+      "minimum": 0
+    },
+    "rxPacketsPerSec": {
+      "type": "number",
+      "minimum": 0
+    },
+    "txPacketsPerSec": {
+      "type": "number",
+      "minimum": 0
+    },
+    "interfaces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "rxBytesPerSec",
+          "txBytesPerSec"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rxBytesPerSec": {
+            "type": "number",
+            "minimum": 0
+          },
+          "txBytesPerSec": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "acceptsPerSec": {
+      "type": "number",
+      "minimum": 0,
+      "description": "new inbound TCP connections, every port"
+    },
+    "listenDropsPerSec": {
+      "type": "number",
+      "minimum": 0,
+      "description": "connections dropped because a listen queue was full"
+    },
+    "ports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "port",
+          "established"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "port": {
+            "type": "integer"
+          },
+          "established": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "newPerSec": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "cpuPercent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "memUsedPercent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "load1": {
+      "type": "number",
+      "minimum": 0
+    }
+  }
+}

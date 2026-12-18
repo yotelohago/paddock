@@ -160,6 +160,12 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &NotifyTestRequest{}
 			case "notifyTestResult":
 				v = &NotifyTestResult{}
+			case "trafficWatchRequest":
+				v = &TrafficWatchRequest{}
+			case "trafficWatchResponse":
+				v = &TrafficWatchResponse{}
+			case "trafficHistory":
+				v = &TrafficHistory{}
 			default:
 				t.Fatalf("no Go type for http fixture %q", name)
 			}

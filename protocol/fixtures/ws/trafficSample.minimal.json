@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "type": "trafficSample",
+  "id": "01JEKZ0000000000000000TS02",
+  "ts": "2026-12-17T20:00:01Z",
+  "payload": {
+    "sampledAt": "2026-12-17T20:00:02Z",
+    "rxBytesPerSec": 0,
+    "txBytesPerSec": 0,
+    "rxPacketsPerSec": 0,
+    "txPacketsPerSec": 0
+  }
+}

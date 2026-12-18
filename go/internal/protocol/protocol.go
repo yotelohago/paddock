@@ -86,6 +86,8 @@ type Heartbeat struct {
 	Services []ServiceState `json:"services,omitempty"`
 	Files    []FileState    `json:"files,omitempty"`
 	Ports    []PortState    `json:"ports,omitempty"`
+	// Net: cumulative interface counters (SPEC §22); omitted by older agents.
+	Net *NetCounters `json:"net,omitempty"`
 }
 
 const (
@@ -716,6 +718,12 @@ func PayloadFor(typ string) any {
 		return &AdminKeysUpdate{}
 	case TypeWatch:
 		return &Watch{}
+	case TypeTrafficWatch:
+		return &TrafficWatch{}
+	case TypeTrafficSample:
+		return &TrafficSample{}
+	case TypeMachineTraffic:
+		return &MachineTraffic{}
 	case TypeSecrets:
 		return &Secrets{}
 	case TypeAdminDevicesChanged:
