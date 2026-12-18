@@ -128,6 +128,30 @@ type TrafficMinute struct {
 	Secs      float64
 }
 
+// LoadTest is a load-test recording (SPEC §23). Machines is
+// []protocol.LoadTestMachine as JSON.
+type LoadTest struct {
+	ID         string
+	Name       string
+	Note       string
+	Port       int
+	Machines   []byte
+	CreatedBy  string
+	StartedAt  time.Time
+	EndsBy     time.Time
+	EndedAt    *time.Time
+	StopReason string
+	Samples    int // filled by Get/List
+}
+
+// LoadTestSample: one second of one machine (Data: protocol.LoadTestPoint JSON).
+type LoadTestSample struct {
+	TestID    string
+	MachineID string
+	At        time.Time
+	Data      []byte
+}
+
 // Interval is a closed time range.
 type Interval struct{ Start, End time.Time }
 
@@ -171,6 +195,18 @@ type Store interface {
 	// AddTrafficMinutes adds bytes and seconds to each machine's minute (creating it).
 	AddTrafficMinutes(ctx context.Context, rows []TrafficMinute) error
 	ListTrafficMinutes(ctx context.Context, machineID string, from, to time.Time) ([]TrafficMinute, error)
+
+	CreateLoadTest(ctx context.Context, t LoadTest) error
+	GetLoadTest(ctx context.Context, id string) (LoadTest, error)
+	// ListLoadTests: newest first.
+	ListLoadTests(ctx context.Context) ([]LoadTest, error)
+	// EndLoadTest sets the end once (ErrNotFound when missing or already ended).
+	EndLoadTest(ctx context.Context, id string, at time.Time, reason string) (LoadTest, error)
+	DeleteLoadTest(ctx context.Context, id string) error
+	// AddLoadTestSamples ignores duplicates and samples of deleted recordings.
+	AddLoadTestSamples(ctx context.Context, samples []LoadTestSample) error
+	// ListLoadTestSamples: by machine, then time.
+	ListLoadTestSamples(ctx context.Context, testID string) ([]LoadTestSample, error)
 	PruneCommands(ctx context.Context, before time.Time) (int64, error)
 	PruneAudit(ctx context.Context, before time.Time) (int64, error)
 

@@ -40,7 +40,9 @@ Agent version, hostname, OS name/version/build, boot time.
 second): bytes and packets per second per interface, new inbound TCP
 connections and listen-queue drops per second, and for ports the admin
 chose, how many connections are open; CPU, memory and load. Relayed to the
-watching admins, never stored ([Live traffic](../traffic.md)).
+watching admins, never stored ([Live traffic](../traffic.md)), except
+during a load-test recording an admin started, which stores them on the hub
+([Load-test reports](../load-tests.md)).
 
 Power events (going to sleep, waking, shutting down) are sent when they happen.
 
@@ -89,6 +91,7 @@ One SQLite database plus its key, in its data directory (0700).
 | Machine records: the latest heartbeat values, latest inventory, display name, tags, notes | Until the machine is removed |
 | Status history (online, offline, asleep…) and heartbeat samples | 30 days |
 | Traffic history: bytes in and out per machine per minute, from heartbeat interface counters ([Live traffic](../traffic.md)) | 30 days, like other history. Live one-second samples are relayed to admins watching and never stored |
+| Load-test recordings: name, port, target machines and names, who started it, and the one-second samples taken while it ran ([Load-test reports](../load-tests.md)) | Until an admin deletes the recording |
 | Alarm rules, current alarms | Until changed |
 | Alarm history (fired, resolved, acknowledged) | 90 days |
 | Commands: who, what, when, result, output (≤ 1 MB per stream) | Until the machine is removed, or as long as **Keep command history** says (hub Settings; `commandRetentionDays`) |

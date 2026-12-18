@@ -200,9 +200,9 @@ func TestMigrationSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pretend the database is one migration behind (undo the newest,
-	// migration 12), then reopen: it's copied first.
+	// migration 13), then reopen: it's copied first.
 	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
-	if _, err := s.db.ExecContext(ctx, `DROP TABLE traffic_minutes`); err != nil {
+	if _, err := s.db.ExecContext(ctx, `DROP TABLE load_test_samples; DROP TABLE load_tests`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

@@ -1,0 +1,31 @@
+{
+  "testId": "01JEKZ0000000000000000TT01",
+  "series": [
+    {
+      "machineId": "01JEKY000000000000000MAC01",
+      "points": [
+        {
+          "at": "2026-12-17T20:05:00Z",
+          "newPerSec": 1820,
+          "established": 3400,
+          "acceptsPerSec": 1835,
+          "listenDropsPerSec": 0,
+          "cpuPercent": 95.5,
+          "memUsedPercent": 61.2,
+          "load1": 7.9,
+          "rxBytesPerSec": 2400000,
+          "txBytesPerSec": 31000000
+        },
+        {
+          "at": "2026-12-17T20:05:01Z",
+          "rxBytesPerSec": 2100,
+          "txBytesPerSec": 900
+        }
+      ]
+    },
+    {
+      "machineId": "01JEKY000000000000000LNX01",
+      "points": []
+    }
+  ]
+}

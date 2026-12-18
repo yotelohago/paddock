@@ -1,0 +1,16 @@
+{
+  "id": "01JEKZ0000000000000000TT02",
+  "name": "canary",
+  "port": 80,
+  "machines": [
+    {
+      "id": "01JEKY000000000000000LNX01",
+      "name": "web-2"
+    }
+  ],
+  "createdBy": "Admin Mac (3f2a9c1e)",
+  "startedAt": "2026-12-17T21:00:00Z",
+  "endsBy": "2026-12-17T21:30:00Z",
+  "recording": true,
+  "samples": 42
+}

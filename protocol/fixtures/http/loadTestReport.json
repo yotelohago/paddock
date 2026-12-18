@@ -1,0 +1,67 @@
+{
+  "test": {
+    "id": "01JEKZ0000000000000000TT01",
+    "name": "api before resize",
+    "note": "k6, 50→2000 VUs",
+    "port": 443,
+    "machines": [
+      {
+        "id": "01JEKY000000000000000MAC01",
+        "name": "web-1"
+      },
+      {
+        "id": "01JEKY000000000000000LNX01",
+        "name": "web-2"
+      }
+    ],
+    "createdBy": "Admin Mac (3f2a9c1e)",
+    "startedAt": "2026-12-17T20:00:00Z",
+    "endsBy": "2026-12-17T21:00:00Z",
+    "endedAt": "2026-12-17T20:10:00Z",
+    "stopReason": "stopped",
+    "recording": false,
+    "samples": 1200
+  },
+  "machines": [
+    {
+      "machineId": "01JEKY000000000000000MAC01",
+      "name": "web-1",
+      "samples": 600,
+      "rateSource": "port",
+      "peakNewPerSec": 1820,
+      "atPeak": {
+        "at": "2026-12-17T20:05:00Z",
+        "newPerSec": 1820,
+        "established": 3400,
+        "acceptsPerSec": 1835,
+        "listenDropsPerSec": 0,
+        "cpuPercent": 95.5,
+        "memUsedPercent": 61.2,
+        "load1": 7.9,
+        "rxBytesPerSec": 2400000,
+        "txBytesPerSec": 31000000
+      },
+      "sustainedNewPerSec": 1650.4,
+      "maxEstablished": 3400,
+      "maxCpuPercent": 97,
+      "maxMemUsedPercent": 62,
+      "maxRxBytesPerSec": 2400000,
+      "maxTxBytesPerSec": 31000000,
+      "listenDrops": 12,
+      "saturation": {
+        "limit": "cpu",
+        "at": "2026-12-17T20:04:30Z",
+        "newPerSec": 1790.2,
+        "cpuPercent": 92.4,
+        "memUsedPercent": 60.1
+      }
+    },
+    {
+      "machineId": "01JEKY000000000000000LNX01",
+      "name": "web-2",
+      "samples": 0,
+      "maxRxBytesPerSec": 0,
+      "maxTxBytesPerSec": 0
+    }
+  ]
+}

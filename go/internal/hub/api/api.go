@@ -30,6 +30,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/backup"
 	"github.com/yotelohago/paddock/go/internal/hub/commands"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
+	"github.com/yotelohago/paddock/go/internal/hub/loadtest"
 	"github.com/yotelohago/paddock/go/internal/hub/notify"
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
 	"github.com/yotelohago/paddock/go/internal/hub/status"
@@ -70,6 +71,8 @@ type Server struct {
 	Traffic *traffic.Manager
 	// TrafficHistory: per-minute traffic from heartbeat counters (nil in some tests).
 	TrafficHistory *traffic.Aggregator
+	// LoadTests: load-test recordings (nil in some tests).
+	LoadTests *loadtest.Recorder
 	// Vault stores the encrypted vault document (nil: not available).
 	Vault *VaultStore
 	// Backup streams an encrypted hub backup (nil: not available).
@@ -120,6 +123,7 @@ func (s *Server) Routes() http.Handler {
 	s.awsRoutes(mux)
 	s.notifyRoutes(mux)
 	s.trafficRoutes(mux)
+	s.loadTestRoutes(mux)
 	s.mcpRoutes(mux)
 	s.adminDeviceRoutes(mux)
 	mux.Handle("POST /api/v1/hub/backup", s.admin(s.postBackup))

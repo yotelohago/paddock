@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "loadTestList.schema.json",
+  "title": "GET /api/v1/loadtests: recordings, newest first",
+  "type": "object",
+  "required": [
+    "tests"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "tests": {
+      "type": "array",
+      "items": {
+        "$ref": "loadTest.schema.json"
+      }
+    }
+  }
+}

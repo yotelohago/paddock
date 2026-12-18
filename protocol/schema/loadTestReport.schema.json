@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "loadTestReport.schema.json",
+  "title": "GET /api/v1/loadtests/{id}: the recording and a summary per machine",
+  "type": "object",
+  "required": [
+    "test",
+    "machines"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "test": {
+      "$ref": "loadTest.schema.json"
+    },
+    "machines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "name",
+          "samples",
+          "maxRxBytesPerSec",
+          "maxTxBytesPerSec"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rateSource": {
+            "enum": [
+              "port",
+              "machine"
+            ]
+          },
+          "peakNewPerSec": {
+            "type": "number",
+            "minimum": 0
+          },
+          "atPeak": {
+            "$ref": "loadTestSamples.schema.json#/$defs/point"
+          },
+          "sustainedNewPerSec": {
+            "type": "number",
+            "minimum": 0
+          },
+          "maxEstablished": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxCpuPercent": {
+            "type": "number",
+            "minimum": 0
+          },
+          "maxMemUsedPercent": {
+            "type": "number",
+            "minimum": 0
+          },
+          "maxRxBytesPerSec": {
+            "type": "number",
+            "minimum": 0
+          },
+          "maxTxBytesPerSec": {
+            "type": "number",
+            "minimum": 0
+          },
+          "listenDrops": {
+            "type": "number",
+            "minimum": 0
+          },
+          "saturation": {
+            "type": "object",
+            "required": [
+              "limit",
+              "at"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "limit": {
+                "enum": [
+                  "cpu",
+                  "memory",
+                  "listenQueue"
+                ]
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "newPerSec": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cpuPercent": {
+                "type": "number",
+                "minimum": 0
+              },
+              "memUsedPercent": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
