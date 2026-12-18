@@ -329,4 +329,17 @@ ALTER TABLE enrollment_tokens ADD COLUMN created_by TEXT;
 ALTER TABLE enrollment_tokens ADD COLUMN used INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE enrollment_tokens ADD COLUMN last_used_at INTEGER;
 `,
+	// 12: M10 traffic history (SPEC §22; approved 2026-12-17): bytes moved
+	// per machine per minute, from the heartbeats' interface counters.
+	// Pruned with the other samples.
+	`
+CREATE TABLE traffic_minutes (
+	machine_id  TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	minute      INTEGER NOT NULL,
+	rx_bytes    INTEGER NOT NULL,
+	tx_bytes    INTEGER NOT NULL,
+	secs        REAL NOT NULL,
+	PRIMARY KEY (machine_id, minute)
+);
+`,
 }

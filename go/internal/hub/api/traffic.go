@@ -1,0 +1,76 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/protocol"
+)
+
+// Live traffic and traffic history (SPEC §22).
+func (s *Server) trafficRoutes(mux *http.ServeMux) {
+	mux.Handle("POST /api/v1/traffic/watch", s.admin(s.watchTraffic))
+	mux.Handle("GET /api/v1/machines/{id}/traffic", s.admin(s.trafficHistory))
+}
+
+func (s *Server) watchTraffic(w http.ResponseWriter, r *http.Request) {
+	if s.Traffic == nil {
+		writeError(w, http.StatusNotFound, "live traffic isn't available on this hub")
+		return
+	}
+	var req protocol.TrafficWatchRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := req.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	admin, _ := s.Admin.Authenticate(r)
+	unknown := func(id string) string {
+		if strings.HasPrefix(id, "aws:") {
+			return "no Paddock agent"
+		}
+		if _, err := s.Store.GetMachine(r.Context(), id); err != nil {
+			return "no such machine"
+		}
+		return ""
+	}
+	writeJSON(w, http.StatusOK, s.Traffic.Watch(admin, req, unknown))
+}
+
+func (s *Server) trafficHistory(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := s.Store.GetMachine(r.Context(), id); errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "machine not found")
+		return
+	} else if err != nil {
+		internalError(w, err)
+		return
+	}
+	hours := 24
+	if h := r.URL.Query().Get("hours"); h != "" {
+		n, err := strconv.Atoi(h)
+		if err != nil || n < 1 || n > 24*30 {
+			writeError(w, http.StatusBadRequest, "hours: 1 to 720")
+			return
+		}
+		hours = n
+	}
+	now := s.Clock.Now()
+	since := now.Add(-time.Duration(hours) * time.Hour)
+	if s.TrafficHistory == nil {
+		writeError(w, http.StatusNotFound, "traffic history isn't available on this hub")
+		return
+	}
+	points, err := s.TrafficHistory.History(r.Context(), id, since, now)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, protocol.TrafficHistory{MachineID: id, Since: since, Points: points})
+}

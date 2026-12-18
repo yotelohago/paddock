@@ -36,6 +36,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/hub/svcstate"
 	"github.com/yotelohago/paddock/go/internal/hub/tailnet"
+	"github.com/yotelohago/paddock/go/internal/hub/traffic"
 	"github.com/yotelohago/paddock/go/internal/hub/views"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 	"github.com/yotelohago/paddock/go/internal/tlspin"
@@ -188,6 +189,15 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 	srv.Notify = notifySvc
 	go notifySvc.Run(ctx)
+	// Live traffic (SPEC §22): agents stream only while an admin watches.
+	trafficMgr := &traffic.Manager{Send: agents.Send, Connected: agents.Connected, Bus: bus, Now: clk.Now}
+	agents.OnTraffic = func(id string, s protocol.TrafficSample) { trafficMgr.Sample(id, s) }
+	srv.Traffic = trafficMgr
+	go trafficMgr.Run(ctx)
+	trafficAgg := &traffic.Aggregator{Store: st, Now: clk.Now}
+	agents.OnCounters = trafficAgg.Heartbeat
+	srv.TrafficHistory = trafficAgg
+	go trafficAgg.Run(ctx)
 	alarmSvc.Notify = func(kind string, a protocol.Alarm, machineID string, at time.Time) {
 		notifySvc.Enqueue(notify.Event{Kind: kind, Alarm: a, MachineID: machineID, At: at})
 	}

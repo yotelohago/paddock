@@ -43,6 +43,12 @@ type Handler struct {
 	Dups *Duplicates
 	// Services holds the watched services' states from heartbeats (optional).
 	Services *svcstate.Tracker
+	// OnTraffic receives live traffic samples (SPEC §22; optional). They're
+	// relayed, never stored, and don't count as "seen" (no write per second).
+	OnTraffic func(machineID string, s protocol.TrafficSample)
+	// OnCounters receives each new heartbeat's interface counters, live or
+	// backfilled, in order (traffic history; optional).
+	OnCounters func(machineID string, at time.Time, net *protocol.NetCounters)
 
 	mu       sync.Mutex
 	sessions map[string]*session // machineID -> current session
@@ -393,6 +399,9 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		if h.Services != nil {
 			h.Services.Update(id, p)
 		}
+		if h.OnCounters != nil {
+			h.OnCounters(id, p.SampledAt.Add(s.skew).UTC(), p.Net)
+		}
 		h.Engine.Recompute(ctx, id)
 		if m, err = h.Store.GetMachine(ctx, id); err == nil {
 			h.publishMachine(ctx, m)
@@ -460,6 +469,16 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		if err := h.Store.InsertSamples(ctx, samples); err != nil {
 			return err
 		}
+		if h.OnCounters != nil {
+			for _, x := range samples {
+				var c struct {
+					Net *protocol.NetCounters `json:"net"`
+				}
+				if x.Type == protocol.TypeHeartbeat && json.Unmarshal(x.Data, &c) == nil {
+					h.OnCounters(id, x.SampledAt, c.Net)
+				}
+			}
+		}
 		m, err := touch(func(m *store.Machine) { m.LastSeq = max(m.LastSeq, maxSeq) })
 		if err != nil {
 			return err
@@ -521,6 +540,16 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		h.Commands.Result(ctx, id, p)
 		_, err := touch(nil)
 		return err
+
+	case protocol.TypeTrafficSample:
+		var p protocol.TrafficSample
+		if err := json.Unmarshal(env.Payload, &p); err != nil {
+			return err
+		}
+		if h.OnTraffic != nil {
+			h.OnTraffic(id, p)
+		}
+		return nil
 
 	default:
 		_, err := touch(nil)
