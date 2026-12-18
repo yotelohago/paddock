@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "type": "heartbeat",
+  "id": "01JEKZ0000000000000000HB01",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "seq": 1043,
+    "sampledAt": "2026-12-07T21:59:59.912Z",
+    "uptimeSec": 567870,
+    "idleSeconds": 12,
+    "consoleUser": "alex",
+    "load1": 1.37,
+    "memoryPressure": "normal",
+    "diskFreeBytes": 312456789012,
+    "net": {
+      "interfaces": [
+        {
+          "name": "en0",
+          "rxBytes": 81234567890,
+          "txBytes": 12345678901,
+          "rxPackets": 91234567,
+          "txPackets": 31234567
+        },
+        {
+          "name": "utun4",
+          "rxBytes": 1234567,
+          "txBytes": 2345678,
+          "rxPackets": 12345,
+          "txPackets": 23456
+        }
+      ]
+    }
+  }
+}

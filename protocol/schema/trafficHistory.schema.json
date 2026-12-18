@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trafficHistory.schema.json",
+  "title": "GET /api/v1/machines/{id}/traffic?hours=N: per-minute throughput from heartbeat counters",
+  "type": "object",
+  "required": [
+    "machineId",
+    "since",
+    "points"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "machineId": {
+      "type": "string"
+    },
+    "since": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "at",
+          "rxBytesPerSec",
+          "txBytesPerSec"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rxBytesPerSec": {
+            "type": "number",
+            "minimum": 0
+          },
+          "txBytesPerSec": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trafficWatchResponse.schema.json",
+  "title": "POST /api/v1/traffic/watch response",
+  "type": "object",
+  "required": [
+    "watching",
+    "unavailable",
+    "seconds"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "watching": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "unavailable": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "seconds": {
+      "type": "integer"
+    }
+  }
+}

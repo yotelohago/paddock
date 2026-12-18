@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trafficWatch.schema.json",
+  "title": "trafficWatch (hub -> agent): stream trafficSample once a second for `seconds` (0 stops), with connection counts for `ports`",
+  "type": "object",
+  "required": [
+    "seconds",
+    "ports"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 300
+    },
+    "ports": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+      }
+    }
+  }
+}

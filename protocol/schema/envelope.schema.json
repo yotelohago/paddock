@@ -43,7 +43,10 @@
         "adminDevices.changed",
         "watch",
         "secrets",
-        "proposal.changed"
+        "proposal.changed",
+        "trafficWatch",
+        "trafficSample",
+        "machine.traffic"
       ]
     },
     "id": {

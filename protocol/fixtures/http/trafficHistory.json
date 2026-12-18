@@ -1,0 +1,16 @@
+{
+  "machineId": "01JEKY000000000000000MAC01",
+  "since": "2026-12-17T19:00:00Z",
+  "points": [
+    {
+      "at": "2026-12-17T19:00:00Z",
+      "rxBytesPerSec": 125000,
+      "txBytesPerSec": 1840000
+    },
+    {
+      "at": "2026-12-17T19:01:00Z",
+      "rxBytesPerSec": 0,
+      "txBytesPerSec": 0
+    }
+  ]
+}

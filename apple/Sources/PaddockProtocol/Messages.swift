@@ -35,6 +35,10 @@ public enum MessageType {
     public static let alarmChanged = "alarm.changed"
     public static let adminKeys = "adminKeys"
     public static let adminDevicesChanged = "adminDevices.changed"
+    // live traffic (SPEC §22)
+    public static let trafficWatch = "trafficWatch"
+    public static let trafficSample = "trafficSample"
+    public static let machineTraffic = "machine.traffic"
 }
 
 /// A decoded WebSocket message.
@@ -65,6 +69,9 @@ public enum Message: Sendable, Hashable {
     case alarmChanged(AlarmChange)
     case adminKeys(AdminKeysUpdate)
     case adminDevicesChanged(AdminDevices)
+    case trafficWatch(TrafficWatch)
+    case trafficSample(TrafficSample)
+    case machineTraffic(MachineTraffic)
     /// A type this build does not know; ignored by clients.
     case unknown(type: String)
 }
@@ -112,6 +119,9 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .alarmChanged: MessageType.alarmChanged
         case .adminKeys: MessageType.adminKeys
         case .adminDevicesChanged: MessageType.adminDevicesChanged
+        case .trafficWatch: MessageType.trafficWatch
+        case .trafficSample: MessageType.trafficSample
+        case .machineTraffic: MessageType.machineTraffic
         case .unknown(let t): t
         }
     }
@@ -150,6 +160,9 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.alarmChanged: message = .alarmChanged(try p(AlarmChange.self))
         case MessageType.adminKeys: message = .adminKeys(try p(AdminKeysUpdate.self))
         case MessageType.adminDevicesChanged: message = .adminDevicesChanged(try p(AdminDevices.self))
+        case MessageType.trafficWatch: message = .trafficWatch(try p(TrafficWatch.self))
+        case MessageType.trafficSample: message = .trafficSample(try p(TrafficSample.self))
+        case MessageType.machineTraffic: message = .machineTraffic(try p(MachineTraffic.self))
         default: message = .unknown(type: type)
         }
     }
@@ -186,6 +199,9 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .alarmChanged(let x): try c.encode(x, forKey: .payload)
         case .adminKeys(let x): try c.encode(x, forKey: .payload)
         case .adminDevicesChanged(let x): try c.encode(x, forKey: .payload)
+        case .trafficWatch(let x): try c.encode(x, forKey: .payload)
+        case .trafficSample(let x): try c.encode(x, forKey: .payload)
+        case .machineTraffic(let x): try c.encode(x, forKey: .payload)
         case .requestInventory, .unknown: try c.encode([String: String](), forKey: .payload)
         }
     }
@@ -226,6 +242,8 @@ public struct Heartbeat: Codable, Sendable, Hashable {
     public var services: [ServiceState]?
     public var files: [FileState]?
     public var ports: [PortState]?
+    /// Cumulative interface counters (SPEC §22); nil from older agents.
+    public var net: NetCounters?
     public init(seq: Int64, sampledAt: Date, uptimeSec: Int64, idleSeconds: Int64, consoleUser: String?, load1: Double, memoryPressure: MemoryPressure, diskFreeBytes: Int64, services: [ServiceState]? = nil) {
         self.seq = seq; self.sampledAt = sampledAt; self.uptimeSec = uptimeSec; self.idleSeconds = idleSeconds; self.consoleUser = consoleUser
         self.load1 = load1; self.memoryPressure = memoryPressure; self.diskFreeBytes = diskFreeBytes; self.services = services
@@ -244,6 +262,7 @@ public struct Heartbeat: Codable, Sendable, Hashable {
         try c.encodeIfPresent(services, forKey: .services)
         try c.encodeIfPresent(files, forKey: .files)
         try c.encodeIfPresent(ports, forKey: .ports)
+        try c.encodeIfPresent(net, forKey: .net)
     }
 }
 

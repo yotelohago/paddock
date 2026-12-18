@@ -1,0 +1,9 @@
+{
+  "watching": [
+    "01JEKY000000000000000MAC01"
+  ],
+  "unavailable": {
+    "01JEKY000000000000000MAC02": "offline"
+  },
+  "seconds": 30
+}

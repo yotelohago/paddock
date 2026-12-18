@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "type": "trafficSample",
+  "id": "01JEKZ0000000000000000TS01",
+  "ts": "2026-12-17T20:00:01Z",
+  "payload": {
+    "sampledAt": "2026-12-17T20:00:01Z",
+    "rxBytesPerSec": 1250000.5,
+    "txBytesPerSec": 18400000,
+    "rxPacketsPerSec": 9200,
+    "txPacketsPerSec": 14100,
+    "interfaces": [
+      {
+        "name": "eth0",
+        "rxBytesPerSec": 1250000.5,
+        "txBytesPerSec": 18400000
+      }
+    ],
+    "acceptsPerSec": 1840,
+    "listenDropsPerSec": 0,
+    "ports": [
+      {
+        "port": 443,
+        "established": 312,
+        "newPerSec": 1795
+      }
+    ],
+    "cpuPercent": 91.5,
+    "memUsedPercent": 63.2,
+    "load1": 7.8
+  }
+}

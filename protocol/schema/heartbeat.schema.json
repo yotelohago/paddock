@@ -151,6 +151,52 @@
         }
       },
       "description": "watched local TCP ports (port rules)"
+    },
+    "net": {
+      "type": "object",
+      "required": [
+        "interfaces"
+      ],
+      "additionalProperties": false,
+      "description": "cumulative counters since boot per non-loopback interface (SPEC §22)",
+      "properties": {
+        "interfaces": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "rxBytes",
+              "txBytes",
+              "rxPackets",
+              "txPackets"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "rxBytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "txBytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rxPackets": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "txPackets": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

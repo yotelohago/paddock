@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "machine.traffic.schema.json",
+  "title": "machine.traffic event (hub -> admin): a live sample, only while someone watches",
+  "type": "object",
+  "required": [
+    "machineId",
+    "sample"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "machineId": {
+      "type": "string"
+    },
+    "sample": {
+      "$ref": "trafficSample.schema.json"
+    }
+  }
+}
