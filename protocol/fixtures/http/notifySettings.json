@@ -1,0 +1,49 @@
+{
+  "available": true,
+  "channels": [
+    {
+      "id": "ch_0a1b2c3d4e5f",
+      "name": "On-call phone",
+      "type": "ntfy",
+      "enabled": true,
+      "minSeverity": "critical",
+      "resolved": true,
+      "server": "https://ntfy.sh",
+      "topic": "paddock-lab-example",
+      "lastSentAt": "2026-12-17T14:02:05Z"
+    },
+    {
+      "id": "ch_1a2b3c4d5e6f",
+      "name": "#ops",
+      "type": "webhook",
+      "enabled": true,
+      "minSeverity": "warning",
+      "resolved": false,
+      "format": "slack",
+      "secretsSet": [
+        "url"
+      ],
+      "urlHint": "https://hooks.slack.com"
+    },
+    {
+      "id": "ch_2a3b4c5d6e7f",
+      "name": "Ops mail",
+      "type": "email",
+      "enabled": false,
+      "minSeverity": "warning",
+      "resolved": true,
+      "smtpHost": "smtp.example.com",
+      "smtpPort": 587,
+      "tls": "starttls",
+      "username": "alerts",
+      "from": "Paddock <alerts@example.com>",
+      "to": [
+        "ops@example.com"
+      ],
+      "secretsSet": [
+        "password"
+      ],
+      "lastError": "smtp.example.com refused the sign-in"
+    }
+  ]
+}

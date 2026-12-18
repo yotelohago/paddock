@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "notifyChannel.schema.json",
+  "title": "An alarm notification channel. Secret fields (token, userKey, password, url) are write-only: the hub never returns them; empty in a PUT keeps the stored value.",
+  "type": "object",
+  "required": [
+    "name",
+    "type",
+    "enabled",
+    "minSeverity",
+    "resolved"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "type": {
+      "enum": [
+        "ntfy",
+        "pushover",
+        "webhook",
+        "email"
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "minSeverity": {
+      "enum": [
+        "warning",
+        "critical"
+      ]
+    },
+    "resolved": {
+      "type": "boolean",
+      "description": "also send when an alarm clears"
+    },
+    "server": {
+      "type": "string"
+    },
+    "topic": {
+      "type": "string"
+    },
+    "format": {
+      "enum": [
+        "slack",
+        "teams",
+        "json"
+      ]
+    },
+    "smtpHost": {
+      "type": "string"
+    },
+    "smtpPort": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "tls": {
+      "enum": [
+        "starttls",
+        "tls"
+      ]
+    },
+    "username": {
+      "type": "string"
+    },
+    "from": {
+      "type": "string"
+    },
+    "to": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "token": {
+      "type": "string"
+    },
+    "userKey": {
+      "type": "string"
+    },
+    "password": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string"
+    },
+    "secretsSet": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "token",
+          "userKey",
+          "password",
+          "url"
+        ]
+      }
+    },
+    "urlHint": {
+      "type": "string"
+    },
+    "lastSentAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lastError": {
+      "type": "string"
+    }
+  }
+}

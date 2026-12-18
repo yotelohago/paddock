@@ -154,6 +154,12 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &ProposalRejection{}
 			case "adminDevices":
 				v = &AdminDevices{}
+			case "notifySettings":
+				v = &NotifySettings{}
+			case "notifyTestRequest":
+				v = &NotifyTestRequest{}
+			case "notifyTestResult":
+				v = &NotifyTestResult{}
 			default:
 				t.Fatalf("no Go type for http fixture %q", name)
 			}

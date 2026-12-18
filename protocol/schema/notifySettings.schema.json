@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "notifySettings.schema.json",
+  "title": "GET/PUT /api/v1/notify",
+  "type": "object",
+  "required": [
+    "channels",
+    "available"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "channels": {
+      "type": "array",
+      "items": {
+        "$ref": "notifyChannel.schema.json"
+      }
+    },
+    "available": {
+      "type": "boolean",
+      "description": "false in offline mode"
+    }
+  }
+}

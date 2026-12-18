@@ -30,6 +30,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/backup"
 	"github.com/yotelohago/paddock/go/internal/hub/commands"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
+	"github.com/yotelohago/paddock/go/internal/hub/notify"
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
 	"github.com/yotelohago/paddock/go/internal/hub/status"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
@@ -62,6 +63,8 @@ type Server struct {
 	Version string
 	// AWS is the read-only AWS discovery (nil: not available).
 	AWS *aws.Service
+	// Notify: alarm notification channels (nil in some tests).
+	Notify *notify.Service
 	// Vault stores the encrypted vault document (nil: not available).
 	Vault *VaultStore
 	// Backup streams an encrypted hub backup (nil: not available).
@@ -110,6 +113,7 @@ func (s *Server) Routes() http.Handler {
 	s.vaultRoutes(mux)
 	s.secretRoutes(mux)
 	s.awsRoutes(mux)
+	s.notifyRoutes(mux)
 	s.mcpRoutes(mux)
 	s.adminDeviceRoutes(mux)
 	mux.Handle("POST /api/v1/hub/backup", s.admin(s.postBackup))

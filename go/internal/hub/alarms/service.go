@@ -33,6 +33,9 @@ type Service struct {
 	// Both optional.
 	Cloud        func(machineID string) *CloudState
 	CloudRefresh func()
+	// Notify hears every fired and resolved alarm (the notification
+	// channels); it must not block. Optional.
+	Notify func(kind string, a protocol.Alarm, machineID string, at time.Time)
 
 	mu     sync.Mutex
 	loaded bool
@@ -171,6 +174,9 @@ func (s *Service) apply(ctx context.Context, k key, prev, next *protocol.Alarm, 
 		}
 		if ev == Fired || ev == Resolved {
 			slog.Info("alarm "+ev, "machine", k.machine, "rule", k.rule, "metric", src.Metric, "severity", src.Severity)
+			if s.Notify != nil {
+				s.Notify(ev, *src, k.machine, now)
+			}
 		}
 	}
 	if s.Bus != nil {
