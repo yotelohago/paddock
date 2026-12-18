@@ -118,6 +118,16 @@ type Sample struct {
 	Data      []byte // payload JSON
 }
 
+// TrafficMinute: bytes a machine moved during one minute (SPEC §22), over
+// Secs seconds of heartbeat intervals.
+type TrafficMinute struct {
+	MachineID string
+	Minute    time.Time
+	RxBytes   int64
+	TxBytes   int64
+	Secs      float64
+}
+
 // Interval is a closed time range.
 type Interval struct{ Start, End time.Time }
 
@@ -158,6 +168,9 @@ type Store interface {
 	InsertSamples(ctx context.Context, samples []Sample) error
 	ListSamples(ctx context.Context, machineID string, from, to time.Time) ([]Sample, error)
 	PruneSamples(ctx context.Context, before time.Time) error
+	// AddTrafficMinutes adds bytes and seconds to each machine's minute (creating it).
+	AddTrafficMinutes(ctx context.Context, rows []TrafficMinute) error
+	ListTrafficMinutes(ctx context.Context, machineID string, from, to time.Time) ([]TrafficMinute, error)
 	PruneCommands(ctx context.Context, before time.Time) (int64, error)
 	PruneAudit(ctx context.Context, before time.Time) (int64, error)
 

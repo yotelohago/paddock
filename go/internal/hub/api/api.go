@@ -34,6 +34,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
 	"github.com/yotelohago/paddock/go/internal/hub/status"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/hub/traffic"
 	"github.com/yotelohago/paddock/go/internal/hub/views"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 	"github.com/yotelohago/paddock/go/internal/signing"
@@ -65,6 +66,10 @@ type Server struct {
 	AWS *aws.Service
 	// Notify: alarm notification channels (nil in some tests).
 	Notify *notify.Service
+	// Traffic: live traffic watches (nil in some tests).
+	Traffic *traffic.Manager
+	// TrafficHistory: per-minute traffic from heartbeat counters (nil in some tests).
+	TrafficHistory *traffic.Aggregator
 	// Vault stores the encrypted vault document (nil: not available).
 	Vault *VaultStore
 	// Backup streams an encrypted hub backup (nil: not available).
@@ -114,6 +119,7 @@ func (s *Server) Routes() http.Handler {
 	s.secretRoutes(mux)
 	s.awsRoutes(mux)
 	s.notifyRoutes(mux)
+	s.trafficRoutes(mux)
 	s.mcpRoutes(mux)
 	s.adminDeviceRoutes(mux)
 	mux.Handle("POST /api/v1/hub/backup", s.admin(s.postBackup))
@@ -376,6 +382,9 @@ func (s *Server) deleteMachine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Agents.Disconnect(id) // tokens are gone (cascade); drop any open socket
+	if s.TrafficHistory != nil {
+		s.TrafficHistory.Forget(id)
+	}
 	s.Bus.Publish(protocol.TypeMachineRemoved, protocol.MachineRemovedEvent{MachineID: id})
 	w.WriteHeader(http.StatusNoContent)
 }

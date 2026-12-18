@@ -598,8 +598,53 @@ func (s *SQLite) ListSamples(ctx context.Context, machineID string, from, to tim
 }
 
 func (s *SQLite) PruneSamples(ctx context.Context, before time.Time) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM samples WHERE sampled_at < ?`, ms(before))
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM samples WHERE sampled_at < ?`, ms(before)); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM traffic_minutes WHERE minute < ?`, ms(before))
 	return err
+}
+
+func (s *SQLite) AddTrafficMinutes(ctx context.Context, rows []TrafficMinute) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, r := range rows {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO traffic_minutes(machine_id, minute, rx_bytes, tx_bytes, secs) VALUES (?,?,?,?,?)
+			ON CONFLICT(machine_id, minute) DO UPDATE SET rx_bytes = rx_bytes + excluded.rx_bytes, tx_bytes = tx_bytes + excluded.tx_bytes, secs = secs + excluded.secs`,
+			r.MachineID, ms(r.Minute), r.RxBytes, r.TxBytes, r.Secs); err != nil {
+			if strings.Contains(err.Error(), "FOREIGN KEY") {
+				continue // the machine was removed meanwhile
+			}
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *SQLite) ListTrafficMinutes(ctx context.Context, machineID string, from, to time.Time) ([]TrafficMinute, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT minute, rx_bytes, tx_bytes, secs FROM traffic_minutes WHERE machine_id = ? AND minute >= ? AND minute <= ? ORDER BY minute`,
+		machineID, ms(from), ms(to))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TrafficMinute
+	for rows.Next() {
+		r := TrafficMinute{MachineID: machineID}
+		var m int64
+		if err := rows.Scan(&m, &r.RxBytes, &r.TxBytes, &r.Secs); err != nil {
+			return nil, err
+		}
+		r.Minute = time.UnixMilli(m).UTC()
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // ---- hub sessions ----
