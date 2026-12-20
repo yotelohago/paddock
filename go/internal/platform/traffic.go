@@ -26,6 +26,11 @@ type TrafficStats struct {
 	CPUOK          bool
 	MemUsedPercent *float64
 	Load1          *float64
+	// Conntrack: entries in the kernel firewall's connection-tracking table
+	// and its size (Linux with netfilter; nil elsewhere). A full table drops
+	// new connections.
+	ConntrackCount *uint64
+	ConntrackMax   *uint64
 	// Conns: per requested port, the remote endpoints of its established
 	// connections (nil when no ports were asked for or they couldn't be read).
 	Conns map[int]map[string]struct{}

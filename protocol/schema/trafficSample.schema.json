@@ -104,6 +104,14 @@
     "load1": {
       "type": "number",
       "minimum": 0
+    },
+    "conntrackCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "conntrackMax": {
+      "type": "integer",
+      "minimum": 0
     }
   }
 }

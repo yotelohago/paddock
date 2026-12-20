@@ -9,8 +9,9 @@ import (
 
 // Limits a resource counts as saturated at.
 const (
-	CPULimit    = 90.0
-	MemoryLimit = 95.0
+	CPULimit       = 90.0
+	MemoryLimit    = 95.0
+	ConntrackLimit = 0.95 // of the table's size
 )
 
 // rate: the connection rate of one point, from the port when the agent
@@ -135,7 +136,7 @@ func sustained(points []protocol.LoadTestPoint, source string) *float64 {
 }
 
 // saturation: the first LoadTestSaturateSeconds during which a limit held
-// every second. CPU first, then memory, then listen-queue drops, when
+// every second. CPU first, then memory, connection tracking, listen-queue drops, when
 // several start in the same window.
 func saturation(points []protocol.LoadTestPoint, source string) *protocol.LoadTestSaturation {
 	held := func(w []protocol.LoadTestPoint, ok func(p protocol.LoadTestPoint) bool) bool {
@@ -153,6 +154,10 @@ func saturation(points []protocol.LoadTestPoint, source string) *protocol.LoadTe
 		{protocol.LimitCPU, func(p protocol.LoadTestPoint) bool { return p.CPUPercent != nil && *p.CPUPercent >= CPULimit }},
 		{protocol.LimitMemory, func(p protocol.LoadTestPoint) bool {
 			return p.MemUsedPercent != nil && *p.MemUsedPercent >= MemoryLimit
+		}},
+		{protocol.LimitConntrack, func(p protocol.LoadTestPoint) bool {
+			return p.ConntrackCount != nil && p.ConntrackMax != nil && *p.ConntrackMax > 0 &&
+				float64(*p.ConntrackCount) >= ConntrackLimit*float64(*p.ConntrackMax)
 		}},
 		{protocol.LimitListenQueue, func(p protocol.LoadTestPoint) bool { return p.ListenDropsPerSec != nil && *p.ListenDropsPerSec > 0 }},
 	}
@@ -173,6 +178,9 @@ func saturation(points []protocol.LoadTestPoint, source string) *protocol.LoadTe
 				}
 			}
 			s.CPUPercent, s.MemUsedPercent = mean(cpu), mean(mem)
+			if c.limit == protocol.LimitConntrack {
+				s.ConntrackMax = w[len(w)-1].ConntrackMax
+			}
 			out = s
 			return true
 		}

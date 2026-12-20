@@ -88,6 +88,7 @@
                 "enum": [
                   "cpu",
                   "memory",
+                  "conntrack",
                   "listenQueue"
                 ]
               },
@@ -105,6 +106,10 @@
               },
               "memUsedPercent": {
                 "type": "number",
+                "minimum": 0
+              },
+              "conntrackMax": {
+                "type": "integer",
                 "minimum": 0
               }
             }

@@ -30,8 +30,11 @@ Per machine:
   memory and network at that moment.
 - **Sustained**: the best average over 30 seconds.
 - **Saturation point**: the first 5 seconds during which a limit held every
-  second: CPU ≥ 90%, memory ≥ 95%, or connections dropped on a full listen
-  queue. It names the likely bottleneck ("CPU reached 92% at ~1,790 new
+  second: CPU ≥ 90%, memory ≥ 95%, the kernel's connection-tracking table
+  ≥ 95% full (Linux with a firewall: new connections are dropped; each
+  closed connection stays in the table for a couple of minutes, so a test
+  with many short connections fills it fast), or connections dropped on a
+  full listen queue. It names the likely bottleneck ("CPU reached 92% at ~1,790 new
   connections/s → CPU-bound"). When nothing reached a limit, the limit is
   elsewhere: the load generator, the network, or a service behind the target.
 - Maximum open connections and total listen-queue drops; charts over time.

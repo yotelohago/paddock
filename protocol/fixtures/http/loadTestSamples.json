@@ -14,7 +14,9 @@
           "memUsedPercent": 61.2,
           "load1": 7.9,
           "rxBytesPerSec": 2400000,
-          "txBytesPerSec": 31000000
+          "txBytesPerSec": 31000000,
+          "conntrackCount": 7412,
+          "conntrackMax": 7680
         },
         {
           "at": "2026-12-17T20:05:01Z",

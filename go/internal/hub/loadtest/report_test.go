@@ -98,3 +98,30 @@ func TestReportNoLimitGapsAndEmpty(t *testing.T) {
 		t.Fatalf("empty %+v", r)
 	}
 }
+
+func TestReportConntrackFull(t *testing.T) {
+	pts := ramp(40)
+	full, size := uint64(7500), uint64(7680)
+	half := uint64(3000)
+	for i := range pts {
+		pts[i].CPUPercent = f(30)
+		pts[i].ConntrackMax = &size
+		if i >= 12 {
+			pts[i].ConntrackCount = &full // ≥ 95%
+		} else {
+			pts[i].ConntrackCount = &half
+		}
+	}
+	r := MachineReport(protocol.LoadTestMachine{ID: "m1"}, pts)
+	s := r.Saturation
+	if s == nil || s.Limit != protocol.LimitConntrack || !s.At.Equal(t0.Add(12*time.Second)) || s.ConntrackMax == nil || *s.ConntrackMax != 7680 {
+		t.Fatalf("saturation %+v", s)
+	}
+	// Without the table's size (not Linux): never this limit.
+	for i := range pts {
+		pts[i].ConntrackMax = nil
+	}
+	if r := MachineReport(protocol.LoadTestMachine{ID: "m1"}, pts); r.Saturation != nil {
+		t.Fatalf("no size: %+v", r.Saturation)
+	}
+}

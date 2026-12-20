@@ -51,6 +51,11 @@ func TestTrafficSampleRates(t *testing.T) {
 	if !s.SampledAt.Equal(cur.at) {
 		t.Fatal("sampledAt")
 	}
+	// Connection tracking passes through as read (a level, not a rate).
+	cur.st.ConntrackCount, cur.st.ConntrackMax = u(7412), u(7680)
+	if s := trafficSample(prev, cur); s.ConntrackCount == nil || *s.ConntrackCount != 7412 || *s.ConntrackMax != 7680 {
+		t.Fatalf("conntrack %v %v", s.ConntrackCount, s.ConntrackMax)
+	}
 }
 
 func TestTrafficSampleSkipsResetsAndUnknowns(t *testing.T) {

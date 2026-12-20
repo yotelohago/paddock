@@ -135,6 +135,7 @@ func trafficSample(prev, cur trafficReading) protocol.TrafficSample {
 		s.CPUPercent = &v
 	}
 	s.MemUsedPercent, s.Load1 = cur.st.MemUsedPercent, cur.st.Load1
+	s.ConntrackCount, s.ConntrackMax = cur.st.ConntrackCount, cur.st.ConntrackMax
 	if cur.st.Conns != nil {
 		for _, p := range cur.ports {
 			now, measured := cur.st.Conns[p]

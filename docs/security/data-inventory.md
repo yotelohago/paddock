@@ -39,7 +39,9 @@ Agent version, hostname, OS name/version/build, boot time.
 **Live traffic** (only while an admin watches the machine, one sample a
 second): bytes and packets per second per interface, new inbound TCP
 connections and listen-queue drops per second, and for ports the admin
-chose, how many connections are open; CPU, memory and load. Relayed to the
+chose, how many connections are open; CPU, memory and load; on Linux, how
+full the firewall's connection-tracking table is (two numbers, no
+connection details). Relayed to the
 watching admins, never stored ([Live traffic](../traffic.md)), except
 during a load-test recording an admin started, which stores them on the hub
 ([Load-test reports](../load-tests.md)).

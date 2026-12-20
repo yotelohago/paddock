@@ -43,6 +43,10 @@ func trafficSnapshot(_ context.Context, ports []int) TrafficStats {
 			st.Load1 = &v
 		}
 	}
+	st.ConntrackCount, st.ConntrackMax = readUint("/proc/sys/net/netfilter/nf_conntrack_count"), readUint("/proc/sys/net/netfilter/nf_conntrack_max")
+	if st.ConntrackCount == nil || st.ConntrackMax == nil || *st.ConntrackMax == 0 {
+		st.ConntrackCount, st.ConntrackMax = nil, nil // no conntrack module loaded
+	}
 	if len(ports) > 0 {
 		conns := emptyConns(ports)
 		read := false
@@ -57,4 +61,13 @@ func trafficSnapshot(_ context.Context, ports []int) TrafficStats {
 		}
 	}
 	return st
+}
+
+// readUint reads a /proc number; nil when it's missing or not a number.
+func readUint(path string) *uint64 {
+	v, err := strconv.ParseUint(readTrim(path), 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &v
 }

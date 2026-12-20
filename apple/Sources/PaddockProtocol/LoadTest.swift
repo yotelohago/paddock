@@ -72,10 +72,14 @@ public struct LoadTestPoint: Codable, Sendable, Hashable {
     public var cpuPercent: Double?
     public var memUsedPercent: Double?
     public var load1: Double?
+    public var conntrackCount: UInt64?
+    public var conntrackMax: UInt64?
     public var rxBytesPerSec: Double
     public var txBytesPerSec: Double
     public init(at: Date, newPerSec: Double? = nil, established: Int? = nil, acceptsPerSec: Double? = nil, listenDropsPerSec: Double? = nil,
-                cpuPercent: Double? = nil, memUsedPercent: Double? = nil, load1: Double? = nil, rxBytesPerSec: Double = 0, txBytesPerSec: Double = 0) {
+                cpuPercent: Double? = nil, memUsedPercent: Double? = nil, load1: Double? = nil, conntrackCount: UInt64? = nil, conntrackMax: UInt64? = nil,
+                rxBytesPerSec: Double = 0, txBytesPerSec: Double = 0) {
+        self.conntrackCount = conntrackCount; self.conntrackMax = conntrackMax
         self.at = at; self.newPerSec = newPerSec; self.established = established; self.acceptsPerSec = acceptsPerSec
         self.listenDropsPerSec = listenDropsPerSec; self.cpuPercent = cpuPercent; self.memUsedPercent = memUsedPercent
         self.load1 = load1; self.rxBytesPerSec = rxBytesPerSec; self.txBytesPerSec = txBytesPerSec
@@ -95,12 +99,14 @@ public struct LoadTestSamples: Codable, Sendable, Hashable {
 public struct LoadTestSaturation: Codable, Sendable, Hashable {
     public static let cpu = "cpu"
     public static let memory = "memory"
+    public static let conntrack = "conntrack"
     public static let listenQueue = "listenQueue"
     public var limit: String
     public var at: Date
     public var newPerSec: Double?
     public var cpuPercent: Double?
     public var memUsedPercent: Double?
+    public var conntrackMax: UInt64?
 }
 
 public struct LoadTestMachineReport: Codable, Sendable, Hashable, Identifiable {

@@ -120,6 +120,8 @@ type LoadTestPoint struct {
 	CPUPercent        *float64 `json:"cpuPercent,omitempty"`
 	MemUsedPercent    *float64 `json:"memUsedPercent,omitempty"`
 	Load1             *float64 `json:"load1,omitempty"`
+	ConntrackCount    *uint64  `json:"conntrackCount,omitempty"`
+	ConntrackMax      *uint64  `json:"conntrackMax,omitempty"`
 	RxBytesPerSec     float64  `json:"rxBytesPerSec"`
 	TxBytesPerSec     float64  `json:"txBytesPerSec"`
 }
@@ -128,6 +130,7 @@ type LoadTestPoint struct {
 func LoadTestPointFrom(at time.Time, port int, s TrafficSample) LoadTestPoint {
 	p := LoadTestPoint{At: at, AcceptsPerSec: s.AcceptsPerSec, ListenDropsPerSec: s.ListenDropsPerSec,
 		CPUPercent: s.CPUPercent, MemUsedPercent: s.MemUsedPercent, Load1: s.Load1,
+		ConntrackCount: s.ConntrackCount, ConntrackMax: s.ConntrackMax,
 		RxBytesPerSec: s.RxBytesPerSec, TxBytesPerSec: s.TxBytesPerSec}
 	for _, pt := range s.Ports {
 		if pt.Port == port {
@@ -160,6 +163,7 @@ const (
 const (
 	LimitCPU         = "cpu"         // CPU ≥ 90%
 	LimitMemory      = "memory"      // memory ≥ 95%
+	LimitConntrack   = "conntrack"   // the connection-tracking table ≥ 95% full (new connections dropped)
 	LimitListenQueue = "listenQueue" // connections dropped on a full listen queue
 )
 
@@ -171,6 +175,8 @@ type LoadTestSaturation struct {
 	NewPerSec      *float64 `json:"newPerSec,omitempty"`
 	CPUPercent     *float64 `json:"cpuPercent,omitempty"`
 	MemUsedPercent *float64 `json:"memUsedPercent,omitempty"`
+	// ConntrackMax: the table's size, when the limit was connection tracking.
+	ConntrackMax *uint64 `json:"conntrackMax,omitempty"`
 }
 
 // LoadTestMachineReport sums up one target.

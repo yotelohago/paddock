@@ -27,6 +27,8 @@
     ],
     "cpuPercent": 91.5,
     "memUsedPercent": 63.2,
-    "load1": 7.8
+    "load1": 7.8,
+    "conntrackCount": 7412,
+    "conntrackMax": 7680
   }
 }

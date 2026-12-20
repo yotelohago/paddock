@@ -45,6 +45,8 @@ public struct TrafficSample: Codable, Sendable, Hashable {
     public var cpuPercent: Double?
     public var memUsedPercent: Double?
     public var load1: Double?
+    public var conntrackCount: UInt64?
+    public var conntrackMax: UInt64?
 
     public init(sampledAt: Date, rxBytesPerSec: Double, txBytesPerSec: Double, rxPacketsPerSec: Double = 0, txPacketsPerSec: Double = 0,
                 acceptsPerSec: Double? = nil, ports: [PortTraffic]? = nil) {

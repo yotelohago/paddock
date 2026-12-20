@@ -65,6 +65,10 @@ type TrafficSample struct {
 	CPUPercent     *float64 `json:"cpuPercent,omitempty"`
 	MemUsedPercent *float64 `json:"memUsedPercent,omitempty"`
 	Load1          *float64 `json:"load1,omitempty"`
+	// Linux connection tracking: entries in use and the table's size (a
+	// full table drops new connections).
+	ConntrackCount *uint64 `json:"conntrackCount,omitempty"`
+	ConntrackMax   *uint64 `json:"conntrackMax,omitempty"`
 }
 
 type InterfaceRate struct {
