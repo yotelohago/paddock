@@ -48,11 +48,19 @@ public enum SigningError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .secureEnclaveUnavailable: "This Mac has no Secure Enclave (Apple Silicon or T2 required)."
+        case .secureEnclaveUnavailable: Self.noEnclave
         case .cancelled: "Authentication was cancelled."
         case .failed(let m): m
         }
     }
+
+    #if targetEnvironment(simulator)
+    static let noEnclave = "The Simulator has no Secure Enclave, so it can't hold an admin key. Pair from a real iPhone or Mac."
+    #elseif os(iOS)
+    static let noEnclave = "This device has no Secure Enclave, so it can't hold an admin key."
+    #else
+    static let noEnclave = "This Mac has no Secure Enclave (Apple Silicon or T2 required)."
+    #endif
 }
 
 /// The admin key lives in the Secure Enclave and never leaves it. Every signature
