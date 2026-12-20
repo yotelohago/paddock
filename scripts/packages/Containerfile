@@ -1,0 +1,7 @@
+# Builds the apt and dnf repository indexes for Paddock's package repository
+# (scripts/publish-packages.sh). Only builds unsigned metadata: signing
+# happens on the host with the maintainer's own key.
+FROM docker.io/library/debian:stable-slim
+RUN apt-get update && apt-get install -y --no-install-recommends apt-utils createrepo-c rpm && rm -rf /var/lib/apt/lists/*
+COPY build-indexes.sh /usr/local/bin/build-indexes.sh
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/build-indexes.sh"]

@@ -78,6 +78,28 @@ Mac too?").
 
 ### Linux packages
 
+**From the package repository** (signed; `apt upgrade` / `dnf upgrade` keep
+the agent current). Channels: `stable` (releases) and `beta` (releases and
+pre-releases); the page at
+[yotelohago.github.io/paddock-packages](https://yotelohago.github.io/paddock-packages/)
+has the same commands.
+
+```sh
+# Debian, Ubuntu
+curl -fsSL https://yotelohago.github.io/paddock-packages/paddock.gpg | sudo tee /usr/share/keyrings/paddock.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/paddock.gpg] https://yotelohago.github.io/paddock-packages stable main" | sudo tee /etc/apt/sources.list.d/paddock.list
+sudo apt-get update && sudo apt-get install paddock
+# Fedora, RHEL, Rocky, Alma, Amazon Linux
+sudo curl -fsSL -o /etc/yum.repos.d/paddock.repo https://yotelohago.github.io/paddock-packages/paddock-stable.repo
+sudo dnf install paddock
+# openSUSE
+sudo zypper addrepo https://yotelohago.github.io/paddock-packages/paddock-stable.repo && sudo zypper install paddock
+```
+
+Then enroll (below). Alpine: the `.apk` from the release.
+
+**From a release's files:**
+
 ```sh
 sudo dpkg -i paddock_X.Y.Z_amd64.deb      # Debian, Ubuntu
 sudo dnf install ./paddock_X.Y.Z_amd64.rpm # Fedora, RHEL, Rocky, Alma; zypper on openSUSE

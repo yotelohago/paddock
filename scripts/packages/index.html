@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paddock packages</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+  pre { background: color-mix(in srgb, currentColor 8%, transparent); padding: .8rem 1rem; border-radius: 8px; overflow-x: auto; }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+</style>
+</head>
+<body>
+<h1>Paddock packages</h1>
+<p>Signed apt and dnf repositories for the <a href="https://github.com/yotelohago/paddock">Paddock</a> agent and hub.
+Two channels: <b>stable</b> (releases) and <b>beta</b> (releases and pre-releases). Replace <code>stable</code> with <code>beta</code> below to get pre-releases.</p>
+
+<h2>Debian, Ubuntu</h2>
+<pre><code>curl -fsSL @SITE_URL@/paddock.gpg | sudo tee /usr/share/keyrings/paddock.gpg &gt;/dev/null
+echo "deb [signed-by=/usr/share/keyrings/paddock.gpg] @SITE_URL@ stable main" | sudo tee /etc/apt/sources.list.d/paddock.list
+sudo apt-get update &amp;&amp; sudo apt-get install paddock</code></pre>
+
+<h2>Fedora, RHEL, Rocky, Alma, Amazon Linux</h2>
+<pre><code>sudo curl -fsSL -o /etc/yum.repos.d/paddock.repo @SITE_URL@/paddock-stable.repo
+sudo dnf install paddock</code></pre>
+
+<h2>openSUSE</h2>
+<pre><code>sudo zypper addrepo @SITE_URL@/paddock-stable.repo
+sudo zypper install paddock</code></pre>
+
+<p>Then enroll the machine with your hub: <code>sudo paddock agent enroll --hub URL --token TOKEN --hub-fingerprint FP</code>,
+or use <b>Add Machine</b> in the Paddock app, which gives you the exact command. <code>paddock-readonly</code> is the agent without a command runner.</p>
+<p>The repository signing key: <a href="paddock.asc">paddock.asc</a>. Packages are the same files as on each
+<a href="https://github.com/yotelohago/paddock/releases">GitHub release</a>.</p>
+</body>
+</html>

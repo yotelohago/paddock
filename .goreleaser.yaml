@@ -146,7 +146,12 @@ nfpms:
     ids: [paddock-readonly]
     package_name: paddock-readonly
     conflicts: [paddock]
-    replaces: [paddock]
+    # Debian only: "Replaces" lets it take over paddock's files. In rpm the
+    # same field means Obsoletes, and dnf would then pick the read-only agent
+    # for `dnf install paddock` and swap it in on `dnf upgrade`.
+    overrides:
+      deb:
+        replaces: [paddock]
     description: |-
       Paddock read-only agent: reports status, inventory and services to your
       Paddock hub. Built without a command runner: it cannot change the machine.

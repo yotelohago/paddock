@@ -1,0 +1,31 @@
+# Publishes Paddock's package repository on GitHub Pages. This repo holds only
+# the signed indexes and manifest.tsv; the packages themselves are fetched
+# from Paddock's GitHub releases and checked against the manifest (whose
+# checksums the signed indexes also carry) before anything is published.
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and verify the packages
+        run: sh fetch-packages.sh _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
