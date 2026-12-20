@@ -23,7 +23,7 @@ public enum MachineSecretSealer {
     /// Which of the agent's keys this Mac uses: X-Wing when available.
     public static func preferredKey(_ keys: [SecretKey]) -> SecretKey? {
         #if compiler(>=6.2)
-        if #available(macOS 26.0, *), let k = keys.first(where: { $0.kem == SecretKEM.xwing }) { return k }
+        if #available(macOS 26.0, iOS 26.0, *), let k = keys.first(where: { $0.kem == SecretKEM.xwing }) { return k }
         #endif
         return keys.first { $0.kem == SecretKEM.x25519 }
     }
@@ -48,7 +48,7 @@ public enum MachineSecretSealer {
             sender = try HPKE.Sender(recipientKey: pk, ciphersuite: .Curve25519_SHA256_ChachaPoly, info: info)
         case SecretKEM.xwing:
             #if compiler(>=6.2)
-            guard #available(macOS 26.0, *) else { throw SealError.noUsableKey }
+            guard #available(macOS 26.0, iOS 26.0, *) else { throw SealError.noUsableKey }
             let pk = try XWingMLKEM768X25519.PublicKey(rawRepresentation: raw)
             sender = try HPKE.Sender(recipientKey: pk, ciphersuite: .XWingMLKEM768X25519_SHA256_AES_GCM_256, info: info)
             #else

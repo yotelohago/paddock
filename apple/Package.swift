@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Paddock",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "PaddockProtocol", targets: ["PaddockProtocol"]),
         .library(name: "PaddockSigning", targets: ["PaddockSigning"]),
