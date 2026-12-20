@@ -1,6 +1,6 @@
 # CLAUDE.md — Paddock (agent, hub, protocol)
 
-Self-hosted fleet management (status, inventory, signed remote commands) for Macs and Linux machines. This repository is the open-source core. The macOS admin app lives in a separate private repository (`paddock-mac`), checked out next to this one, and depends on `apple/` here. Code comments that cite "SPEC §n" refer to the maintainers' design spec, which is kept in that repository.
+Self-hosted fleet management (status, inventory, signed remote commands) for Macs and Linux machines. This repository is the open-source core. The macOS admin app lives in a separate private repository (`paddock-macos`), checked out next to this one, and depends on `apple/` here. Code comments that cite "SPEC §n" refer to the maintainers' design spec, which is kept in that repository.
 
 ## Components
 - `protocol/` – JSON Schemas + fixtures. Authoritative wire format.
