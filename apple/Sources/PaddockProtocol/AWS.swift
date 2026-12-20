@@ -23,6 +23,7 @@ public struct AWSInstance: Codable, Sendable, Hashable, Identifiable {
     public var privateIp: String?
     public var publicIp: String?
     public var imageId: String?
+    public var keyName: String?
     public var launchTime: Date?
     /// Session Manager ping status (Online, ConnectionLost, Inactive); nil: not managed by SSM.
     public var ssmStatus: String?

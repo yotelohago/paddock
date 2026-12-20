@@ -55,7 +55,7 @@ func fakeAWS(t *testing.T, calls *atomic.Int32) *httptest.Server {
 			io.WriteString(w, `<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>ASIAASSUMED</AccessKeyId><SecretAccessKey>s2</SecretAccessKey><SessionToken>t2</SessionToken><Expiration>2099-01-01T00:00:00Z</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>`)
 		case "DescribeInstances":
 			if form.Get("NextToken") == "" {
-				io.WriteString(w, `<DescribeInstancesResponse><reservationSet><item><instancesSet><item><instanceId>i-0000000000000000a</instanceId><instanceState><name>running</name></instanceState><instanceType>t4g.small</instanceType><architecture>arm64</architecture><platformDetails>Linux/UNIX</platformDetails><privateIpAddress>10.0.1.5</privateIpAddress><tagSet><item><key>Name</key><value>web-1</value></item></tagSet></item></instancesSet></item></reservationSet><nextToken>p2</nextToken></DescribeInstancesResponse>`)
+				io.WriteString(w, `<DescribeInstancesResponse><reservationSet><item><instancesSet><item><instanceId>i-0000000000000000a</instanceId><instanceState><name>running</name></instanceState><instanceType>t4g.small</instanceType><keyName>example-keypair</keyName><architecture>arm64</architecture><platformDetails>Linux/UNIX</platformDetails><privateIpAddress>10.0.1.5</privateIpAddress><tagSet><item><key>Name</key><value>web-1</value></item></tagSet></item></instancesSet></item></reservationSet><nextToken>p2</nextToken></DescribeInstancesResponse>`)
 			} else {
 				io.WriteString(w, `<DescribeInstancesResponse><reservationSet><item><instancesSet><item><instanceId>i-0000000000000000b</instanceId><instanceState><name>stopped</name></instanceState><privateIpAddress>10.0.1.6</privateIpAddress></item></instancesSet></item></reservationSet></DescribeInstancesResponse>`)
 			}
@@ -105,7 +105,7 @@ func TestDiscovery(t *testing.T) {
 		t.Fatalf("instances %+v", st.Instances)
 	}
 	web := st.Instances[1]
-	if web.SSMStatus != "Online" || web.OSName != "Ubuntu 24.04" || web.MachineID != "m-web" || web.Arch != "arm64" || web.State != "running" {
+	if web.SSMStatus != "Online" || web.OSName != "Ubuntu 24.04" || web.MachineID != "m-web" || web.Arch != "arm64" || web.State != "running" || web.KeyName != "example-keypair" {
 		t.Fatalf("web %+v", web)
 	}
 	if st.Instances[0].MachineID != "m-old" {

@@ -96,6 +96,10 @@
           "machineId": {
             "type": "string",
             "description": "the enrolled machine running on this instance"
+          },
+          "keyName": {
+            "type": "string",
+            "maxLength": 255
           }
         }
       }

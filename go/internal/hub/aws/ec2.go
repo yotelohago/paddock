@@ -15,6 +15,7 @@ import (
 type ec2Item struct {
 	InstanceID string    `xml:"instanceId"`
 	ImageID    string    `xml:"imageId"`
+	KeyName    string    `xml:"keyName"`
 	State      string    `xml:"instanceState>name"`
 	Type       string    `xml:"instanceType"`
 	Arch       string    `xml:"architecture"`
@@ -53,7 +54,7 @@ func describeInstances(ctx context.Context, hc *http.Client, c Credentials, endp
 		for _, r := range v.Reservations {
 			for _, i := range r.Instances {
 				inst := protocol.AWSInstance{InstanceID: i.InstanceID, Region: region, State: i.State, Type: i.Type,
-					Arch: i.Arch, Platform: i.Platform, PrivateIP: i.PrivateIP, PublicIP: i.PublicIP, ImageID: i.ImageID}
+					Arch: i.Arch, Platform: i.Platform, PrivateIP: i.PrivateIP, PublicIP: i.PublicIP, ImageID: i.ImageID, KeyName: i.KeyName}
 				if !i.LaunchTime.IsZero() {
 					t := i.LaunchTime
 					inst.LaunchTime = &t

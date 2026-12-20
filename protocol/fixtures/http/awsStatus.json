@@ -24,7 +24,8 @@
       "ssmStatus": "Online",
       "ssmAgentVersion": "3.3.0",
       "osName": "Ubuntu 24.04",
-      "machineId": "01JEKZ0000000000000000M001"
+      "machineId": "01JEKZ0000000000000000M001",
+      "keyName": "example-keypair"
     },
     {
       "instanceId": "i-0000000000000000b",

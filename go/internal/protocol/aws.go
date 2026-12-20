@@ -50,16 +50,19 @@ func (s AWSSettings) Validate() error {
 
 // AWSInstance is one EC2 instance as discovered.
 type AWSInstance struct {
-	InstanceID string     `json:"instanceId"`
-	Region     string     `json:"region"`
-	Name       string     `json:"name,omitempty"`
-	State      string     `json:"state"` // pending | running | stopping | stopped | shutting-down | terminated
-	Type       string     `json:"type,omitempty"`
-	Arch       string     `json:"arch,omitempty"`
-	Platform   string     `json:"platform,omitempty"`
-	PrivateIP  string     `json:"privateIp,omitempty"`
-	PublicIP   string     `json:"publicIp,omitempty"`
-	ImageID    string     `json:"imageId,omitempty"`
+	InstanceID string `json:"instanceId"`
+	Region     string `json:"region"`
+	Name       string `json:"name,omitempty"`
+	State      string `json:"state"` // pending | running | stopping | stopped | shutting-down | terminated
+	Type       string `json:"type,omitempty"`
+	Arch       string `json:"arch,omitempty"`
+	Platform   string `json:"platform,omitempty"`
+	PrivateIP  string `json:"privateIp,omitempty"`
+	PublicIP   string `json:"publicIp,omitempty"`
+	ImageID    string `json:"imageId,omitempty"`
+	// KeyName: the EC2 key pair it was launched with (a name, never key
+	// material), so the app can pick the matching key from the vault.
+	KeyName    string     `json:"keyName,omitempty"`
 	LaunchTime *time.Time `json:"launchTime,omitempty"`
 	// SSMStatus: Session Manager ping status (Online, ConnectionLost,
 	// Inactive); empty when the instance isn't managed by SSM.
