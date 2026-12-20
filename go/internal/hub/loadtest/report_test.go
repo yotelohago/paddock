@@ -114,7 +114,8 @@ func TestReportConntrackFull(t *testing.T) {
 	}
 	r := MachineReport(protocol.LoadTestMachine{ID: "m1"}, pts)
 	s := r.Saturation
-	if s == nil || s.Limit != protocol.LimitConntrack || !s.At.Equal(t0.Add(12*time.Second)) || s.ConntrackMax == nil || *s.ConntrackMax != 7680 {
+	// The rate that filled it: the peak of seconds 7–12 (accepts = 10*i+5), not the collapse after.
+	if s == nil || s.Limit != protocol.LimitConntrack || !s.At.Equal(t0.Add(12*time.Second)) || s.ConntrackMax == nil || *s.ConntrackMax != 7680 || *s.NewPerSec != 125 {
 		t.Fatalf("saturation %+v", s)
 	}
 	// Without the table's size (not Linux): never this limit.

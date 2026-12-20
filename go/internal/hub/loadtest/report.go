@@ -180,6 +180,9 @@ func saturation(points []protocol.LoadTestPoint, source string) *protocol.LoadTe
 			s.CPUPercent, s.MemUsedPercent = mean(cpu), mean(mem)
 			if c.limit == protocol.LimitConntrack {
 				s.ConntrackMax = w[len(w)-1].ConntrackMax
+				// A full table drops new connections, so the rate collapses
+				// while it holds: the rate that filled it is the one before.
+				s.NewPerSec = peakBefore(points, w[0].At, source)
 			}
 			out = s
 			return true
@@ -198,4 +201,18 @@ func mean(v []float64) *float64 {
 		s += x
 	}
 	return ptr(round1(s / float64(len(v))))
+}
+
+// peakBefore: the highest one-second rate in the LoadTestSaturateSeconds up
+// to and including at.
+func peakBefore(points []protocol.LoadTestPoint, at time.Time, source string) *float64 {
+	from := at.Add(-protocol.LoadTestSaturateSeconds * time.Second)
+	var best *float64
+	for _, p := range points {
+		if p.At.Before(from) || p.At.After(at) {
+			continue
+		}
+		best = maxPtr(best, rate(p, source))
+	}
+	return best
 }
