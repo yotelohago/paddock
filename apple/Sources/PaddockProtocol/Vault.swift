@@ -15,3 +15,14 @@ public struct VaultChanged: Codable, Sendable, Hashable {
         self.revision = revision; self.updatedAt = updatedAt; self.updatedBy = updatedBy; self.requests = requests
     }
 }
+
+/// GET /api/v1/vault: the stored document (ciphertext; decoded by
+/// PaddockVault) and its revision. `restricted`: this device has no access,
+/// so the hub left the items out; it can only ask for access or open the
+/// vault with the recovery key, and must never merge or save from this copy
+/// otherwise.
+public struct VaultFile: Codable, Sendable, Hashable {
+    public var revision: Int
+    public var document: JSONValue
+    public var restricted: Bool?
+}

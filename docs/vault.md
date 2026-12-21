@@ -76,6 +76,29 @@ The hub keeps the document as an opaque blob with a revision
 gets `412`, fetches, merges per item (the higher revision wins; deletions
 are kept as tombstones) and saves again.
 
+### Devices without access
+
+A paired device that has no wrap in the stored vault (it was never allowed,
+or its access was removed) gets the document with `items` empty and
+`"restricted": true` (header `X-Paddock-Vault-Access: none`). Fields the hub
+doesn't know are left out too. It still sees the vault id, the key
+generation, the wraps and the requests: enough to ask for access, or to open
+the vault with the recovery key on a new device. Its saves can only add or
+replace its own access request and add its own `secureEnclave` wrap. The hub
+applies those to the stored document and ignores the rest of the device's
+copy. A save with neither is refused (`403`). A device whose wrap a save
+removed can't put its own wrap back: it may have kept the vault key, so it
+must ask, and a device with access must allow it. The hub remembers those
+removals next to the vault. Reads and refused writes from devices without
+access are audited (`vault.noAccess`), at most once an hour per device.
+
+The static admin token (`PADDOCK_ADMIN_TOKEN`) isn't a device: it's the hub
+owner's credential and keeps full access, like every other admin endpoint.
+
+This blocks a device that kept the vault key in memory from reading items
+saved later. It doesn't undo what the device already read. For a lost
+device, change the vault key.
+
 After every save the hub sends a `vault.changed` event to the admin apps:
 the revision, who saved it (an admin key id), and how many devices are asking
 for access. The apps then fetch the vault again. When a save adds a new

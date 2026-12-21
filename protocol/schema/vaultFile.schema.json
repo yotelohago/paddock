@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vaultFile.schema.json",
+  "title": "The vault as stored on the hub (GET /api/v1/vault); the document is ciphertext except its ids and wraps' public parts",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "revision",
+    "document"
+  ],
+  "properties": {
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "document": {
+      "type": "object",
+      "required": [
+        "format",
+        "vaultId",
+        "items",
+        "wraps"
+      ],
+      "description": "the encrypted vault document (docs/vault.md); opaque to the hub",
+      "properties": {
+        "format": {
+          "const": 1
+        },
+        "vaultId": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array"
+        },
+        "wraps": {
+          "type": "array",
+          "minItems": 1
+        },
+        "requests": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "keyGeneration": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "restricted": {
+      "type": "boolean",
+      "description": "the caller's device has no access: items (and fields the hub doesn't know) were left out of the document. Header X-Paddock-Vault-Access: none"
+    }
+  }
+}

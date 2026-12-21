@@ -1,0 +1,39 @@
+{
+  "revision": 12,
+  "document": {
+    "format": 1,
+    "vaultId": "6f1c2a9e-1b7d-4c55-9e0a-2f4b8d7c3a10",
+    "updatedAt": "2026-12-21T10:00:00Z",
+    "keyGeneration": 1,
+    "items": [
+      {
+        "id": "8d3f0b52-0c7e-4f7a-a1d2-5b9e6c4f2a11",
+        "revision": 3,
+        "updatedAt": "2026-12-21T10:00:00Z",
+        "updatedBy": "417f2c30990867ca1839e5b6ae927999",
+        "meta": {
+          "box": "ZXhhbXBsZSBtZXRhIGNpcGhlcnRleHQ="
+        },
+        "secret": {
+          "box": "ZXhhbXBsZSBzZWNyZXQgY2lwaGVydGV4dA=="
+        }
+      }
+    ],
+    "wraps": [
+      {
+        "kind": "secureEnclave",
+        "keyId": "417f2c30990867ca1839e5b6ae927999",
+        "deviceName": "Alex's MacBook Air",
+        "sealed": {
+          "box": "ZXhhbXBsZSB3cmFw"
+        }
+      },
+      {
+        "kind": "recovery",
+        "sealed": {
+          "box": "ZXhhbXBsZSByZWNvdmVyeSB3cmFw"
+        }
+      }
+    ]
+  }
+}

@@ -214,3 +214,200 @@ func TestVaultAccessAuditActions(t *testing.T) {
 		t.Fatalf("audit %+v", entries)
 	}
 }
+
+// vaultReq sends a vault request with a device's token; returns the code,
+// the decoded file (GET) and the access header.
+func (h *harness) vaultReq(method, token string, ifMatch int, body []byte) (int, vaultFileJSON, http.Header) {
+	h.t.Helper()
+	req, _ := http.NewRequest(method, h.srv.URL+"/api/v1/vault", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	if method == "PUT" {
+		req.Header.Set("If-Match", strconv.Itoa(ifMatch))
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var f vaultFileJSON
+	if method == "GET" && resp.StatusCode == 200 {
+		json.NewDecoder(resp.Body).Decode(&f)
+	}
+	return resp.StatusCode, f, resp.Header
+}
+
+func fullVault(macKey string, extra map[string]any) []byte {
+	doc := map[string]any{"format": 1, "vaultId": "v1", "keyGeneration": 1, "updatedAt": "2026-12-21T10:00:00Z",
+		"items": []map[string]any{{"id": "pw", "revision": 3, "updatedBy": macKey, "meta": map[string]string{"box": "CIPHERTEXT-META"},
+			"secret": map[string]string{"box": "CIPHERTEXT-SECRET"}}},
+		"wraps": []map[string]any{{"kind": "secureEnclave", "keyId": macKey, "deviceName": "Alex's Mac", "sealed": map[string]string{"box": "W1"}},
+			{"kind": "recovery", "sealed": map[string]string{"box": "W2"}}},
+		"futureSecretField": "CIPHERTEXT-FUTURE"}
+	for k, v := range extra {
+		doc[k] = v
+	}
+	b, _ := json.Marshal(doc)
+	return b
+}
+
+// A device without a wrap (removed, or never allowed) gets no items: only
+// what it needs to ask for access or open with the recovery key.
+func TestVaultRestrictedForDevicesWithoutAccess(t *testing.T) {
+	h := newHarness(t)
+	h.api.Vault = &VaultStore{Dir: t.TempDir()}
+	mac, phone := newSigner(t), newSigner(t)
+	prMac := h.pair(t, mac, "Alex's Mac")
+	prPhone := h.pair(t, phone, "Alex's iPhone")
+	if c, _, _ := h.vaultReq("PUT", prMac.AdminToken, 0, fullVault(mac.keyID, nil)); c != 200 {
+		t.Fatalf("create: %d", c)
+	}
+	// With a wrap: everything.
+	c, f, hdr := h.vaultReq("GET", prMac.AdminToken, 0, nil)
+	if c != 200 || f.Restricted || hdr.Get("X-Paddock-Vault-Access") != "" || !strings.Contains(string(f.Document), "CIPHERTEXT-SECRET") {
+		t.Fatalf("mac: %d %+v", c, f)
+	}
+	// The static admin token is the hub owner's credential: everything.
+	c, f, _ = h.vaultReq("GET", adminToken, 0, nil)
+	if c != 200 || f.Restricted || !strings.Contains(string(f.Document), "CIPHERTEXT-SECRET") {
+		t.Fatalf("static: %d %+v", c, f)
+	}
+	// Without a wrap: no items, no unknown fields; wraps, ids and generation kept.
+	c, f, hdr = h.vaultReq("GET", prPhone.AdminToken, 0, nil)
+	if c != 200 || !f.Restricted || hdr.Get("X-Paddock-Vault-Access") != "none" || f.Revision != 1 {
+		t.Fatalf("phone: %d %+v %v", c, f, hdr)
+	}
+	doc := string(f.Document)
+	for _, bad := range []string{"CIPHERTEXT-META", "CIPHERTEXT-SECRET", "CIPHERTEXT-FUTURE"} {
+		if strings.Contains(doc, bad) {
+			t.Fatalf("restricted document leaks %s: %s", bad, doc)
+		}
+	}
+	for _, want := range []string{`"items":[]`, `"vaultId":"v1"`, `"keyGeneration":1`, `"W2"`, mac.keyID} {
+		if !strings.Contains(doc, want) {
+			t.Fatalf("restricted document lacks %s: %s", want, doc)
+		}
+	}
+
+	// It can't change items: its copy (no items) is never applied.
+	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 1, fullVault(mac.keyID, map[string]any{"items": []any{}})); c != http.StatusForbidden {
+		t.Fatalf("dropping items: %d", c)
+	}
+	// Someone else's wrap and a deletion: neither is applied.
+	evil := fullVault("someone-else", map[string]any{"items": []map[string]any{{"id": "pw", "revision": 9, "deleted": true}}})
+	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 1, evil); c != http.StatusForbidden {
+		t.Fatalf("someone else's wrap and a deletion: %d", c)
+	}
+
+	// It can ask for access: only its request is applied (items stay).
+	req := map[string]any{"keyId": phone.keyID, "deviceName": "Alex's iPhone", "agreementKey": "A", "signingKey": "S", "signature": "G", "requestedAt": "2026-12-21T11:00:00Z"}
+	ask := fullVault(mac.keyID, map[string]any{"items": []any{}, "requests": []any{req,
+		map[string]any{"keyId": "someone-else", "deviceName": "Fake", "agreementKey": "A", "signingKey": "S", "signature": "G", "requestedAt": "2026-12-21T11:00:00Z"}}})
+	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 0, ask); c != http.StatusPreconditionFailed {
+		t.Fatalf("stale revision: %d", c)
+	}
+	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 1, ask); c != 200 {
+		t.Fatalf("request: %d", c)
+	}
+	_, f, _ = h.vaultReq("GET", prMac.AdminToken, 0, nil)
+	doc = string(f.Document)
+	if f.Revision != 2 || !strings.Contains(doc, "CIPHERTEXT-SECRET") || !strings.Contains(doc, "CIPHERTEXT-FUTURE") ||
+		!strings.Contains(doc, phone.keyID) || strings.Contains(doc, "someone-else") {
+		t.Fatalf("after the request: %d %s", f.Revision, doc)
+	}
+
+	// Restoring with the recovery key: it adds its own wrap, nothing else.
+	wrap := map[string]any{"kind": "secureEnclave", "keyId": phone.keyID, "deviceName": "Alex's iPhone", "sealed": map[string]string{"box": "W3"}}
+	own := fullVault(mac.keyID, map[string]any{"items": []any{}, "wraps": []any{wrap, map[string]any{"kind": "recovery", "sealed": map[string]string{"box": "REPLACED"}}}})
+	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 2, own); c != 200 {
+		t.Fatalf("own wrap: %d", c)
+	}
+	c, f, _ = h.vaultReq("GET", prPhone.AdminToken, 0, nil)
+	doc = string(f.Document)
+	if c != 200 || f.Restricted || f.Revision != 3 || !strings.Contains(doc, "CIPHERTEXT-SECRET") || !strings.Contains(doc, `"W2"`) ||
+		strings.Contains(doc, "REPLACED") || !strings.Contains(doc, `"W3"`) {
+		t.Fatalf("after its own wrap: %d %+v", c, f)
+	}
+	// Now it has access: its writes are ordinary.
+	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 3, fullVault(mac.keyID, map[string]any{"wraps": []any{wrap}})); c != 200 {
+		t.Fatalf("with access: %d", c)
+	}
+}
+
+func TestVaultNoAccessAuditOncePerHour(t *testing.T) {
+	h := newHarness(t)
+	h.api.Vault = &VaultStore{Dir: t.TempDir()}
+	mac, phone := newSigner(t), newSigner(t)
+	prMac := h.pair(t, mac, "Alex's Mac")
+	prPhone := h.pair(t, phone, "Alex's iPhone")
+	h.vaultReq("PUT", prMac.AdminToken, 0, fullVault(mac.keyID, nil))
+	count := func() int {
+		au, _ := h.st.ListAudit(context.Background(), 100)
+		n := 0
+		for _, a := range au {
+			if a.Action == "vault.noAccess" {
+				n++
+				if a.Summary == nil || !strings.Contains(*a.Summary, phone.keyID[:8]) {
+					t.Fatalf("summary %v", a.Summary)
+				}
+			}
+		}
+		return n
+	}
+	for i := 0; i < 5; i++ {
+		h.vaultReq("GET", prPhone.AdminToken, 0, nil)
+	}
+	h.vaultReq("PUT", prPhone.AdminToken, 1, fullVault(mac.keyID, nil))
+	if n := count(); n != 1 {
+		t.Fatalf("audited %d times", n)
+	}
+	h.clock.Advance(61 * time.Minute)
+	h.vaultReq("GET", prPhone.AdminToken, 0, nil)
+	if n := count(); n != 2 {
+		t.Fatalf("after an hour: %d", n)
+	}
+	h.vaultReq("GET", prMac.AdminToken, 0, nil)
+	if n := count(); n != 2 {
+		t.Fatal("a device with access isn't audited")
+	}
+}
+
+// A device whose access was removed may have kept the vault key: it can't
+// put its own wrap back (only ask), until a device with access allows it.
+func TestVaultRemovedDeviceCantReAddItsWrap(t *testing.T) {
+	h := newHarness(t)
+	h.api.Vault = &VaultStore{Dir: t.TempDir()}
+	mac, phone := newSigner(t), newSigner(t)
+	prMac := h.pair(t, mac, "Alex's Mac")
+	prPhone := h.pair(t, phone, "Alex's iPhone")
+	phoneWrap := map[string]any{"kind": "secureEnclave", "keyId": phone.keyID, "deviceName": "Alex's iPhone", "sealed": map[string]string{"box": "WP"}}
+	macWrap := map[string]any{"kind": "secureEnclave", "keyId": mac.keyID, "deviceName": "Alex's Mac", "sealed": map[string]string{"box": "WM"}}
+	h.vaultReq("PUT", prMac.AdminToken, 0, fullVault(mac.keyID, map[string]any{"wraps": []any{macWrap, phoneWrap}}))
+	if _, f, _ := h.vaultReq("GET", prPhone.AdminToken, 0, nil); f.Restricted {
+		t.Fatal("the phone has access")
+	}
+	// Removed on the Mac.
+	h.vaultReq("PUT", prMac.AdminToken, 1, fullVault(mac.keyID, map[string]any{"wraps": []any{macWrap}}))
+	if _, f, _ := h.vaultReq("GET", prPhone.AdminToken, 0, nil); !f.Restricted || strings.Contains(string(f.Document), "CIPHERTEXT") {
+		t.Fatal("the removed phone still reads items")
+	}
+	// Putting its wrap back: refused.
+	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 2, fullVault(mac.keyID, map[string]any{"wraps": []any{macWrap, phoneWrap}})); c != http.StatusForbidden {
+		t.Fatalf("re-adding its wrap: %d", c)
+	}
+	// Asking is fine; the Mac allows it; the phone reads again.
+	req := map[string]any{"keyId": phone.keyID, "deviceName": "Alex's iPhone", "agreementKey": "A", "signingKey": "S", "signature": "G", "requestedAt": "2026-12-21T11:00:00Z"}
+	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 2, fullVault(mac.keyID, map[string]any{"requests": []any{req}, "wraps": []any{macWrap, phoneWrap}})); c != 200 {
+		t.Fatalf("request: %d", c)
+	}
+	if _, f, _ := h.vaultReq("GET", prPhone.AdminToken, 0, nil); !f.Restricted || strings.Contains(string(f.Document), `"WP"`) {
+		t.Fatal("the request carried its wrap in")
+	}
+	h.vaultReq("PUT", prMac.AdminToken, 3, fullVault(mac.keyID, map[string]any{"wraps": []any{macWrap, phoneWrap}}))
+	if _, f, _ := h.vaultReq("GET", prPhone.AdminToken, 0, nil); f.Restricted {
+		t.Fatal("allowed again, still restricted")
+	}
+	// The stored list isn't sent to anyone.
+	if _, f, _ := h.vaultReq("GET", adminToken, 0, nil); f.RemovedKeys != nil {
+		t.Fatal("removedKeys sent")
+	}
+}

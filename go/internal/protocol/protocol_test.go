@@ -150,6 +150,8 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &MCPTokenCreated{}
 			case "proposal":
 				v = &Proposal{}
+			case "vaultFile":
+				v = &VaultFile{}
 			case "proposalRejection":
 				v = &ProposalRejection{}
 			case "adminDevices":

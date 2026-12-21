@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/yotelohago/paddock/go/internal/hub/auth"
 	"github.com/yotelohago/paddock/go/internal/hub/notify"
@@ -32,12 +34,21 @@ const (
 type vaultFileJSON struct {
 	Revision int             `json:"revision"`
 	Document json.RawMessage `json:"document"`
+	// Restricted (responses only, never stored; see protocol.VaultFile).
+	Restricted bool `json:"restricted,omitempty"`
+	// RemovedKeys (stored, never sent): devices whose wrap a save removed.
+	// Such a device may have kept the vault key, so it can't put its own
+	// wrap back; only a device with access can (by allowing its request).
+	RemovedKeys []string `json:"removedKeys,omitempty"`
 }
 
 // VaultStore keeps the vault document in the hub's data directory.
 type VaultStore struct {
 	Dir string
 	mu  sync.Mutex
+	// When each device without access was last audited (one line an hour).
+	auditMu         sync.Mutex
+	noAccessAudited map[string]time.Time
 }
 
 func (v *VaultStore) path() string { return filepath.Join(v.Dir, vaultFile) }
@@ -79,8 +90,18 @@ func (s *Server) getVault(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no vault yet")
 		return
 	}
+	if k := s.adminKeyID(r); k != "" && !hasVaultAccess(f.Document, k) {
+		doc, err := restrictedVaultDocument(f.Document)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		f.Document, f.Restricted = doc, true
+		w.Header().Set("X-Paddock-Vault-Access", "none")
+		s.auditNoVaultAccess(r, k, "vault read without access")
+	}
 	w.Header().Set("ETag", strconv.Itoa(f.Revision))
-	writeJSON(w, http.StatusOK, f)
+	writeJSON(w, http.StatusOK, protocol.VaultFile{Revision: f.Revision, Document: f.Document, Restricted: f.Restricted})
 }
 
 // minimal shape check: the hub can't decrypt, but refuses obvious garbage.
@@ -125,6 +146,168 @@ func openRequests(doc []byte) []vaultRequest {
 		}
 	}
 	return out
+}
+
+// hasVaultAccess: the stored document has a Secure Enclave wrap for this
+// device, or none at all (nothing to restrict). The static admin token
+// (keyID "") isn't a device: it is the hub owner's credential and keeps
+// full access, like every other admin endpoint.
+func hasVaultAccess(doc []byte, keyID string) bool {
+	var a vaultAccessShape
+	if json.Unmarshal(doc, &a) != nil {
+		return false
+	}
+	any := false
+	for _, w := range a.Wraps {
+		if w.Kind == "secureEnclave" {
+			any = true
+			if w.KeyID == keyID {
+				return true
+			}
+		}
+	}
+	return !any
+}
+
+// restrictedVaultDocument: what a device without access gets, enough to
+// ask for access or open with the recovery key (wraps, requests), never
+// the items. An allowlist: fields a newer app adds stay out too.
+func restrictedVaultDocument(doc []byte) ([]byte, error) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(doc, &m); err != nil {
+		return nil, err
+	}
+	out := map[string]json.RawMessage{"items": json.RawMessage("[]")}
+	for _, k := range []string{"format", "vaultId", "wraps", "requests", "updatedAt", "keyGeneration"} {
+		if v, ok := m[k]; ok {
+			out[k] = v
+		}
+	}
+	return json.Marshal(out)
+}
+
+const maxOwnAccessEntry = 16 << 10
+
+// applyOwnAccessChanges takes the stored document and applies only the
+// caller's own access request and its own Secure Enclave wrap from the body
+// it sent; every other field stays as stored. false: the body has neither.
+func applyOwnAccessChanges(stored, body []byte, keyID string, mayAddWrap bool) ([]byte, bool, error) {
+	var cur map[string]json.RawMessage
+	if err := json.Unmarshal(stored, &cur); err != nil {
+		return nil, false, err
+	}
+	var sent struct {
+		Wraps    []json.RawMessage `json:"wraps"`
+		Requests []json.RawMessage `json:"requests"`
+	}
+	if json.Unmarshal(body, &sent) != nil {
+		return nil, false, nil
+	}
+	type entry struct {
+		Kind  string `json:"kind"`
+		KeyID string `json:"keyId"`
+	}
+	mine := func(raw json.RawMessage, wrap bool) bool {
+		var e entry
+		if len(raw) > maxOwnAccessEntry || json.Unmarshal(raw, &e) != nil || e.KeyID != keyID {
+			return false
+		}
+		return !wrap || e.Kind == "secureEnclave"
+	}
+	var myWrap, myRequest json.RawMessage
+	for _, w := range sent.Wraps {
+		if mayAddWrap && mine(w, true) {
+			myWrap = w
+			break
+		}
+	}
+	for _, q := range sent.Requests {
+		if mine(q, false) {
+			myRequest = q
+			break
+		}
+	}
+	if myWrap == nil && myRequest == nil {
+		return nil, false, nil
+	}
+	list := func(key string, add json.RawMessage) error {
+		var l []json.RawMessage
+		if raw, ok := cur[key]; ok && string(raw) != "null" {
+			if err := json.Unmarshal(raw, &l); err != nil {
+				return err
+			}
+		}
+		kept := l[:0]
+		for _, e := range l {
+			if !mine(e, key == "wraps") {
+				kept = append(kept, e)
+			}
+		}
+		b, err := json.Marshal(append(kept, add))
+		cur[key] = b
+		return err
+	}
+	if myWrap != nil {
+		if err := list("wraps", myWrap); err != nil {
+			return nil, false, err
+		}
+	}
+	if myRequest != nil {
+		if err := list("requests", myRequest); err != nil {
+			return nil, false, err
+		}
+	}
+	b, err := json.Marshal(cur)
+	return b, err == nil, err
+}
+
+// removedKeys carries the list of removed devices forward: a save that
+// drops a device's wrap adds it, one that adds a wrap for it takes it out.
+func removedKeys(cur vaultFileJSON, next []byte) []string {
+	keys := func(doc []byte) map[string]bool {
+		var a vaultAccessShape
+		json.Unmarshal(doc, &a)
+		m := map[string]bool{}
+		for _, w := range a.Wraps {
+			if w.Kind == "secureEnclave" && w.KeyID != "" {
+				m[w.KeyID] = true
+			}
+		}
+		return m
+	}
+	before, after := keys(cur.Document), keys(next)
+	var out []string
+	for _, k := range cur.RemovedKeys {
+		if !after[k] {
+			out = append(out, k)
+		}
+	}
+	for k := range before {
+		if !after[k] && !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// auditNoVaultAccess: one audit line per device and hour.
+func (s *Server) auditNoVaultAccess(r *http.Request, keyID, what string) {
+	now := s.Clock.Now()
+	s.Vault.auditMu.Lock()
+	if s.Vault.noAccessAudited == nil {
+		s.Vault.noAccessAudited = map[string]time.Time{}
+	}
+	last, seen := s.Vault.noAccessAudited[keyID]
+	if seen && now.Sub(last) < time.Hour {
+		s.Vault.auditMu.Unlock()
+		return
+	}
+	s.Vault.noAccessAudited[keyID] = now
+	s.Vault.auditMu.Unlock()
+	actor, _ := s.Admin.Authenticate(r)
+	summary := fmt.Sprintf("%s (device admin key %s)", what, short(keyID))
+	s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: actor, Action: "vault.noAccess", Targets: []string{}, Summary: &summary})
 }
 
 // adminKeyID: the admin key id behind a paired device's token ("" for the static token).
@@ -182,8 +365,25 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, "this hub already has a different vault")
 			return
 		}
+		// A device without access can only ask for access, or add its own
+		// wrap (after opening the vault with the recovery key): those changes
+		// are applied to the stored document; nothing else of its copy is.
+		if k := s.adminKeyID(r); k != "" && !hasVaultAccess(cur.Document, k) {
+			merged, ok, err := applyOwnAccessChanges(cur.Document, body, k, !slices.Contains(cur.RemovedKeys, k))
+			if err != nil {
+				internalError(w, err)
+				return
+			}
+			if !ok {
+				s.auditNoVaultAccess(r, k, "vault write refused (no access)")
+				writeError(w, http.StatusForbidden, "this device has no access to the vault")
+				return
+			}
+			body = merged
+			json.Unmarshal(body, &shape)
+		}
 	}
-	next := vaultFileJSON{Revision: cur.Revision + 1, Document: body}
+	next := vaultFileJSON{Revision: cur.Revision + 1, Document: body, RemovedKeys: removedKeys(cur, body)}
 	b, _ := json.Marshal(next)
 	tmp := s.Vault.path() + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {

@@ -1,0 +1,27 @@
+{
+  "revision": 12,
+  "document": {
+    "format": 1,
+    "vaultId": "6f1c2a9e-1b7d-4c55-9e0a-2f4b8d7c3a10",
+    "updatedAt": "2026-12-21T10:00:00Z",
+    "keyGeneration": 1,
+    "items": [],
+    "wraps": [
+      {
+        "kind": "secureEnclave",
+        "keyId": "417f2c30990867ca1839e5b6ae927999",
+        "deviceName": "Alex's MacBook Air",
+        "sealed": {
+          "box": "ZXhhbXBsZSB3cmFw"
+        }
+      },
+      {
+        "kind": "recovery",
+        "sealed": {
+          "box": "ZXhhbXBsZSByZWNvdmVyeSB3cmFw"
+        }
+      }
+    ]
+  },
+  "restricted": true
+}
