@@ -24,7 +24,7 @@
 set -euo pipefail
 root=${0:A:h:h}
 
-# name | lima template | cpus | memory GiB | kind (systemd | openrc | docker | podman)
+# name | lima template | cpus | memory GiB | kind (systemd | openrc | docker | podman | windows | freebsd)
 LAB=(
   "paddock-debian|debian-13|1|1|systemd"
   "paddock-fedora|fedora|1|1|systemd"
@@ -34,8 +34,11 @@ LAB=(
   "paddock-rocky|rocky|1|0.75|systemd"
   "paddock-docker|docker-rootful|1|1|docker"
   "paddock-podman|podman-rootful|1|1|podman"
+  "paddock-freebsd|freebsd|1|0.5|freebsd"
   "paddock-windows|windows-11|2|4|windows"
 )
+# FreeBSD: the VM is here so non-Linux systems can be tried; there's no FreeBSD
+# agent yet, so enroll/update/retrust/tailscale skip it.
 # Arch Linux is x86_64-only (its ARM image doesn't boot under Apple Virtualization);
 # it needs an emulated x86_64 VM (brew install qemu), not part of the default lab.
 # Bind mounts use ",z" so SELinux hosts (Fedora/podman) let containers read them.
@@ -74,7 +77,10 @@ up() {
       Missing)
         echo "== creating $n ($t, ${c} CPU, ${m} GiB)"
         if [[ $(field $e 5) == windows ]]; then up_windows $n $t $c $m; continue; fi
-        { limactl create --name=$n --cpus=$c --memory=$m --disk=12 --network=vzNAT --plain --tty=false template:$t >/dev/null &&
+        # FreeBSD runs under QEMU, which has no vzNAT: Lima's user-mode network only.
+        local net=(--network=vzNAT)
+        [[ $(field $e 5) == freebsd ]] && net=()
+        { limactl create --name=$n --cpus=$c --memory=$m --disk=12 $net --plain --tty=false template:$t >/dev/null &&
           limactl start --tty=false $n >/dev/null; } || echo "!! $n failed to start (see ~/.lima/$n/ha.stderr.log)" ;;
       Stopped) echo "== starting $n"; limactl start --tty=false $n >/dev/null || echo "!! $n failed to start" ;;
       *) echo "== $n already running" ;;
@@ -243,6 +249,7 @@ enroll() {
   for e in $(selected "$@"); do
     local n=$(field $e 1) kind=$(field $e 5)
     [[ $(vm_status $n) == Running ]] || { echo "== $n is not running (scripts/lab.sh up $n)"; continue; }
+    [[ $kind == freebsd ]] && { echo "== $n: no FreeBSD agent yet (skipped)"; continue; }
     echo "== enrolling $n ($kind)"
     case $kind in
       windows) install_windows $n $(build_agent_windows) ;;
@@ -259,6 +266,7 @@ update() {
   for e in $(selected "$@"); do
     n=$(field $e 1) kind=$(field $e 5)
     [[ $(vm_status $n) == Running ]] || { echo "== $n is not running"; continue; }
+    [[ $kind == freebsd ]] && { echo "== $n: no FreeBSD agent yet (skipped)"; continue; }
     if [[ $kind == windows ]]; then echo "== updating $n ($kind)"; update_windows $n $(build_agent_windows); continue; fi
     # Keep a read-only agent read-only (`paddock version` says so).
     use=$bin
@@ -294,6 +302,7 @@ retrust() {
   for e in $(selected "$@"); do
     n=$(field $e 1) kind=$(field $e 5)
     [[ $(vm_status $n) == Running ]] || { echo "== $n is not running"; continue; }
+    [[ $kind == freebsd ]] && { echo "== $n: no FreeBSD agent yet (skipped)"; continue; }
     echo "== $n ($kind)"
     case $kind in
       systemd) limactl shell $n sudo sh -c "paddock agent trust reset --admin-keys $keys --yes && systemctl restart paddock-agent" ;;
@@ -325,6 +334,7 @@ status() {
       docker) limactl shell $n sudo docker ps --format '{{.Names}}: {{.Status}}' 2>/dev/null | sed "s/^/$n: /" ;;
       podman) limactl shell $n sudo podman ps --format '{{.Names}}: {{.Status}}' 2>/dev/null | sed "s/^/$n: /" ;;
       windows) echo "$n agent: $(winps $n <<<'& "$env:ProgramFiles\Paddock\paddock.exe" agent service status' || true)" ;;
+      freebsd) echo "$n agent: none (no FreeBSD agent yet)" ;;
     esac
   done
 }
@@ -340,6 +350,7 @@ tailscale() {
   for e in $(selected "$@"); do
     n=$(field $e 1) kind=$(field $e 5)
     [[ $(vm_status $n) == Running ]] || { echo "== $n is not running"; continue; }
+    [[ $kind == freebsd ]] && { echo "== $n: no FreeBSD agent yet (skipped)"; continue; }
     echo "== $n: tailscale"
     if [[ $kind == windows ]]; then
       limactl copy "$key" $n:ts-authkey
