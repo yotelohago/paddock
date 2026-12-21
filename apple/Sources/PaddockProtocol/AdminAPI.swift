@@ -36,12 +36,14 @@ public struct MachineSummary: Codable, Sendable, Hashable {
     public var remoteDesktop: [RemoteDesktop]?
     /// The SSH server's host keys (from the inventory), for pinning.
     public var sshHostKeys: [SSHHostKey]?
+    /// How the agent is installed and whether it can update itself (absent: older agent).
+    public var agentInstall: AgentInstall?
 
     public init(pendingUpdates: Int = 0, limaRunning: Int = 0, limaTotal: Int = 0, screenSharingEnabled: Bool? = nil,
                 remoteLoginEnabled: Bool? = nil, primaryIPv4: String? = nil, chip: String? = nil, modelIdentifier: String? = nil,
                 arch: String? = nil, virtualization: Virtualization? = nil, diskTotalBytes: Int64? = nil, cpuCores: Int? = nil,
-                readOnly: Bool? = nil) {
-        self.readOnly = readOnly
+                readOnly: Bool? = nil, agentInstall: AgentInstall? = nil) {
+        self.readOnly = readOnly; self.agentInstall = agentInstall
         self.arch = arch; self.virtualization = virtualization; self.diskTotalBytes = diskTotalBytes; self.cpuCores = cpuCores
         self.pendingUpdates = pendingUpdates; self.limaRunning = limaRunning; self.limaTotal = limaTotal
         self.screenSharingEnabled = screenSharingEnabled; self.remoteLoginEnabled = remoteLoginEnabled; self.primaryIPv4 = primaryIPv4; self.chip = chip; self.modelIdentifier = modelIdentifier

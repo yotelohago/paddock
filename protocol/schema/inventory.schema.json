@@ -501,6 +501,10 @@
           }
         }
       }
+    },
+    "agentInstall": {
+      "$ref": "agentInstall.schema.json",
+      "description": "how the agent is installed and whether it can update itself (absent: older agent)"
     }
   }
 }

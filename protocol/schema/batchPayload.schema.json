@@ -60,12 +60,13 @@
         "setConfig",
         "resetConfig",
         "installSSHKey",
-        "killProcess"
+        "killProcess",
+        "updateAgent"
       ]
     },
     "args": {
       "type": "object",
-      "description": "kind-specific (SPEC \u00a76): shell {script, shell?}; installUpdates {labels?, all?, restart?}; reboot/shutdown {delaySec?}; limaCtl {action, vm}; setConfig {patch}; killProcess {pid, startedAt? (unix seconds: refused if the PID now belongs to another process), signal? term|kill}"
+      "description": "kind-specific (SPEC \u00a76): shell {script, shell?}; installUpdates {labels?, all?, restart?}; reboot/shutdown {delaySec?}; limaCtl {action, vm}; setConfig {patch}; killProcess {pid, startedAt? (unix seconds: refused if the PID now belongs to another process), signal? term|kill}; updateAgent {version, url, sha256, artifact} (updateAgentArgs.schema.json)"
     },
     "runAs": {
       "type": "string",
@@ -84,5 +85,26 @@
       "type": "string",
       "format": "date-time"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "updateAgent"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "updateAgentArgs.schema.json"
+          }
+        }
+      }
+    }
+  ]
 }

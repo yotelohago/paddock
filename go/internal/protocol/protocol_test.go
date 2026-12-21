@@ -182,6 +182,10 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &LoadTestReport{}
 			case "loadTestSamples":
 				v = &LoadTestSamples{}
+			case "updateAgentArgs":
+				v = &UpdateAgentArgs{}
+			case "agentInstall":
+				v = &AgentInstall{}
 			default:
 				t.Fatalf("no Go type for http fixture %q", name)
 			}

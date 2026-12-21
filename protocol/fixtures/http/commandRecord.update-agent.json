@@ -1,0 +1,23 @@
+{
+  "id": "01JEKZ00000000000000000C07",
+  "batchId": "01JEKZ00000000000000000B07",
+  "machineId": "01JEKY000000000000000MAC01",
+  "kind": "updateAgent",
+  "args": {
+    "version": "v0.4.0",
+    "url": "https://github.com/yotelohago/paddock/releases/download/v0.4.0/paddock_0.4.0_darwin_universal.tar.gz",
+    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "artifact": "paddock_0.4.0_darwin_universal.tar.gz"
+  },
+  "runAs": "root",
+  "timeoutSec": 900,
+  "status": "succeeded",
+  "exitCode": 0,
+  "actor": "Alex's MacBook Air (417f2c30)",
+  "createdAt": "2026-12-07T22:00:00.120Z",
+  "acceptedAt": "2026-12-07T22:00:00.250Z",
+  "finishedAt": "2026-12-07T22:00:04.662Z",
+  "durationMs": 4412,
+  "stdoutTruncated": false,
+  "stderrTruncated": false
+}

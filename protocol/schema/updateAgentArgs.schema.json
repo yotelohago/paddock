@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "updateAgentArgs.schema.json",
+  "title": "args of a signed updateAgent command",
+  "description": "The admin signs the exact release artifact: its URL and SHA-256. The agent downloads only from the project's GitHub releases, checks the hash before anything else, refuses the same or an older version, and installs with the platform's own method.",
+  "type": "object",
+  "required": [
+    "version",
+    "url",
+    "sha256",
+    "artifact"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$",
+      "description": "release tag, e.g. v0.4.0 or v0.4.0-beta.2 (no build metadata)"
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^https://github\\.com/yotelohago/paddock/releases/download/v[0-9A-Za-z.-]+/paddock_[0-9A-Za-z._-]+$",
+      "description": "exactly https://github.com/yotelohago/paddock/releases/download/<version>/<artifact>"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "lowercase hex SHA-256 of the artifact (from checksums.txt or checksums-msi.txt)"
+    },
+    "artifact": {
+      "type": "string",
+      "pattern": "^paddock_[0-9A-Za-z._-]+\\.(tar\\.gz|deb|rpm|apk|msi)$",
+      "description": "release file name, e.g. paddock_0.4.0_darwin_universal.tar.gz, paddock_0.4.0_arm64.deb, paddock_0.4.0_windows_amd64.msi"
+    }
+  }
+}

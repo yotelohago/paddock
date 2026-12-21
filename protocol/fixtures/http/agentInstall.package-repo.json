@@ -1,0 +1,10 @@
+{
+  "kind": "packageRepo",
+  "artifactArch": "amd64",
+  "packageManager": "apt",
+  "capabilities": [
+    "updateAgent"
+  ],
+  "updatable": false,
+  "reason": "installed from the Paddock package repository: update it with the package manager (apt, dnf, zypper)"
+}

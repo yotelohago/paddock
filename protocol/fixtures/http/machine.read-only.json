@@ -48,7 +48,14 @@
     },
     "diskTotalBytes": 494384795648,
     "cpuCores": 10,
-    "readOnly": true
+    "readOnly": true,
+    "agentInstall": {
+      "kind": "readonly",
+      "artifactArch": "universal",
+      "capabilities": [],
+      "updatable": false,
+      "reason": "read-only agent: reinstall it to change its version"
+    }
   },
   "os": "macos"
 }

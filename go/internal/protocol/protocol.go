@@ -278,7 +278,10 @@ type Inventory struct {
 	// an SSH key is installed for.
 	LocalUsers []LocalUser `json:"localUsers,omitempty"`
 	// ReadOnly: the agent was built without a command runner (SPEC C1).
-	ReadOnly     bool              `json:"readOnly,omitempty"`
+	ReadOnly bool `json:"readOnly,omitempty"`
+	// AgentInstall: how the agent is installed and whether it can update
+	// itself (updateAgent); absent from older agents.
+	AgentInstall *AgentInstall     `json:"agentInstall,omitempty"`
 	Homebrew     *Homebrew         `json:"homebrew,omitempty"`
 	AgentConfig  *AgentConfig      `json:"agentConfig,omitempty"`
 	AgentVersion string            `json:"agentVersion"`
@@ -684,6 +687,9 @@ type MachineSummary struct {
 	RemoteDesktop []RemoteDesktop `json:"remoteDesktop,omitempty"`
 	// SSHHostKeys: the machine's SSH host keys (from its inventory), for pinning.
 	SSHHostKeys []SSHHostKey `json:"sshHostKeys,omitempty"`
+	// AgentInstall: how the agent is installed and whether it can update
+	// itself (from its inventory; absent for older agents).
+	AgentInstall *AgentInstall `json:"agentInstall,omitempty"`
 }
 
 type MachineDetail struct {

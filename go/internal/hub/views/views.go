@@ -125,6 +125,7 @@ func Summary(inv *protocol.Inventory) protocol.MachineSummary {
 	}
 	s.PendingUpdates = len(inv.SoftwareUpdates)
 	s.ReadOnly = inv.ReadOnly
+	s.AgentInstall = inv.AgentInstall
 	s.RemoteDesktop = inv.RemoteDesktop
 	s.SSHHostKeys = inv.SSHHostKeys
 	s.LimaTotal = len(inv.LimaVMs)

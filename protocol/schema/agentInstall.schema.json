@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agentInstall.schema.json",
+  "title": "How the agent is installed, and whether it can update itself (inventory agentInstall, machine summary agentInstall)",
+  "description": "Absent for agents older than updateAgent. updatable: the agent accepts updateAgent; otherwise reason says why (read-only, development build, package repository, container…).",
+  "type": "object",
+  "required": [
+    "kind",
+    "capabilities",
+    "updatable"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "enum": [
+        "macosService",
+        "deb",
+        "rpm",
+        "apk",
+        "tarball",
+        "msi",
+        "packageRepo",
+        "container",
+        "readonly",
+        "dev",
+        "unknown"
+      ],
+      "description": "macosService: LaunchDaemon from the darwin tarball; deb/rpm/apk: a package file; tarball: a binary from the linux tarball; msi: the Windows installer; packageRepo: apt/dnf/zypper repository (update with the package manager); container: inside a container (update the image); readonly: read-only build; dev: development or app debug build"
+    },
+    "artifactArch": {
+      "enum": [
+        "universal",
+        "amd64",
+        "arm64",
+        "armv7"
+      ],
+      "description": "architecture in release artifact names (macOS: universal)"
+    },
+    "packageManager": {
+      "enum": [
+        "apt",
+        "dnf",
+        "yum",
+        "zypper",
+        "apk"
+      ],
+      "description": "packageRepo: the package manager that updates the agent"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "optional command kinds this agent build understands, e.g. updateAgent"
+    },
+    "updatable": {
+      "type": "boolean"
+    },
+    "reason": {
+      "type": "string",
+      "description": "why updatable is false"
+    }
+  }
+}

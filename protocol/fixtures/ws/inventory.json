@@ -161,6 +161,14 @@
         "type": "ssh-rsa",
         "fingerprint": "SHA256:yqkZBllSBPMWrE5SDcsLxAz+5eaxhPVYDjqkKFgZBPI"
       }
-    ]
+    ],
+    "agentInstall": {
+      "kind": "macosService",
+      "artifactArch": "universal",
+      "capabilities": [
+        "updateAgent"
+      ],
+      "updatable": true
+    }
   }
 }

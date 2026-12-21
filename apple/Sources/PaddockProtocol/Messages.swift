@@ -452,6 +452,8 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var secretKeys: [SecretKey]?
     public var secrets: [SecretStatus]?
     public var readOnly: Bool?
+    /// How the agent is installed and whether it can update itself (absent: older agent).
+    public var agentInstall: AgentInstall?
     public var homebrew: Homebrew?
     public var agentConfig: AgentConfig?
     public var agentVersion: String

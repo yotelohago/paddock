@@ -59,7 +59,15 @@
         "type": "ssh-ed25519",
         "fingerprint": "SHA256:K3Q6Bo0QSHV0SxcQWmGLWVoG9PeZlR+Gwe+WXmzJy3g"
       }
-    ]
+    ],
+    "agentInstall": {
+      "kind": "macosService",
+      "artifactArch": "universal",
+      "capabilities": [
+        "updateAgent"
+      ],
+      "updatable": true
+    }
   },
   "os": "macos"
 }

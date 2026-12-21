@@ -1,0 +1,8 @@
+{
+  "kind": "deb",
+  "artifactArch": "arm64",
+  "capabilities": [
+    "updateAgent"
+  ],
+  "updatable": true
+}
