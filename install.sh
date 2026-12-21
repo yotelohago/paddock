@@ -77,7 +77,9 @@ trap 'rm -rf "$TMP"' EXIT INT TERM
 
 if [ -z "$FILE" ]; then
 	if [ -z "$VERSION" ]; then
+		# "latest" skips pre-releases; with only betas published, take the newest one.
 		fetch "https://api.github.com/repos/$REPO/releases/latest" "$TMP/latest.json" ||
+			fetch "https://api.github.com/repos/$REPO/releases?per_page=1" "$TMP/latest.json" ||
 			die "can't find the latest release (no release yet? use --version)"
 		VERSION=$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$TMP/latest.json" | head -n 1)
 		[ -n "$VERSION" ] || die "can't read the latest release version"

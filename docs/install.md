@@ -40,6 +40,11 @@ binary elsewhere; a LaunchDaemon on macOS), checks its SHA-256 against
 `checksums.txt`, enrolls and starts the agent. Read it first if you like:
 it is short. Options: `--version vX.Y.Z`, `--file PATH` (offline install).
 
+GitHub's `releases/latest` link skips pre-releases, so while only betas are
+published it returns 404. Use the release's own link instead, for example
+`https://github.com/yotelohago/paddock/releases/download/v0.3.0-beta.1/install.sh`
+with `--version v0.3.0-beta.1`. Add Machine already writes it that way.
+
 ### Read-only agents
 
 Every release also ships a **read-only agent** (`paddock-readonly_…`
