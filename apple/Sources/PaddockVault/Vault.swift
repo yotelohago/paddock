@@ -22,6 +22,9 @@ public enum VaultError: Error, Equatable, LocalizedError {
     case noUsableWrap
     case badRecoveryKey
     case malformed(String)
+    /// The vault key was changed (on another device) since this copy was opened:
+    /// lock and open it again.
+    case keyChanged
 
     public var errorDescription: String? {
         switch self {
@@ -29,6 +32,7 @@ public enum VaultError: Error, Equatable, LocalizedError {
         case .noUsableWrap: "This Mac has no way to open the vault: use the recovery key."
         case .badRecoveryKey: "That isn't a valid recovery key (13 groups of 4 characters)."
         case .malformed(let s): "The vault is damaged: \(s)"
+        case .keyChanged: "The vault key was changed on another device: open the vault again."
         }
     }
 }
@@ -45,6 +49,12 @@ public struct VaultDocument: Codable, Sendable, Equatable {
     /// Admin Macs asking for access (public data; see WrapRequest).
     public var requests: [WrapRequest]?
     public var updatedAt: Date
+    /// How many times the vault key was changed (absent: 0). From 1 on, every
+    /// wrap and item is bound to it, and copies of different generations
+    /// never merge: a device still holding an older key can't write.
+    public var keyGeneration: Int?
+
+    public var generation: Int { keyGeneration ?? 0 }
 
     public init(vaultId: String = UUID().uuidString.lowercased(), items: [VaultRecord] = [], wraps: [KeyWrap] = [], updatedAt: Date = .now) {
         self.format = Self.format; self.vaultId = vaultId; self.items = items; self.wraps = wraps; self.updatedAt = updatedAt
@@ -207,6 +217,7 @@ public struct UnlockedVault: Sendable {
     /// per item, the higher revision wins; on a tie, the later write.
     public mutating func merge(_ other: VaultDocument) throws {
         guard other.vaultId == document.vaultId else { throw VaultError.malformed("a different vault") }
+        guard other.generation == document.generation else { throw VaultError.keyChanged }
         var byId = Dictionary(uniqueKeysWithValues: document.items.map { ($0.id, $0) })
         for r in other.items {
             if let mine = byId[r.id], (mine.revision, mine.updatedAt) >= (r.revision, r.updatedAt) { continue }
@@ -258,7 +269,7 @@ public struct UnlockedVault: Sendable {
         let w = KeyWrap(kind: .secureEnclave, keyId: keyId, deviceName: deviceName,
                         recipient: recipient.x963Representation.base64EncodedString(),
                         ephemeral: eph.publicKey.x963Representation.base64EncodedString(),
-                        sealed: try Wrapping.seal(key.raw, with: wk, aad: Wrapping.aad(document.vaultId, .secureEnclave, keyId)))
+                        sealed: try Wrapping.seal(key.raw, with: wk, aad: Wrapping.aad(document.vaultId, .secureEnclave, keyId, generation: document.generation)))
         document.wraps.removeAll { $0.kind == .secureEnclave && $0.keyId == keyId }
         document.wraps.append(w)
     }
@@ -278,9 +289,41 @@ public struct UnlockedVault: Sendable {
     /// Makes `rk` the recovery key (the previous one stops opening the vault).
     public mutating func setRecoveryKey(_ rk: RecoveryKey) throws {
         let w = KeyWrap(kind: .recovery, sealed: try Wrapping.seal(key.raw, with: rk.wrappingKey(vaultId: document.vaultId),
-                                                                   aad: Wrapping.aad(document.vaultId, .recovery, nil)))
+                                                                   aad: Wrapping.aad(document.vaultId, .recovery, nil, generation: document.generation)))
         document.wraps.removeAll { $0.kind == .recovery }
         document.wraps.append(w)
+    }
+
+    /// Changes the vault key (e.g. after removing a lost device): a new key,
+    /// every item and tombstone re-sealed with it at a higher revision, the
+    /// new key wrapped to every remaining device (their public keys are in
+    /// their wraps) and to `newRecoveryKey`. The passphrase wrap is dropped
+    /// (set it again with `setPassphrase`). Open requests are kept. Copies of
+    /// the previous generation no longer open or merge.
+    public mutating func changeKey(newRecoveryKey rk: RecoveryKey, by keyId: String, now: Date = .now) throws {
+        var next = UnlockedVault(document: VaultDocument(vaultId: document.vaultId, updatedAt: now), key: SymmetricKey(size: .bits256))
+        next.document.keyGeneration = document.generation + 1
+        next.document.requests = document.requests
+        for r in document.items {
+            let revision = r.revision + 1
+            guard r.deleted != true else {
+                next.document.items.append(VaultRecord(id: r.id, revision: revision, updatedAt: now, updatedBy: keyId, deleted: true))
+                continue
+            }
+            let meta = try r.meta.map { try open($0, item: r.id, part: "meta", revision: r.revision) }
+            let secret = try r.secret.map { try open($0, item: r.id, part: "secret", revision: r.revision) }
+            next.document.items.append(VaultRecord(
+                id: r.id, revision: revision, updatedAt: now, updatedBy: keyId, deleted: nil,
+                meta: try meta.map { try next.seal($0, item: r.id, part: "meta", revision: revision) },
+                secret: try secret.map { try next.seal($0, item: r.id, part: "secret", revision: revision) }))
+        }
+        for w in document.wraps where w.kind == .secureEnclave {
+            guard let k = w.keyId, let r = w.recipient.flatMap({ Data(base64Encoded: $0) }) else { continue }
+            try next.addDeviceWrap(recipient: P256.KeyAgreement.PublicKey(x963Representation: r), keyId: k, deviceName: w.deviceName ?? "")
+        }
+        try next.setRecoveryKey(rk)
+        next.document.updatedAt = now
+        self = next
     }
 
     /// Sets (or, with nil, removes) the optional recovery passphrase.
@@ -290,7 +333,7 @@ public struct UnlockedVault: Sendable {
         let salt = Wrapping.random(16)
         let wk = try Wrapping.passphraseKey(passphrase, salt: salt, rounds: rounds)
         document.wraps.append(KeyWrap(kind: .passphrase, salt: salt.base64EncodedString(), rounds: rounds,
-                                      sealed: try Wrapping.seal(key.raw, with: wk, aad: Wrapping.aad(document.vaultId, .passphrase, nil))))
+                                      sealed: try Wrapping.seal(key.raw, with: wk, aad: Wrapping.aad(document.vaultId, .passphrase, nil, generation: document.generation))))
     }
 
     // MARK: unlock
@@ -321,7 +364,7 @@ public struct UnlockedVault: Sendable {
 
     private static func open(_ doc: VaultDocument, _ w: KeyWrap, _ wk: SymmetricKey) throws -> UnlockedVault {
         guard doc.format == VaultDocument.format else { throw VaultError.malformed("format \(doc.format)") }
-        guard let raw = try? Wrapping.open(w.sealed, with: wk, aad: Wrapping.aad(doc.vaultId, w.kind, w.kind == .secureEnclave ? w.keyId : nil)),
+        guard let raw = try? Wrapping.open(w.sealed, with: wk, aad: Wrapping.aad(doc.vaultId, w.kind, w.kind == .secureEnclave ? w.keyId : nil, generation: doc.generation)),
               raw.count == 32 else { throw VaultError.wrongKey }
         return UnlockedVault(document: doc, key: SymmetricKey(data: raw))
     }
@@ -329,7 +372,8 @@ public struct UnlockedVault: Sendable {
     // MARK: item crypto
 
     private func aad(_ item: String, _ part: String, _ revision: Int) -> Data {
-        Data("paddock.vault.item.v1|\(document.vaultId)|\(item)|\(part)|\(revision)".utf8)
+        let g = document.generation
+        return Data(("paddock.vault.item.v1|\(document.vaultId)|\(item)|\(part)|\(revision)" + (g > 0 ? "|g\(g)" : "")).utf8)
     }
 
     private func seal(_ plain: Data, item: String, part: String, revision: Int) throws -> Sealed {
@@ -409,8 +453,9 @@ public enum Wrapping {
         return Data(b)
     }
 
-    static func aad(_ vaultId: String, _ kind: KeyWrap.Kind, _ keyId: String?) -> Data {
-        Data("paddock.vault.wrap.v1|\(vaultId)|\(kind.rawValue)|\(keyId ?? "")".utf8)
+    /// Generation 0 keeps the original binding, so existing vaults open unchanged.
+    static func aad(_ vaultId: String, _ kind: KeyWrap.Kind, _ keyId: String?, generation: Int = 0) -> Data {
+        Data(("paddock.vault.wrap.v1|\(vaultId)|\(kind.rawValue)|\(keyId ?? "")" + (generation > 0 ? "|g\(generation)" : "")).utf8)
     }
 
     static func deviceKey(shared: SharedSecret, ephemeral: P256.KeyAgreement.PublicKey, recipient: P256.KeyAgreement.PublicKey) -> SymmetricKey {
