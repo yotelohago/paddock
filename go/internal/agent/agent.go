@@ -133,6 +133,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	defer a.Buffer.Close()
 	a.runCtx = ctx
 	a.initSecrets()
+	cleanupUpdates(a.Paths)
 	a.Log.Info("agent starting", "version", Version, "hub", a.Config.HubURL, "agentId", a.Creds.AgentID,
 		"epoch", a.Buffer.Epoch(), "lastSeq", a.Buffer.LastSeq())
 	var wg sync.WaitGroup
@@ -371,7 +372,8 @@ func CollectInventory(ctx context.Context, collectors []platform.Collector) prot
 			results <- result{c.Name(), part, err}
 		}()
 	}
-	inv := protocol.Inventory{AgentVersion: Version, ReadOnly: ReadOnly, Errors: map[string]string{}}
+	install := agentInstall()
+	inv := protocol.Inventory{AgentVersion: Version, ReadOnly: ReadOnly, AgentInstall: &install, Errors: map[string]string{}}
 	for range collectors {
 		r := <-results
 		if r.err != nil {

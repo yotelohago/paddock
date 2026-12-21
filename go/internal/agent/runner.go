@@ -304,6 +304,9 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 
 	case protocol.KindSetConfig, protocol.KindResetConfig:
 		return r.applyConfig(v, args)
+
+	case protocol.KindUpdateAgent:
+		return r.updateAgent(ctx, v)
 	}
 	return cmdResult{status: protocol.CmdFailed, err: protocol.RejectUnsupportedKind + ": " + p.Kind}
 }

@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -266,3 +267,41 @@ func TestSettingsAPI(t *testing.T) {
 }
 
 var _ store.Store = (*store.SQLite)(nil)
+
+func TestUpdateAgentCommand(t *testing.T) {
+	h := newHarness(t)
+	signer := newSigner(t)
+	var pr protocol.PairResponse
+	if c := h.do("POST", "/api/v1/pair", "", protocol.PairRequest{Code: h.pairingCode(t), AdminPublicKey: signer.pub, DeviceName: "Test Mac"}, &pr); c != 201 {
+		t.Fatalf("pair: %d", c)
+	}
+	m := enrollMachine(t, h, "HW-UPD")
+	agent := h.dial("/agent/v1/connect", m.AgentToken)
+	defer agent.CloseNow()
+	time.Sleep(50 * time.Millisecond)
+
+	const sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	batch := func(id string, args protocol.UpdateAgentArgs) protocol.Signed {
+		raw, _ := json.Marshal(args)
+		now := h.clock.Now()
+		return signer.sign(t, protocol.BatchPayload{T: protocol.BatchPayloadType, BatchID: "B-" + id, HubID: testHubID,
+			Targets: []protocol.Target{{MachineID: m.AgentID, CommandID: id}}, Kind: protocol.KindUpdateAgent, Args: raw,
+			RunAs: "root", TimeoutSec: 900, IssuedAt: now, ExpiresAt: now.Add(10 * time.Minute)})
+	}
+	good := protocol.UpdateAgentArgs{Version: "v0.5.0", Artifact: "paddock_0.5.0_arm64.deb", SHA256: sha,
+		URL: protocol.ReleaseDownloadPrefix + "v0.5.0/paddock_0.5.0_arm64.deb"}
+	bad := good
+	bad.URL = "https://example.com/paddock_0.5.0_arm64.deb"
+	if c := h.do("POST", "/api/v1/commands", pr.AdminToken, protocol.CommandsRequest{Batch: batch("C-BAD", bad)}, nil); c != 400 {
+		t.Fatalf("bad URL: %d", c)
+	}
+	if c := h.do("POST", "/api/v1/commands", pr.AdminToken, protocol.CommandsRequest{Batch: batch("C-UPD", good)}, nil); c != 201 {
+		t.Fatalf("create: %d", c)
+	}
+	var audit []protocol.AuditEntry
+	h.do("GET", "/api/v1/audit", pr.AdminToken, nil, &audit)
+	if len(audit) == 0 || audit[0].Kind == nil || *audit[0].Kind != protocol.KindUpdateAgent || audit[0].Summary == nil ||
+		!strings.Contains(*audit[0].Summary, "update agent to v0.5.0 (paddock_0.5.0_arm64.deb)") {
+		t.Fatalf("audit %+v", audit[0])
+	}
+}

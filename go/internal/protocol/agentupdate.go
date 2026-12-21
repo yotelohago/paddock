@@ -16,6 +16,14 @@ const KindUpdateAgent = "updateAgent"
 // ReleaseDownloadPrefix is the only place an agent downloads updates from.
 const ReleaseDownloadPrefix = "https://github.com/yotelohago/paddock/releases/download/"
 
+// updateDownloadPrefix is ReleaseDownloadPrefix, except in lab builds made
+// with -tags updatetest (update_testhook.go), which may point at a test server.
+var updateDownloadPrefix = ReleaseDownloadPrefix
+
+// UpdateDownloadPrefix is where updateAgent URLs must point: the project's
+// GitHub releases in every release build.
+func UpdateDownloadPrefix() string { return updateDownloadPrefix }
+
 // UpdateAgentArgs: the exact release artifact, pinned by its SHA-256. The
 // admin signs all four values; the agent checks every one of them.
 type UpdateAgentArgs struct {

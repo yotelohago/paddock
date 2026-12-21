@@ -109,6 +109,15 @@ func (s *Service) Create(ctx context.Context, req protocol.CommandsRequest) (pro
 	if len(args) == 0 {
 		args = json.RawMessage(`{}`)
 	}
+	// Agents check updateAgent args again; the hub refuses a bad one early.
+	var update *protocol.UpdateAgentArgs
+	if p.Kind == protocol.KindUpdateAgent {
+		u, err := protocol.ParseUpdateAgentArgs(args, protocol.UpdateDownloadPrefix())
+		if err != nil {
+			return protocol.CommandsResponse{}, bad("updateAgent: %v", err)
+		}
+		update = &u
+	}
 	if req.ProposalID != "" {
 		if _, err := s.checkProposal(ctx, req.ProposalID, p); err != nil {
 			return protocol.CommandsResponse{}, err
@@ -169,6 +178,9 @@ func (s *Service) Create(ctx context.Context, req protocol.CommandsRequest) (pro
 		}
 	}
 	summary := fmt.Sprintf("%d targets, %d queued", len(cmds), queued)
+	if update != nil {
+		summary = fmt.Sprintf("update agent to %s (%s), %s", update.Version, update.Artifact, summary)
+	}
 	kind := p.Kind
 	if err := s.Store.AddAudit(ctx, store.Audit{At: now, Actor: actor, Action: "commands.create", Targets: keysOf(seenM), Kind: &kind, Args: args, Summary: &summary}); err != nil {
 		slog.Error("audit", "err", err)
