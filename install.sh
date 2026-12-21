@@ -15,10 +15,12 @@
 #   --version vX.Y.Z   install that release instead of the latest
 #   --file PATH        install a package or tarball you already downloaded
 #                      (skips the download; checksum not verified)
+#   --replace          macOS: drop this Mac's earlier enrollment first (it was
+#                      enrolled with another hub, or its hub was reset)
 set -eu
 
 REPO="yotelohago/paddock"
-HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE="" NAME="paddock" CA=""
+HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE="" NAME="paddock" CA="" REPLACE=""
 
 die() { echo "paddock install: $*" >&2; exit 1; }
 say() { echo "==> $*" >&2; }
@@ -33,6 +35,7 @@ while [ $# -gt 0 ]; do
 		--version) VERSION="${2:-}"; shift 2 ;;
 		--file) FILE="${2:-}"; shift 2 ;;
 		--read-only) NAME="paddock-readonly"; shift ;;
+		--replace) REPLACE=1; shift ;;
 		-h|--help) sed -n '2,19p' "$0" 2>/dev/null || true; exit 0 ;;
 		*) die "unknown option $1 (see --help)" ;;
 	esac
@@ -168,6 +171,7 @@ Darwin)
 	if [ -n "$FP" ]; then set -- "$@" --hub-fingerprint "$FP"; fi
 	if [ -n "$CA" ]; then set -- "$@" --hub-ca "$CA"; fi
 	if [ -n "$KEYS" ]; then set -- "$@" --admin-keys "$KEYS"; fi
+	if [ -n "$REPLACE" ]; then set -- "$@" --replace; fi
 	"$@"
 	;;
 	*) die "unsupported OS $OS (Windows: use the MSI or 'paddock.exe agent service install')" ;;

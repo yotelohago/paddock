@@ -168,7 +168,7 @@ func daemonInstall(args []string) error {
 			enrolled = false
 		}
 		if enrolled {
-			return errors.New("this Mac's agent is already enrolled with a hub: remove it from that hub and run `paddock agent service uninstall --forget` first (or pass --replace)")
+			return fmt.Errorf("this Mac's agent is already enrolled with a hub: pass --replace to drop that enrollment and enroll again (install.sh takes it too), or first run: sudo %q agent service uninstall --forget", daemonBin)
 		}
 		cfg, err := agent.LoadConfig(paths.ConfigFile)
 		if err != nil {
