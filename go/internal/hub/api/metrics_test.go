@@ -23,7 +23,11 @@ func TestMetricsHistoryEndpoint(t *testing.T) {
 	send(t, agent, protocol.TypeHello, protocol.Hello{AgentVersion: "0.3.0", Hostname: "db-01", OS: "linux", BootTime: time.Now()})
 	var w protocol.Welcome
 	readUntil(t, agent, protocol.TypeWelcome, &w)
-	t0 := time.Now().Add(-10 * time.Minute).Truncate(time.Minute)
+	// The hub moves agent timestamps onto its own (fake) clock, whose offset
+	// from real time isn't a whole number of minutes: aim both samples at
+	// :20 and :35 of one minute on the hub's clock, so they share it.
+	offset := h.clock.Now().Sub(time.Now())
+	t0 := h.clock.Now().Add(-10 * time.Minute).Truncate(time.Minute).Add(20 * time.Second).Add(-offset)
 	for i, cpu := range []float64{20, 40} { // the same minute: averaged
 		user := cpu / 2
 		send(t, agent, protocol.TypeHeartbeat, protocol.Heartbeat{Seq: int64(i + 1), SampledAt: t0.Add(time.Duration(i) * 15 * time.Second),
