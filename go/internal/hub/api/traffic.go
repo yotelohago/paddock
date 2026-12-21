@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yotelohago/paddock/go/internal/hub/metrics"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
@@ -15,6 +16,41 @@ import (
 func (s *Server) trafficRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/traffic/watch", s.admin(s.watchTraffic))
 	mux.Handle("GET /api/v1/machines/{id}/traffic", s.admin(s.trafficHistory))
+	mux.Handle("GET /api/v1/machines/{id}/metrics", s.admin(s.metricsHistory))
+}
+
+// metricsHistory: CPU, memory and system-disk usage over time (SPEC §29).
+func (s *Server) metricsHistory(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := s.Store.GetMachine(r.Context(), id); errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "machine not found")
+		return
+	} else if err != nil {
+		internalError(w, err)
+		return
+	}
+	hours := 6
+	if h := r.URL.Query().Get("hours"); h != "" {
+		n, err := strconv.Atoi(h)
+		if err != nil || n < 1 || n > 24*30 {
+			writeError(w, http.StatusBadRequest, "hours: 1 to 720")
+			return
+		}
+		hours = n
+	}
+	if s.MetricsHistory == nil {
+		writeError(w, http.StatusNotFound, "metrics history isn't available on this hub")
+		return
+	}
+	now := s.Clock.Now()
+	since := now.Add(-time.Duration(hours) * time.Hour)
+	step := metrics.Step(hours)
+	points, err := s.MetricsHistory.History(r.Context(), id, since, now, step)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, protocol.MetricsHistory{MachineID: id, Since: since, StepSec: int(step / time.Second), Points: points})
 }
 
 func (s *Server) watchTraffic(w http.ResponseWriter, r *http.Request) {

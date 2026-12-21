@@ -31,6 +31,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/commands"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
 	"github.com/yotelohago/paddock/go/internal/hub/loadtest"
+	"github.com/yotelohago/paddock/go/internal/hub/metrics"
 	"github.com/yotelohago/paddock/go/internal/hub/notify"
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
 	"github.com/yotelohago/paddock/go/internal/hub/status"
@@ -71,6 +72,8 @@ type Server struct {
 	Traffic *traffic.Manager
 	// TrafficHistory: per-minute traffic from heartbeat counters (nil in some tests).
 	TrafficHistory *traffic.Aggregator
+	// MetricsHistory: per-minute CPU/memory/disk from heartbeats (SPEC §29; nil in some tests).
+	MetricsHistory *metrics.Recorder
 	// LoadTests: load-test recordings (nil in some tests).
 	LoadTests *loadtest.Recorder
 	// Vault stores the encrypted vault document (nil: not available).

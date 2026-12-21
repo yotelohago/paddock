@@ -64,6 +64,7 @@ final class FixtureTests: XCTestCase {
             case "trafficWatchRequest": try assertRoundTrip(try decode(TrafficWatchRequest.self, data, url), data, url)
             case "trafficWatchResponse": try assertRoundTrip(try decode(TrafficWatchResponse.self, data, url), data, url)
             case "trafficHistory": try assertRoundTrip(try decode(TrafficHistory.self, data, url), data, url)
+            case "metricsHistory": try assertRoundTrip(try decode(MetricsHistory.self, data, url), data, url)
             case "loadTestStartRequest": try assertRoundTrip(try decode(LoadTestStartRequest.self, data, url), data, url)
             case "loadTest": try assertRoundTrip(try decode(LoadTest.self, data, url), data, url)
             case "loadTestList": try assertRoundTrip(try decode(LoadTestList.self, data, url), data, url)

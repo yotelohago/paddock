@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "metricsHistory.schema.json",
+  "title": "GET /api/v1/machines/{id}/metrics?hours=N: CPU, memory and system-disk usage over time (SPEC \u00a729)",
+  "description": "Averages per step (stepSec: 60 up to 6 hours, coarser for longer ranges so a chart gets at most a few hundred points). Percent of the whole machine; a field is absent when the agent didn't report it in that step. Steps with no heartbeat are absent (gaps).",
+  "type": "object",
+  "required": [
+    "machineId",
+    "since",
+    "stepSec",
+    "points"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "machineId": {
+      "type": "string"
+    },
+    "since": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "stepSec": {
+      "type": "integer",
+      "minimum": 60
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "start of the step"
+          },
+          "cpu": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "user": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "system": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "iowait": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "steal": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "memory": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "cache": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "disk": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          }
+        }
+      }
+    }
+  }
+}

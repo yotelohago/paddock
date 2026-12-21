@@ -118,6 +118,25 @@ type Sample struct {
 	Data      []byte // payload JSON
 }
 
+// MetricMinute: sums and counts of one machine's usage percentages during
+// one minute (SPEC §29). A field's average is Sum/N; N 0 = not reported.
+type MetricMinute struct {
+	MachineID         string
+	Minute            time.Time
+	CPUN              int
+	CPU, User, System float64
+	IOWaitN           int
+	IOWait            float64
+	StealN            int
+	Steal             float64
+	MemN              int
+	Mem               float64
+	CacheN            int
+	Cache             float64
+	DiskN             int
+	Disk              float64
+}
+
 // TrafficMinute: bytes a machine moved during one minute (SPEC §22), over
 // Secs seconds of heartbeat intervals.
 type TrafficMinute struct {
@@ -195,6 +214,9 @@ type Store interface {
 	// AddTrafficMinutes adds bytes and seconds to each machine's minute (creating it).
 	AddTrafficMinutes(ctx context.Context, rows []TrafficMinute) error
 	ListTrafficMinutes(ctx context.Context, machineID string, from, to time.Time) ([]TrafficMinute, error)
+	// AddMetricMinute adds one heartbeat's sums and counts to its minute (creating it).
+	AddMetricMinute(ctx context.Context, m MetricMinute) error
+	ListMetricMinutes(ctx context.Context, machineID string, from, to time.Time) ([]MetricMinute, error)
 
 	CreateLoadTest(ctx context.Context, t LoadTest) error
 	GetLoadTest(ctx context.Context, id string) (LoadTest, error)

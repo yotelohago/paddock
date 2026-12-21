@@ -367,4 +367,29 @@ CREATE TABLE load_test_samples (
 	PRIMARY KEY (test_id, machine_id, at)
 );
 `,
+	// 14: machine metrics history (SPEC §29; approved 2026-12-20): per
+	// machine per minute, the sums and counts of the heartbeats' CPU, memory
+	// and system-disk percentages (averages = sum / count; a count of 0 means
+	// not reported). Pruned with the other samples.
+	`
+CREATE TABLE metric_minutes (
+	machine_id  TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	minute      INTEGER NOT NULL,
+	cpu_n       INTEGER NOT NULL DEFAULT 0,
+	cpu         REAL NOT NULL DEFAULT 0,
+	user        REAL NOT NULL DEFAULT 0,
+	system      REAL NOT NULL DEFAULT 0,
+	iowait_n    INTEGER NOT NULL DEFAULT 0,
+	iowait      REAL NOT NULL DEFAULT 0,
+	steal_n     INTEGER NOT NULL DEFAULT 0,
+	steal       REAL NOT NULL DEFAULT 0,
+	mem_n       INTEGER NOT NULL DEFAULT 0,
+	mem         REAL NOT NULL DEFAULT 0,
+	cache_n     INTEGER NOT NULL DEFAULT 0,
+	cache       REAL NOT NULL DEFAULT 0,
+	disk_n      INTEGER NOT NULL DEFAULT 0,
+	disk        REAL NOT NULL DEFAULT 0,
+	PRIMARY KEY (machine_id, minute)
+);
+`,
 }

@@ -200,9 +200,9 @@ func TestMigrationSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pretend the database is one migration behind (undo the newest,
-	// migration 13), then reopen: it's copied first.
+	// migration 14), then reopen: it's copied first.
 	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
-	if _, err := s.db.ExecContext(ctx, `DROP TABLE load_test_samples; DROP TABLE load_tests`); err != nil {
+	if _, err := s.db.ExecContext(ctx, `DROP TABLE metric_minutes`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -251,5 +251,33 @@ func TestMachineSecretsOnlyNewer(t *testing.T) {
 	s.DeleteMachine(ctx, "m1")
 	if l, _ := s.ListMachineSecrets(ctx, ""); len(l) != 0 {
 		t.Fatal("rows outlived their machine")
+	}
+}
+
+func TestMetricMinutesAddUpAndPrune(t *testing.T) {
+	ctx := context.Background()
+	s, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "paddock.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	t0 := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1", HardwareUUID: "MM-1", Hostname: "m1", AgentToken: TokenRecord{ID: "mm1", Salt: []byte{}, Hash: []byte{}}, Now: t0})
+	for _, cpu := range []float64{10, 30} {
+		if err := s.AddMetricMinute(ctx, MetricMinute{MachineID: "m1", Minute: t0, CPUN: 1, CPU: cpu, MemN: 1, Mem: 50}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.AddMetricMinute(ctx, MetricMinute{MachineID: "m1", Minute: t0.Add(-40 * 24 * time.Hour), DiskN: 1, Disk: 5})
+	rows, _ := s.ListMetricMinutes(ctx, "m1", t0.Add(-50*24*time.Hour), t0)
+	if len(rows) != 2 || rows[1].CPUN != 2 || rows[1].CPU != 40 || rows[1].MemN != 2 {
+		t.Fatalf("%+v", rows)
+	}
+	if err := s.PruneSamples(ctx, t0.Add(-30*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ = s.ListMetricMinutes(ctx, "m1", t0.Add(-50*24*time.Hour), t0)
+	if len(rows) != 1 {
+		t.Fatalf("after prune %+v", rows)
 	}
 }

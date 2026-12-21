@@ -49,6 +49,9 @@ type Handler struct {
 	// OnCounters receives each new heartbeat's interface counters, live or
 	// backfilled, in order (traffic history; optional).
 	OnCounters func(machineID string, at time.Time, net *protocol.NetCounters)
+	// OnMetrics receives each new heartbeat (live or backfilled) for the
+	// CPU/memory/disk history (SPEC §29).
+	OnMetrics func(ctx context.Context, machineID string, at time.Time, hb protocol.Heartbeat)
 
 	mu       sync.Mutex
 	sessions map[string]*session // machineID -> current session
@@ -409,6 +412,9 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		if h.OnCounters != nil {
 			h.OnCounters(id, p.SampledAt.Add(s.skew).UTC(), p.Net)
 		}
+		if h.OnMetrics != nil {
+			h.OnMetrics(ctx, id, p.SampledAt.Add(s.skew).UTC(), p)
+		}
 		h.Engine.Recompute(ctx, id)
 		if m, err = h.Store.GetMachine(ctx, id); err == nil {
 			h.publishMachine(ctx, m)
@@ -475,6 +481,14 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		samples = kept
 		if err := h.Store.InsertSamples(ctx, samples); err != nil {
 			return err
+		}
+		if h.OnMetrics != nil {
+			for _, x := range samples {
+				var hb protocol.Heartbeat
+				if x.Type == protocol.TypeHeartbeat && json.Unmarshal(x.Data, &hb) == nil {
+					h.OnMetrics(ctx, id, x.SampledAt, hb)
+				}
+			}
 		}
 		if h.OnCounters != nil {
 			for _, x := range samples {

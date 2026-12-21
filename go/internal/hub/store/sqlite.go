@@ -601,8 +601,46 @@ func (s *SQLite) PruneSamples(ctx context.Context, before time.Time) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM samples WHERE sampled_at < ?`, ms(before)); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM traffic_minutes WHERE minute < ?`, ms(before))
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM traffic_minutes WHERE minute < ?`, ms(before)); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM metric_minutes WHERE minute < ?`, ms(before))
 	return err
+}
+
+func (s *SQLite) AddMetricMinute(ctx context.Context, m MetricMinute) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO metric_minutes(machine_id, minute, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(machine_id, minute) DO UPDATE SET
+			cpu_n = cpu_n + excluded.cpu_n, cpu = cpu + excluded.cpu, user = user + excluded.user, system = system + excluded.system,
+			iowait_n = iowait_n + excluded.iowait_n, iowait = iowait + excluded.iowait,
+			steal_n = steal_n + excluded.steal_n, steal = steal + excluded.steal,
+			mem_n = mem_n + excluded.mem_n, mem = mem + excluded.mem,
+			cache_n = cache_n + excluded.cache_n, cache = cache + excluded.cache,
+			disk_n = disk_n + excluded.disk_n, disk = disk + excluded.disk`,
+		m.MachineID, ms(m.Minute), m.CPUN, m.CPU, m.User, m.System, m.IOWaitN, m.IOWait, m.StealN, m.Steal, m.MemN, m.Mem, m.CacheN, m.Cache, m.DiskN, m.Disk)
+	return err
+}
+
+func (s *SQLite) ListMetricMinutes(ctx context.Context, machineID string, from, to time.Time) ([]MetricMinute, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT minute, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk
+		FROM metric_minutes WHERE machine_id = ? AND minute >= ? AND minute <= ? ORDER BY minute`, machineID, ms(from), ms(to))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MetricMinute
+	for rows.Next() {
+		r := MetricMinute{MachineID: machineID}
+		var m int64
+		if err := rows.Scan(&m, &r.CPUN, &r.CPU, &r.User, &r.System, &r.IOWaitN, &r.IOWait, &r.StealN, &r.Steal, &r.MemN, &r.Mem,
+			&r.CacheN, &r.Cache, &r.DiskN, &r.Disk); err != nil {
+			return nil, err
+		}
+		r.Minute = time.UnixMilli(m).UTC()
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 func (s *SQLite) AddTrafficMinutes(ctx context.Context, rows []TrafficMinute) error {

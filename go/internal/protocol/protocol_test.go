@@ -166,6 +166,8 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &TrafficWatchResponse{}
 			case "trafficHistory":
 				v = &TrafficHistory{}
+			case "metricsHistory":
+				v = &MetricsHistory{}
 			case "loadTestStartRequest":
 				v = &LoadTestStartRequest{}
 			case "loadTest":

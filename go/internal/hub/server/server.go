@@ -31,6 +31,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/events"
 	"github.com/yotelohago/paddock/go/internal/hub/loadtest"
 	"github.com/yotelohago/paddock/go/internal/hub/mcp"
+	"github.com/yotelohago/paddock/go/internal/hub/metrics"
 	"github.com/yotelohago/paddock/go/internal/hub/notify"
 	"github.com/yotelohago/paddock/go/internal/hub/settings"
 	"github.com/yotelohago/paddock/go/internal/hub/status"
@@ -207,6 +208,9 @@ func Run(ctx context.Context, cfg config.Config) error {
 	trafficAgg := &traffic.Aggregator{Store: st, Now: clk.Now}
 	agents.OnCounters = trafficAgg.Heartbeat
 	srv.TrafficHistory = trafficAgg
+	metricsRec := &metrics.Recorder{Store: st}
+	agents.OnMetrics = metricsRec.Heartbeat
+	srv.MetricsHistory = metricsRec
 	go trafficAgg.Run(ctx)
 	alarmSvc.Notify = func(kind string, a protocol.Alarm, machineID string, at time.Time) {
 		notifySvc.Enqueue(notify.Event{Kind: kind, Alarm: a, MachineID: machineID, At: at})
