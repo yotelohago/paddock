@@ -197,6 +197,132 @@
           }
         }
       }
+    },
+    "cpu": {
+      "$ref": "#/$defs/cpuUsage"
+    },
+    "memory": {
+      "$ref": "#/$defs/memoryUsage"
+    },
+    "disks": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/diskUsage"
+      },
+      "description": "local disks (never network mounts), the system disk first"
+    }
+  },
+  "$defs": {
+    "cpuUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "usedPercent"
+      ],
+      "description": "share of all CPU time (every core) since the previous heartbeat, in percent; fields the OS doesn't report are omitted",
+      "properties": {
+        "usedPercent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "user": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "system": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "nice": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "iowait": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "irq": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "steal": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "idle": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "memoryUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "totalBytes",
+        "usedBytes"
+      ],
+      "description": "usedBytes as the OS's own monitor counts it (Linux: total - MemAvailable; macOS: app + wired + compressed; Windows: in use); cachedBytes is reclaimable file cache",
+      "properties": {
+        "totalBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "usedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cachedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "freeBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "swapTotalBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "swapUsedBytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diskUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mount",
+        "totalBytes",
+        "freeBytes"
+      ],
+      "properties": {
+        "mount": {
+          "type": "string"
+        },
+        "fsType": {
+          "type": "string"
+        },
+        "totalBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "freeBytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     }
   }
 }

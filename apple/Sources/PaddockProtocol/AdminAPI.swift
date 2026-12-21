@@ -84,6 +84,10 @@ public struct Machine: Codable, Sendable, Hashable, Identifiable {
     /// Watched paths and local ports (fileAge / port rules).
     public var files: [FileState]?
     public var ports: [PortState]?
+    /// Latest heartbeat's CPU, memory and local disks (SPEC §29; nil from older agents or right after a hub restart).
+    public var cpu: CPUUsage?
+    public var memory: MemoryUsage?
+    public var disks: [DiskUsage]?
     public var summary: MachineSummary
 
     public init(id: String, hardwareUUID: String = "", serial: String = "", hostname: String, displayName: String? = nil,
@@ -108,6 +112,49 @@ public struct Machine: Codable, Sendable, Hashable, Identifiable {
 
     /// Name to show: displayName, falling back to hostname.
     public var name: String { displayName.isEmpty ? hostname : displayName }
+}
+
+/// Percent of all CPU time since the previous heartbeat; nil fields aren't reported by that OS.
+public struct CPUUsage: Codable, Sendable, Hashable {
+    public var usedPercent: Double
+    public var user: Double?
+    public var system: Double?
+    public var nice: Double?
+    public var iowait: Double?
+    public var irq: Double?
+    public var steal: Double?
+    public var idle: Double?
+    public init(usedPercent: Double, user: Double? = nil, system: Double? = nil, nice: Double? = nil, iowait: Double? = nil,
+                irq: Double? = nil, steal: Double? = nil, idle: Double? = nil) {
+        self.usedPercent = usedPercent; self.user = user; self.system = system; self.nice = nice
+        self.iowait = iowait; self.irq = irq; self.steal = steal; self.idle = idle
+    }
+}
+
+public struct MemoryUsage: Codable, Sendable, Hashable {
+    public var totalBytes: UInt64
+    public var usedBytes: UInt64
+    public var cachedBytes: UInt64?
+    public var freeBytes: UInt64?
+    public var swapTotalBytes: UInt64?
+    public var swapUsedBytes: UInt64?
+    public init(totalBytes: UInt64, usedBytes: UInt64, cachedBytes: UInt64? = nil, freeBytes: UInt64? = nil,
+                swapTotalBytes: UInt64? = nil, swapUsedBytes: UInt64? = nil) {
+        self.totalBytes = totalBytes; self.usedBytes = usedBytes; self.cachedBytes = cachedBytes; self.freeBytes = freeBytes
+        self.swapTotalBytes = swapTotalBytes; self.swapUsedBytes = swapUsedBytes
+    }
+    public var usedFraction: Double { totalBytes == 0 ? 0 : min(1, Double(usedBytes) / Double(totalBytes)) }
+}
+
+public struct DiskUsage: Codable, Sendable, Hashable {
+    public var mount: String
+    public var fsType: String?
+    public var totalBytes: Int64
+    public var freeBytes: Int64
+    public init(mount: String, fsType: String? = nil, totalBytes: Int64, freeBytes: Int64) {
+        self.mount = mount; self.fsType = fsType; self.totalBytes = totalBytes; self.freeBytes = freeBytes
+    }
+    public var usedFraction: Double { totalBytes <= 0 ? 0 : min(1, max(0, 1 - Double(freeBytes) / Double(totalBytes))) }
 }
 
 public struct MachineDetail: Codable, Sendable, Hashable {

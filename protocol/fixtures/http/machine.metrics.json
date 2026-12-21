@@ -1,0 +1,80 @@
+{
+  "id": "01JEKY000000000000000MAC01",
+  "hardwareUUID": "6B29FC40-CA47-1067-B31D-00DD010662DA",
+  "serial": "H2WXK0Q1PY",
+  "hostname": "mini-01",
+  "displayName": "mini-01",
+  "tags": [
+    "lab",
+    "ci"
+  ],
+  "notes": "",
+  "screenSharingHost": null,
+  "kind": "mac",
+  "status": "online",
+  "statusChangedAt": "2026-12-07T21:59:45Z",
+  "activity": "active",
+  "consoleUser": "alex",
+  "idleSeconds": 12,
+  "osVersion": "26.1",
+  "osBuild": "25B78",
+  "agentVersion": "0.1.0",
+  "uptimeSec": 567870,
+  "load1": 1.37,
+  "memoryPressure": "normal",
+  "diskFreeBytes": 312456789012,
+  "lastPowerEvent": "didWake",
+  "firstSeenAt": "2026-11-01T10:00:00Z",
+  "lastSeenAt": "2026-12-07T22:00:00.123456789Z",
+  "lastHeartbeatAt": "2026-12-07T22:00:00Z",
+  "connectedAt": "2026-12-07T21:59:40Z",
+  "disconnectedAt": "2026-12-07T21:30:00Z",
+  "lastBootAt": "2026-12-01T08:15:30Z",
+  "lastUserActivityAt": "2026-12-07T21:59:48Z",
+  "lastInventoryAt": "2026-12-07T21:59:41Z",
+  "duplicateAgentSince": "2026-12-07T21:58:00Z",
+  "summary": {
+    "pendingUpdates": 2,
+    "limaRunning": 1,
+    "limaTotal": 2,
+    "screenSharingEnabled": true,
+    "remoteLoginEnabled": true,
+    "primaryIPv4": "192.0.2.21",
+    "chip": "Apple M4",
+    "modelIdentifier": "Mac16,10",
+    "arch": "arm64",
+    "virtualization": {
+      "type": "physical"
+    },
+    "diskTotalBytes": 494384795648,
+    "cpuCores": 10,
+    "remoteDesktop": [
+      {
+        "protocol": "vnc",
+        "port": 5900
+      }
+    ]
+  },
+  "os": "macos",
+  "cpu": {
+    "usedPercent": 42.5,
+    "user": 30.1,
+    "system": 10.4,
+    "iowait": 2.0,
+    "idle": 57.5
+  },
+  "memory": {
+    "totalBytes": 8589934592,
+    "usedBytes": 5153960755,
+    "cachedBytes": 1073741824,
+    "freeBytes": 2362232013
+  },
+  "disks": [
+    {
+      "mount": "/",
+      "fsType": "ext4",
+      "totalBytes": 64424509440,
+      "freeBytes": 21474836480
+    }
+  ]
+}

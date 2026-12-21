@@ -88,6 +88,43 @@ type Heartbeat struct {
 	Ports    []PortState    `json:"ports,omitempty"`
 	// Net: cumulative interface counters (SPEC §22); omitted by older agents.
 	Net *NetCounters `json:"net,omitempty"`
+	// CPU, Memory and Disks (SPEC §29); omitted by older agents. CPU is the
+	// share since the previous heartbeat, so the first one after start has none.
+	CPU    *CPUUsage    `json:"cpu,omitempty"`
+	Memory *MemoryUsage `json:"memory,omitempty"`
+	Disks  []DiskUsage  `json:"disks,omitempty"`
+}
+
+// CPUUsage: percent of all CPU time (every core). Fields the OS doesn't
+// report are nil.
+type CPUUsage struct {
+	UsedPercent float64  `json:"usedPercent"`
+	User        *float64 `json:"user,omitempty"`
+	System      *float64 `json:"system,omitempty"`
+	Nice        *float64 `json:"nice,omitempty"`
+	IOWait      *float64 `json:"iowait,omitempty"`
+	IRQ         *float64 `json:"irq,omitempty"`
+	Steal       *float64 `json:"steal,omitempty"`
+	Idle        *float64 `json:"idle,omitempty"`
+}
+
+type MemoryUsage struct {
+	TotalBytes     uint64  `json:"totalBytes"`
+	UsedBytes      uint64  `json:"usedBytes"`
+	CachedBytes    *uint64 `json:"cachedBytes,omitempty"`
+	FreeBytes      *uint64 `json:"freeBytes,omitempty"`
+	SwapTotalBytes *uint64 `json:"swapTotalBytes,omitempty"`
+	SwapUsedBytes  *uint64 `json:"swapUsedBytes,omitempty"`
+}
+
+// MaxDisks caps the disks in a heartbeat.
+const MaxDisks = 32
+
+type DiskUsage struct {
+	Mount      string `json:"mount"`
+	FSType     string `json:"fsType,omitempty"`
+	TotalBytes int64  `json:"totalBytes"`
+	FreeBytes  int64  `json:"freeBytes"`
 }
 
 const (
@@ -597,7 +634,11 @@ type Machine struct {
 	Services []ServiceState `json:"services,omitempty"`
 	Files    []FileState    `json:"files,omitempty"`
 	Ports    []PortState    `json:"ports,omitempty"`
-	Summary  MachineSummary `json:"summary"`
+	// CPU, Memory, Disks: the latest heartbeat's (hub memory, like Services).
+	CPU     *CPUUsage      `json:"cpu,omitempty"`
+	Memory  *MemoryUsage   `json:"memory,omitempty"`
+	Disks   []DiskUsage    `json:"disks,omitempty"`
+	Summary MachineSummary `json:"summary"`
 }
 
 type MachineSummary struct {

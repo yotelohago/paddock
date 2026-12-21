@@ -250,6 +250,9 @@ public struct Heartbeat: Codable, Sendable, Hashable {
     public var ports: [PortState]?
     /// Cumulative interface counters (SPEC §22); nil from older agents.
     public var net: NetCounters?
+    public var cpu: CPUUsage?
+    public var memory: MemoryUsage?
+    public var disks: [DiskUsage]?
     public init(seq: Int64, sampledAt: Date, uptimeSec: Int64, idleSeconds: Int64, consoleUser: String?, load1: Double, memoryPressure: MemoryPressure, diskFreeBytes: Int64, services: [ServiceState]? = nil) {
         self.seq = seq; self.sampledAt = sampledAt; self.uptimeSec = uptimeSec; self.idleSeconds = idleSeconds; self.consoleUser = consoleUser
         self.load1 = load1; self.memoryPressure = memoryPressure; self.diskFreeBytes = diskFreeBytes; self.services = services
@@ -269,6 +272,9 @@ public struct Heartbeat: Codable, Sendable, Hashable {
         try c.encodeIfPresent(files, forKey: .files)
         try c.encodeIfPresent(ports, forKey: .ports)
         try c.encodeIfPresent(net, forKey: .net)
+        try c.encodeIfPresent(cpu, forKey: .cpu)
+        try c.encodeIfPresent(memory, forKey: .memory)
+        try c.encodeIfPresent(disks, forKey: .disks)
     }
 }
 

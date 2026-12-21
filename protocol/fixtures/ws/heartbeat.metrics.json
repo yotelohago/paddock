@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "type": "heartbeat",
+  "id": "01JEKZ0000000000000000HB01",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "seq": 1043,
+    "sampledAt": "2026-12-07T21:59:59.912Z",
+    "uptimeSec": 567870,
+    "idleSeconds": 12,
+    "consoleUser": "alex",
+    "load1": 1.37,
+    "memoryPressure": "normal",
+    "diskFreeBytes": 312456789012,
+    "cpu": {
+      "usedPercent": 18.2,
+      "user": 6.9,
+      "system": 11.1,
+      "nice": 0,
+      "iowait": 0.2,
+      "irq": 0,
+      "steal": 0,
+      "idle": 81.8
+    },
+    "memory": {
+      "totalBytes": 17179869184,
+      "usedBytes": 8418135654,
+      "cachedBytes": 2147483648,
+      "freeBytes": 6614249882,
+      "swapTotalBytes": 2147483648,
+      "swapUsedBytes": 134217728
+    },
+    "disks": [
+      {
+        "mount": "/",
+        "fsType": "apfs",
+        "totalBytes": 494384795648,
+        "freeBytes": 380000000000
+      },
+      {
+        "mount": "/Volumes/Data",
+        "fsType": "apfs",
+        "totalBytes": 1000204886016,
+        "freeBytes": 890000000000
+      }
+    ]
+  }
+}

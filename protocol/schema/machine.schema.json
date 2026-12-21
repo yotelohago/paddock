@@ -397,6 +397,20 @@
         }
       },
       "description": "watched local TCP ports (port rules)"
+    },
+    "cpu": {
+      "$ref": "heartbeat.schema.json#/$defs/cpuUsage",
+      "description": "latest heartbeat (hub memory; absent until the agent reports after a hub restart)"
+    },
+    "memory": {
+      "$ref": "heartbeat.schema.json#/$defs/memoryUsage"
+    },
+    "disks": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "heartbeat.schema.json#/$defs/diskUsage"
+      }
     }
   }
 }
