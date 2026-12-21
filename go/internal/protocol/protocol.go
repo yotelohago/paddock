@@ -636,6 +636,8 @@ type Machine struct {
 	Services []ServiceState `json:"services,omitempty"`
 	Files    []FileState    `json:"files,omitempty"`
 	Ports    []PortState    `json:"ports,omitempty"`
+	// Net: the latest heartbeat's cumulative interface counters (hub memory).
+	Net *NetCounters `json:"net,omitempty"`
 	// CPU, Memory, Disks: the latest heartbeat's (hub memory, like Services).
 	CPU     *CPUUsage      `json:"cpu,omitempty"`
 	Memory  *MemoryUsage   `json:"memory,omitempty"`
@@ -650,6 +652,7 @@ type MachineSummary struct {
 	ScreenSharingEnabled *bool   `json:"screenSharingEnabled,omitempty"`
 	RemoteLoginEnabled   *bool   `json:"remoteLoginEnabled,omitempty"`
 	PrimaryIPv4          *string `json:"primaryIPv4,omitempty"`
+	PrimaryInterface     *string `json:"primaryInterface,omitempty"`
 	// TailscaleIPv4: the machine's Tailscale address, if it's on a tailnet.
 	TailscaleIPv4   *string         `json:"tailscaleIPv4,omitempty"`
 	Chip            *string         `json:"chip,omitempty"`

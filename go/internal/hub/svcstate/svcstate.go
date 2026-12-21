@@ -26,6 +26,7 @@ type Snapshot struct {
 	CPU    *protocol.CPUUsage
 	Memory *protocol.MemoryUsage
 	Disks  []protocol.DiskUsage
+	Net    *protocol.NetCounters
 }
 
 // Update replaces a machine's watched states from a heartbeat.
@@ -35,7 +36,7 @@ func (t *Tracker) Update(machineID string, hb protocol.Heartbeat) {
 	if t.m == nil {
 		t.m = map[string]Snapshot{}
 	}
-	if len(hb.Services)+len(hb.Files)+len(hb.Ports)+len(hb.Disks) == 0 && hb.CPU == nil && hb.Memory == nil {
+	if len(hb.Services)+len(hb.Files)+len(hb.Ports)+len(hb.Disks) == 0 && hb.CPU == nil && hb.Memory == nil && hb.Net == nil {
 		delete(t.m, machineID)
 		return
 	}
@@ -52,6 +53,10 @@ func (t *Tracker) Update(machineID string, hb protocol.Heartbeat) {
 	if hb.Memory != nil {
 		m := *hb.Memory
 		s.Memory = &m
+	}
+	if hb.Net != nil {
+		n := protocol.NetCounters{Interfaces: append([]protocol.InterfaceCounters(nil), hb.Net.Interfaces...)}
+		s.Net = &n
 	}
 	sort.Slice(s.Services, func(i, j int) bool { return s.Services[i].Name < s.Services[j].Name })
 	sort.Slice(s.Files, func(i, j int) bool { return s.Files[i].Path < s.Files[j].Path })
@@ -74,6 +79,7 @@ func (t *Tracker) Get(machineID string) Snapshot {
 		CPU:      s.CPU, // replaced, never mutated in place
 		Memory:   s.Memory,
 		Disks:    append([]protocol.DiskUsage(nil), s.Disks...),
+		Net:      s.Net, // replaced, never mutated in place
 	}
 }
 

@@ -20,6 +20,12 @@ func TestPrimaryIPv4(t *testing.T) {
 	if got := PrimaryIPv4(old); got == nil || *got != "192.168.1.9" {
 		t.Fatalf("fallback: %v", got)
 	}
+	if n, _ := PrimaryInterface(ifs); n == nil || *n != "lima0" {
+		t.Fatalf("interface name: %v", n)
+	}
+	if n, a := PrimaryInterface(nil); n != nil || a != nil {
+		t.Fatal("no interfaces: nil")
+	}
 }
 
 func TestTailscaleIPv4(t *testing.T) {

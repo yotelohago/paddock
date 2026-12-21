@@ -39,7 +39,7 @@ func (l Loader) Decorate(v *protocol.Machine) {
 	if l.Services != nil {
 		s := l.Services.Get(v.ID)
 		v.Services, v.Files, v.Ports = s.Services, s.Files, s.Ports
-		v.CPU, v.Memory = s.CPU, s.Memory
+		v.CPU, v.Memory, v.Net = s.CPU, s.Memory, s.Net
 		if len(s.Disks) > 0 {
 			v.Disks = s.Disks
 		}
@@ -134,7 +134,7 @@ func Summary(inv *protocol.Inventory) protocol.MachineSummary {
 	}
 	s.ScreenSharingEnabled = inv.ScreenSharingEnabled
 	s.RemoteLoginEnabled = inv.RemoteLoginEnabled
-	s.PrimaryIPv4 = PrimaryIPv4(inv.Interfaces)
+	s.PrimaryInterface, s.PrimaryIPv4 = PrimaryInterface(inv.Interfaces)
 	s.TailscaleIPv4 = TailscaleIPv4(inv.Interfaces)
 	if inv.Chip != "" {
 		s.Chip = &inv.Chip
@@ -184,26 +184,34 @@ func TailscaleIPv4(ifs []protocol.Interface) *string {
 // default route); for older agents: en* interfaces, then any non-Tailscale,
 // then anything.
 func PrimaryIPv4(ifs []protocol.Interface) *string {
-	pick := func(ok func(protocol.Interface) bool) *string {
+	_, a := PrimaryInterface(ifs)
+	return a
+}
+
+// PrimaryInterface is PrimaryIPv4's interface: its name and the address.
+func PrimaryInterface(ifs []protocol.Interface) (*string, *string) {
+	pick := func(ok func(protocol.Interface) bool) (*string, *string) {
 		for _, i := range ifs {
 			if ok(i) {
 				for _, a := range i.IPv4 {
 					if !strings.HasPrefix(a, "127.") && !strings.HasPrefix(a, "169.254.") {
-						return &a
+						n := i.Name
+						return &n, &a
 					}
 				}
 			}
 		}
-		return nil
+		return nil, nil
 	}
-	if a := pick(func(i protocol.Interface) bool { return i.Primary }); a != nil {
-		return a
+	for _, ok := range []func(protocol.Interface) bool{
+		func(i protocol.Interface) bool { return i.Primary },
+		func(i protocol.Interface) bool { return strings.HasPrefix(i.Name, "en") && !i.IsTailscale },
+		func(i protocol.Interface) bool { return !i.IsTailscale },
+		func(protocol.Interface) bool { return true },
+	} {
+		if n, a := pick(ok); a != nil {
+			return n, a
+		}
 	}
-	if a := pick(func(i protocol.Interface) bool { return strings.HasPrefix(i.Name, "en") && !i.IsTailscale }); a != nil {
-		return a
-	}
-	if a := pick(func(i protocol.Interface) bool { return !i.IsTailscale }); a != nil {
-		return a
-	}
-	return pick(func(protocol.Interface) bool { return true })
+	return nil, nil
 }

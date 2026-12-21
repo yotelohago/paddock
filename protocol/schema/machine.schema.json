@@ -288,6 +288,10 @@
             "null"
           ],
           "description": "the machine's Tailscale address, if on a tailnet"
+        },
+        "primaryInterface": {
+          "type": "string",
+          "description": "name of the interface primaryIPv4 is on (the default route's, when the agent marks it)"
         }
       }
     },
@@ -411,6 +415,10 @@
       "items": {
         "$ref": "heartbeat.schema.json#/$defs/diskUsage"
       }
+    },
+    "net": {
+      "$ref": "heartbeat.schema.json#/properties/net",
+      "description": "latest heartbeat's cumulative interface counters (hub memory); apps turn two into rates"
     }
   }
 }

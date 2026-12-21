@@ -53,7 +53,8 @@
         "protocol": "vnc",
         "port": 5900
       }
-    ]
+    ],
+    "primaryInterface": "en0"
   },
   "os": "macos",
   "cpu": {
@@ -76,5 +77,23 @@
       "totalBytes": 64424509440,
       "freeBytes": 21474836480
     }
-  ]
+  ],
+  "net": {
+    "interfaces": [
+      {
+        "name": "en0",
+        "rxBytes": 227744473088,
+        "txBytes": 201656057856,
+        "rxPackets": 180000000,
+        "txPackets": 150000000
+      },
+      {
+        "name": "utun4",
+        "rxBytes": 4402341478,
+        "txBytes": 3758096384,
+        "rxPackets": 3000000,
+        "txPackets": 2800000
+      }
+    ]
+  }
 }
