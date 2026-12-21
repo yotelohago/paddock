@@ -32,8 +32,8 @@ func (s *Server) metricsHistory(w http.ResponseWriter, r *http.Request) {
 	hours := 6
 	if h := r.URL.Query().Get("hours"); h != "" {
 		n, err := strconv.Atoi(h)
-		if err != nil || n < 1 || n > 24*30 {
-			writeError(w, http.StatusBadRequest, "hours: 1 to 720")
+		if err != nil || n < 1 || n > metrics.MaxHistoryHour {
+			writeError(w, http.StatusBadRequest, "hours: 1 to 8760")
 			return
 		}
 		hours = n
@@ -91,8 +91,8 @@ func (s *Server) trafficHistory(w http.ResponseWriter, r *http.Request) {
 	hours := 24
 	if h := r.URL.Query().Get("hours"); h != "" {
 		n, err := strconv.Atoi(h)
-		if err != nil || n < 1 || n > 24*30 {
-			writeError(w, http.StatusBadRequest, "hours: 1 to 720")
+		if err != nil || n < 1 || n > metrics.MaxHistoryHour {
+			writeError(w, http.StatusBadRequest, "hours: 1 to 8760")
 			return
 		}
 		hours = n
@@ -103,7 +103,11 @@ func (s *Server) trafficHistory(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "traffic history isn't available on this hub")
 		return
 	}
-	points, err := s.TrafficHistory.History(r.Context(), id, since, now)
+	history := s.TrafficHistory.History
+	if hours > 24*7 {
+		history = s.TrafficHistory.LongHistory
+	}
+	points, err := history(r.Context(), id, since, now)
 	if err != nil {
 		internalError(w, err)
 		return

@@ -16,14 +16,19 @@ reading to compare with). Older agents send none of these fields.
 ## History
 
 The hub keeps, per machine and minute, the averages of CPU (with user, system,
-I/O wait and steal), memory, cache and system-disk usage, for 30 days like the
-other samples.
+I/O wait and steal), memory, cache and system-disk usage, and the bytes moved,
+for 30 days like the other samples. Every 5 minutes it rolls them up per hour;
+the hourly rows are kept for a year.
 
-`GET /api/v1/machines/{id}/metrics?hours=N` (admin token; `hours` 1–720,
+`GET /api/v1/machines/{id}/metrics?hours=N` (admin token; `hours` 1–8760,
 default 6) returns them averaged into steps (`stepSec`): 1 minute up to 6 hours,
-5 minutes up to a day, 15 minutes up to 3 days, 30 minutes up to a week, then
-2 hours. Minutes with no heartbeat are missing (a gap), not zero. Schema:
+5 minutes up to a day, 15 minutes up to 3 days, 30 minutes up to a week (all
+from the minutes), then 2 hours up to 30 days and a day beyond (from the hourly
+rows). Steps with no heartbeat are missing (a gap), not zero. Schema:
 `protocol/schema/metricsHistory.schema.json`.
+
+`GET /api/v1/machines/{id}/traffic?hours=N` (1–8760) returns download/upload
+per minute up to a week, per hour up to 30 days, and per day beyond.
 
 ## Processes
 

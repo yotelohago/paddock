@@ -608,6 +608,63 @@ func (s *SQLite) PruneSamples(ctx context.Context, before time.Time) error {
 	return err
 }
 
+func (s *SQLite) RollupHours(ctx context.Context, from time.Time) error {
+	f := ms(from.Truncate(time.Hour))
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO traffic_hours(machine_id, hour, rx_bytes, tx_bytes, secs)
+		SELECT machine_id, minute - minute % 3600000, SUM(rx_bytes), SUM(tx_bytes), SUM(secs)
+		FROM traffic_minutes WHERE minute >= ? GROUP BY machine_id, minute - minute % 3600000
+		ON CONFLICT(machine_id, hour) DO UPDATE SET rx_bytes = excluded.rx_bytes, tx_bytes = excluded.tx_bytes, secs = excluded.secs`, f); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO metric_hours(machine_id, hour, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk)
+		SELECT machine_id, minute - minute % 3600000, SUM(cpu_n), SUM(cpu), SUM(user), SUM(system), SUM(iowait_n), SUM(iowait), SUM(steal_n), SUM(steal),
+			SUM(mem_n), SUM(mem), SUM(cache_n), SUM(cache), SUM(disk_n), SUM(disk)
+		FROM metric_minutes WHERE minute >= ? GROUP BY machine_id, minute - minute % 3600000
+		ON CONFLICT(machine_id, hour) DO UPDATE SET cpu_n = excluded.cpu_n, cpu = excluded.cpu, user = excluded.user, system = excluded.system,
+			iowait_n = excluded.iowait_n, iowait = excluded.iowait, steal_n = excluded.steal_n, steal = excluded.steal,
+			mem_n = excluded.mem_n, mem = excluded.mem, cache_n = excluded.cache_n, cache = excluded.cache, disk_n = excluded.disk_n, disk = excluded.disk`, f); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *SQLite) ListTrafficHours(ctx context.Context, machineID string, from, to time.Time) ([]TrafficMinute, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT hour, rx_bytes, tx_bytes, secs FROM traffic_hours WHERE machine_id = ? AND hour >= ? AND hour <= ? ORDER BY hour`,
+		machineID, ms(from.Truncate(time.Hour)), ms(to))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TrafficMinute
+	for rows.Next() {
+		r := TrafficMinute{MachineID: machineID}
+		var h int64
+		if err := rows.Scan(&h, &r.RxBytes, &r.TxBytes, &r.Secs); err != nil {
+			return nil, err
+		}
+		r.Minute = time.UnixMilli(h).UTC()
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLite) ListMetricHours(ctx context.Context, machineID string, from, to time.Time) ([]MetricMinute, error) {
+	return s.listMetrics(ctx, "metric_hours", "hour", machineID, from.Truncate(time.Hour), to)
+}
+
+func (s *SQLite) PruneHours(ctx context.Context, before time.Time) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM traffic_hours WHERE hour < ?`, ms(before)); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM metric_hours WHERE hour < ?`, ms(before))
+	return err
+}
+
 func (s *SQLite) AddMetricMinute(ctx context.Context, m MetricMinute) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO metric_minutes(machine_id, minute, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -623,8 +680,13 @@ func (s *SQLite) AddMetricMinute(ctx context.Context, m MetricMinute) error {
 }
 
 func (s *SQLite) ListMetricMinutes(ctx context.Context, machineID string, from, to time.Time) ([]MetricMinute, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT minute, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk
-		FROM metric_minutes WHERE machine_id = ? AND minute >= ? AND minute <= ? ORDER BY minute`, machineID, ms(from), ms(to))
+	return s.listMetrics(ctx, "metric_minutes", "minute", machineID, from, to)
+}
+
+// listMetrics reads metric_minutes or metric_hours (fixed names, never input).
+func (s *SQLite) listMetrics(ctx context.Context, table, col, machineID string, from, to time.Time) ([]MetricMinute, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+col+`, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk
+		FROM `+table+` WHERE machine_id = ? AND `+col+` >= ? AND `+col+` <= ? ORDER BY `+col, machineID, ms(from), ms(to))
 	if err != nil {
 		return nil, err
 	}

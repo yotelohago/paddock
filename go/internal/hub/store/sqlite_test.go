@@ -200,9 +200,9 @@ func TestMigrationSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pretend the database is one migration behind (undo the newest,
-	// migration 14), then reopen: it's copied first.
+	// migration 15), then reopen: it's copied first.
 	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
-	if _, err := s.db.ExecContext(ctx, `DROP TABLE metric_minutes`); err != nil {
+	if _, err := s.db.ExecContext(ctx, `DROP TABLE traffic_hours; DROP TABLE metric_hours`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -279,5 +279,47 @@ func TestMetricMinutesAddUpAndPrune(t *testing.T) {
 	rows, _ = s.ListMetricMinutes(ctx, "m1", t0.Add(-50*24*time.Hour), t0)
 	if len(rows) != 1 {
 		t.Fatalf("after prune %+v", rows)
+	}
+}
+
+func TestRollupHours(t *testing.T) {
+	ctx := context.Background()
+	s, err := OpenSQLite(ctx, filepath.Join(t.TempDir(), "paddock.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	t0 := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1", HardwareUUID: "RH-1", Hostname: "m1", AgentToken: TokenRecord{ID: "rh1", Salt: []byte{}, Hash: []byte{}}, Now: t0})
+	for i := 0; i < 3; i++ { // 10:00, 10:20, 10:40 in one hour; 11:00 in the next
+		at := t0.Add(time.Duration(i) * 20 * time.Minute)
+		s.AddMetricMinute(ctx, MetricMinute{MachineID: "m1", Minute: at, CPUN: 1, CPU: float64(10 * (i + 1)), MemN: 1, Mem: 50})
+		s.AddTrafficMinutes(ctx, []TrafficMinute{{MachineID: "m1", Minute: at, RxBytes: 600, TxBytes: 60, Secs: 60}})
+	}
+	s.AddMetricMinute(ctx, MetricMinute{MachineID: "m1", Minute: t0.Add(time.Hour), CPUN: 1, CPU: 99})
+	if err := s.RollupHours(ctx, time.Unix(0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	// Running it again recomputes instead of adding twice.
+	if err := s.RollupHours(ctx, t0); err != nil {
+		t.Fatal(err)
+	}
+	mh, _ := s.ListMetricHours(ctx, "m1", t0.Add(-time.Hour), t0.Add(2*time.Hour))
+	if len(mh) != 2 || mh[0].CPUN != 3 || mh[0].CPU != 60 || mh[0].MemN != 3 || mh[1].CPU != 99 || !mh[0].Minute.Equal(t0) {
+		t.Fatalf("%+v", mh)
+	}
+	th, _ := s.ListTrafficHours(ctx, "m1", t0, t0.Add(time.Hour))
+	if len(th) != 1 || th[0].RxBytes != 1800 || th[0].Secs != 180 {
+		t.Fatalf("%+v", th)
+	}
+	// The minutes go after 30 days; the hours stay until a year.
+	s.PruneSamples(ctx, t0.Add(31*24*time.Hour).Add(-30*24*time.Hour+2*time.Hour))
+	s.RollupHours(ctx, t0) // nothing left to recompute from: hours untouched
+	if mh, _ = s.ListMetricHours(ctx, "m1", t0, t0.Add(2*time.Hour)); len(mh) != 2 || mh[0].CPU != 60 {
+		t.Fatalf("hours lost with the minutes: %+v", mh)
+	}
+	s.PruneHours(ctx, t0.Add(30*time.Minute))
+	if mh, _ = s.ListMetricHours(ctx, "m1", t0, t0.Add(2*time.Hour)); len(mh) != 1 {
+		t.Fatalf("after prune %+v", mh)
 	}
 }

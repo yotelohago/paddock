@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "trafficHistory.schema.json",
-  "title": "GET /api/v1/machines/{id}/traffic?hours=N: per-minute throughput from heartbeat counters",
+  "title": "GET /api/v1/machines/{id}/traffic?hours=N (1\u20138760): throughput from heartbeat counters, per minute up to 7 days, per hour up to 30 days, per day beyond",
   "type": "object",
   "required": [
     "machineId",

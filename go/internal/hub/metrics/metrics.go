@@ -13,6 +13,53 @@ import (
 
 type Recorder struct {
 	Store store.Store
+	Now   func() time.Time
+}
+
+// Long ranges read the hourly rollup; a year is the most kept.
+const (
+	hourlyAfter    = 24 * 7 // hours: beyond a week, hourly rows
+	HourRetention  = 365 * 24 * time.Hour
+	MaxHistoryHour = 365 * 24
+)
+
+// Run keeps the hourly rollup current (SPEC §29 step 3): at start, the
+// hours whose minutes are surely all still there (minutes are kept 30 days;
+// an older hour may have lost some, and recomputing it would shrink it), then
+// the last two hours every 5 minutes; and drops hourly rows older than a year
+// once an hour.
+func (r *Recorder) Run(ctx context.Context) {
+	now := r.now
+	if err := r.Store.RollupHours(ctx, now().Add(-29*24*time.Hour)); err != nil && ctx.Err() == nil {
+		slog.Error("rollup hours", "err", err)
+	}
+	t := time.NewTicker(5 * time.Minute)
+	defer t.Stop()
+	var lastPrune time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		n := now()
+		if err := r.Store.RollupHours(ctx, n.Add(-2*time.Hour)); err != nil && ctx.Err() == nil {
+			slog.Error("rollup hours", "err", err)
+		}
+		if n.Sub(lastPrune) > time.Hour {
+			if err := r.Store.PruneHours(ctx, n.Add(-HourRetention)); err != nil && ctx.Err() == nil {
+				slog.Error("prune hours", "err", err)
+			}
+			lastPrune = n
+		}
+	}
+}
+
+func (r *Recorder) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
 }
 
 // Heartbeat adds one heartbeat to its minute. Older agents send no metrics:
@@ -84,13 +131,19 @@ func Step(hours int) time.Duration {
 		return 15 * time.Minute
 	case hours <= 24*7:
 		return 30 * time.Minute
+	case hours <= 24*30:
+		return 2 * time.Hour
 	}
-	return 2 * time.Hour
+	return 24 * time.Hour
 }
 
 // History averages the minutes between since and now into steps.
 func (r *Recorder) History(ctx context.Context, machineID string, since, now time.Time, step time.Duration) ([]protocol.MetricsPoint, error) {
-	rows, err := r.Store.ListMetricMinutes(ctx, machineID, since.Truncate(step), now)
+	list := r.Store.ListMetricMinutes
+	if now.Sub(since) > hourlyAfter*time.Hour {
+		list = r.Store.ListMetricHours
+	}
+	rows, err := list(ctx, machineID, since.Truncate(step), now)
 	if err != nil {
 		return nil, err
 	}

@@ -208,9 +208,10 @@ func Run(ctx context.Context, cfg config.Config) error {
 	trafficAgg := &traffic.Aggregator{Store: st, Now: clk.Now}
 	agents.OnCounters = trafficAgg.Heartbeat
 	srv.TrafficHistory = trafficAgg
-	metricsRec := &metrics.Recorder{Store: st}
+	metricsRec := &metrics.Recorder{Store: st, Now: clk.Now}
 	agents.OnMetrics = metricsRec.Heartbeat
 	srv.MetricsHistory = metricsRec
+	go metricsRec.Run(ctx)
 	go trafficAgg.Run(ctx)
 	alarmSvc.Notify = func(kind string, a protocol.Alarm, machineID string, at time.Time) {
 		notifySvc.Enqueue(notify.Event{Kind: kind, Alarm: a, MachineID: machineID, At: at})

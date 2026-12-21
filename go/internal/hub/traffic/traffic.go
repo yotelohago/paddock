@@ -339,4 +339,38 @@ func (a *Aggregator) History(ctx context.Context, machineID string, since, now t
 	return out, nil
 }
 
+// LongHistory: ranges beyond a week come from the hourly rollup, averaged
+// into steps (an hour up to 30 days, a day beyond).
+func (a *Aggregator) LongHistory(ctx context.Context, machineID string, since, now time.Time) ([]protocol.TrafficPoint, error) {
+	step := time.Hour
+	if now.Sub(since) > 30*24*time.Hour {
+		step = 24 * time.Hour
+	}
+	rows, err := a.Store.ListTrafficHours(ctx, machineID, since.Truncate(step), now)
+	if err != nil {
+		return nil, err
+	}
+	out := []protocol.TrafficPoint{}
+	var cur time.Time
+	var rx, tx int64
+	var secs float64
+	flush := func() {
+		if !cur.IsZero() && secs > 0 {
+			out = append(out, protocol.TrafficPoint{At: cur, RxBytesPerSec: round(float64(rx) / secs), TxBytesPerSec: round(float64(tx) / secs)})
+		}
+	}
+	for _, r := range rows {
+		b := r.Minute.Truncate(step)
+		if !b.Equal(cur) {
+			flush()
+			cur, rx, tx, secs = b, 0, 0, 0
+		}
+		rx += r.RxBytes
+		tx += r.TxBytes
+		secs += r.Secs
+	}
+	flush()
+	return out, nil
+}
+
 func round(v float64) float64 { return math.Round(v*10) / 10 }

@@ -392,4 +392,36 @@ CREATE TABLE metric_minutes (
 	PRIMARY KEY (machine_id, minute)
 );
 `,
+	// 15: a year of history (SPEC §29 step 3; approved 2026-12-20): the
+	// per-minute traffic and metrics rolled up per hour (same columns,
+	// recomputed from the minutes while they exist), kept 365 days.
+	`
+CREATE TABLE traffic_hours (
+	machine_id  TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	hour        INTEGER NOT NULL,
+	rx_bytes    INTEGER NOT NULL,
+	tx_bytes    INTEGER NOT NULL,
+	secs        REAL NOT NULL,
+	PRIMARY KEY (machine_id, hour)
+);
+CREATE TABLE metric_hours (
+	machine_id  TEXT NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+	hour        INTEGER NOT NULL,
+	cpu_n       INTEGER NOT NULL DEFAULT 0,
+	cpu         REAL NOT NULL DEFAULT 0,
+	user        REAL NOT NULL DEFAULT 0,
+	system      REAL NOT NULL DEFAULT 0,
+	iowait_n    INTEGER NOT NULL DEFAULT 0,
+	iowait      REAL NOT NULL DEFAULT 0,
+	steal_n     INTEGER NOT NULL DEFAULT 0,
+	steal       REAL NOT NULL DEFAULT 0,
+	mem_n       INTEGER NOT NULL DEFAULT 0,
+	mem         REAL NOT NULL DEFAULT 0,
+	cache_n     INTEGER NOT NULL DEFAULT 0,
+	cache       REAL NOT NULL DEFAULT 0,
+	disk_n      INTEGER NOT NULL DEFAULT 0,
+	disk        REAL NOT NULL DEFAULT 0,
+	PRIMARY KEY (machine_id, hour)
+);
+`,
 }

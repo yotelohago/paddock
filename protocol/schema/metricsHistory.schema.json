@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "metricsHistory.schema.json",
-  "title": "GET /api/v1/machines/{id}/metrics?hours=N: CPU, memory and system-disk usage over time (SPEC \u00a729)",
-  "description": "Averages per step (stepSec: 60 up to 6 hours, coarser for longer ranges so a chart gets at most a few hundred points). Percent of the whole machine; a field is absent when the agent didn't report it in that step. Steps with no heartbeat are absent (gaps).",
+  "title": "GET /api/v1/machines/{id}/metrics?hours=N (1\u20138760): CPU, memory and system-disk usage over time (SPEC \u00a729)",
+  "description": "Averages per step (stepSec: 1 min up to 6 h, 5 min up to 24 h, 15 min up to 3 days, 30 min up to 7 days, 2 h up to 30 days, 1 day up to a year). Percent of the whole machine; a field is absent when the agent didn't report it in that step. Steps with no heartbeat are absent (gaps).",
   "type": "object",
   "required": [
     "machineId",

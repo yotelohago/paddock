@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/hub/metrics"
+	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/hub/traffic"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
@@ -46,10 +49,47 @@ func TestMetricsHistoryEndpoint(t *testing.T) {
 		b, _ := json.Marshal(p)
 		t.Fatalf("point %s", b)
 	}
-	if code := h.do("GET", "/api/v1/machines/"+enr.AgentID+"/metrics?hours=721", adminToken, nil, nil); code != 400 {
-		t.Fatalf("hours=721: %d", code)
+	if code := h.do("GET", "/api/v1/machines/"+enr.AgentID+"/metrics?hours=8761", adminToken, nil, nil); code != 400 {
+		t.Fatalf("hours=8761: %d", code)
 	}
 	if code := h.do("GET", "/api/v1/machines/nope/metrics", adminToken, nil, nil); code != 404 {
 		t.Fatalf("unknown machine: %d", code)
+	}
+}
+
+func TestLongRangesUseHourlyRollup(t *testing.T) {
+	h := newHarness(t)
+	rec := &metrics.Recorder{Store: h.st, Now: h.clock.Now}
+	h.api.MetricsHistory = rec
+	agg := &traffic.Aggregator{Store: h.st, Now: h.clock.Now}
+	h.api.TrafficHistory = agg
+	enr := enrollMachine(t, h, "HW-L1")
+	ctx := context.Background()
+	now := h.clock.Now()
+	// Two days, 100 days ago (beyond the minutes' 30 days, inside the year).
+	day := now.Add(-100 * 24 * time.Hour).Truncate(24 * time.Hour)
+	for i := 0; i < 48; i++ {
+		at := day.Add(time.Duration(i) * time.Hour)
+		h.st.AddMetricMinute(ctx, store.MetricMinute{MachineID: enr.AgentID, Minute: at, CPUN: 1, CPU: 40, MemN: 1, Mem: 60})
+		h.st.AddTrafficMinutes(ctx, []store.TrafficMinute{{MachineID: enr.AgentID, Minute: at, RxBytes: 3600, TxBytes: 360, Secs: 60}})
+	}
+	if err := h.st.RollupHours(ctx, day); err != nil {
+		t.Fatal(err)
+	}
+	var mh protocol.MetricsHistory
+	if code := h.do("GET", "/api/v1/machines/"+enr.AgentID+"/metrics?hours=8760", adminToken, nil, &mh); code != 200 {
+		t.Fatalf("metrics: %d", code)
+	}
+	if mh.StepSec != 86400 || len(mh.Points) != 2 || *mh.Points[0].CPU != 40 {
+		b, _ := json.Marshal(mh)
+		t.Fatalf("%s", b)
+	}
+	var th protocol.TrafficHistory
+	if code := h.do("GET", "/api/v1/machines/"+enr.AgentID+"/traffic?hours=8760", adminToken, nil, &th); code != 200 {
+		t.Fatalf("traffic: %d", code)
+	}
+	if len(th.Points) != 2 || th.Points[0].RxBytesPerSec != 60 {
+		b, _ := json.Marshal(th)
+		t.Fatalf("%s", b)
 	}
 }

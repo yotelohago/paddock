@@ -217,6 +217,13 @@ type Store interface {
 	// AddMetricMinute adds one heartbeat's sums and counts to its minute (creating it).
 	AddMetricMinute(ctx context.Context, m MetricMinute) error
 	ListMetricMinutes(ctx context.Context, machineID string, from, to time.Time) ([]MetricMinute, error)
+	// RollupHours recomputes the hourly traffic and metrics from the minutes
+	// of every hour that starts at or after from (SPEC §29 step 3).
+	RollupHours(ctx context.Context, from time.Time) error
+	// Hourly rows use the minute types with Minute = the hour's start.
+	ListTrafficHours(ctx context.Context, machineID string, from, to time.Time) ([]TrafficMinute, error)
+	ListMetricHours(ctx context.Context, machineID string, from, to time.Time) ([]MetricMinute, error)
+	PruneHours(ctx context.Context, before time.Time) error
 
 	CreateLoadTest(ctx context.Context, t LoadTest) error
 	GetLoadTest(ctx context.Context, id string) (LoadTest, error)
