@@ -80,10 +80,16 @@ public struct TrafficPoint: Codable, Sendable, Hashable {
     public var at: Date
     public var rxBytesPerSec: Double
     public var txBytesPerSec: Double
+    public init(at: Date, rxBytesPerSec: Double, txBytesPerSec: Double) {
+        self.at = at; self.rxBytesPerSec = rxBytesPerSec; self.txBytesPerSec = txBytesPerSec
+    }
 }
 
 public struct TrafficHistory: Codable, Sendable, Hashable {
     public var machineId: String
     public var since: Date
     public var points: [TrafficPoint]
+    public init(machineId: String, since: Date, points: [TrafficPoint]) {
+        self.machineId = machineId; self.since = since; self.points = points
+    }
 }
