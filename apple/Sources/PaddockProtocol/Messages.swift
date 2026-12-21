@@ -38,6 +38,8 @@ public enum MessageType {
     // live traffic (SPEC §22)
     public static let trafficWatch = "trafficWatch"
     public static let trafficSample = "trafficSample"
+    public static let processListRequest = "processListRequest"
+    public static let processList = "processList"
     public static let machineTraffic = "machine.traffic"
     // load-test recordings (SPEC §23)
     public static let loadTestChanged = "loadtest.changed"
@@ -73,6 +75,8 @@ public enum Message: Sendable, Hashable {
     case adminDevicesChanged(AdminDevices)
     case trafficWatch(TrafficWatch)
     case trafficSample(TrafficSample)
+    case processListRequest(ProcessListRequest)
+    case processList(ProcessList)
     case machineTraffic(MachineTraffic)
     case loadTestChanged(LoadTestChanged)
     /// A type this build does not know; ignored by clients.
@@ -124,6 +128,8 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .adminDevicesChanged: MessageType.adminDevicesChanged
         case .trafficWatch: MessageType.trafficWatch
         case .trafficSample: MessageType.trafficSample
+        case .processListRequest: MessageType.processListRequest
+        case .processList: MessageType.processList
         case .machineTraffic: MessageType.machineTraffic
         case .loadTestChanged: MessageType.loadTestChanged
         case .unknown(let t): t
@@ -166,6 +172,8 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.adminDevicesChanged: message = .adminDevicesChanged(try p(AdminDevices.self))
         case MessageType.trafficWatch: message = .trafficWatch(try p(TrafficWatch.self))
         case MessageType.trafficSample: message = .trafficSample(try p(TrafficSample.self))
+        case MessageType.processListRequest: message = .processListRequest(try p(ProcessListRequest.self))
+        case MessageType.processList: message = .processList(try p(ProcessList.self))
         case MessageType.machineTraffic: message = .machineTraffic(try p(MachineTraffic.self))
         case MessageType.loadTestChanged: message = .loadTestChanged(try p(LoadTestChanged.self))
         default: message = .unknown(type: type)
@@ -206,6 +214,8 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .adminDevicesChanged(let x): try c.encode(x, forKey: .payload)
         case .trafficWatch(let x): try c.encode(x, forKey: .payload)
         case .trafficSample(let x): try c.encode(x, forKey: .payload)
+        case .processListRequest(let x): try c.encode(x, forKey: .payload)
+        case .processList(let x): try c.encode(x, forKey: .payload)
         case .machineTraffic(let x): try c.encode(x, forKey: .payload)
         case .loadTestChanged(let x): try c.encode(x, forKey: .payload)
         case .requestInventory, .unknown: try c.encode([String: String](), forKey: .payload)

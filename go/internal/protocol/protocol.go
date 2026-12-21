@@ -763,6 +763,10 @@ func PayloadFor(typ string) any {
 		return &TrafficWatch{}
 	case TypeTrafficSample:
 		return &TrafficSample{}
+	case TypeProcessListRequest:
+		return &ProcessListRequest{}
+	case TypeProcessList:
+		return &ProcessList{}
 	case TypeMachineTraffic:
 		return &MachineTraffic{}
 	case TypeLoadTestChanged:

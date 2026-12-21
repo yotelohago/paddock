@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "processList.schema.json",
+  "title": "processList (agent -> hub, and GET /api/v1/machines/{id}/processes)",
+  "description": "A machine's processes right now (SPEC \u00a729 step 2). Not stored by the hub. CPU is measured since the agent's previous list (or over half a second when that is older than 15 s).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "requestId",
+    "sampledAt",
+    "totals",
+    "processes"
+  ],
+  "properties": {
+    "requestId": {
+      "type": "string"
+    },
+    "machineId": {
+      "type": "string",
+      "description": "set by the hub in the API response"
+    },
+    "sampledAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "running",
+        "sleeping",
+        "zombie",
+        "users",
+        "cpuPercent"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "running": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sleeping": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stopped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "zombie": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "users": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpuPercent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "whole machine"
+        },
+        "memPercent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "whole machine"
+        },
+        "cores": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "processes": {
+      "type": "array",
+      "maxItems": 3000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pid",
+          "name",
+          "state",
+          "cpuPercent",
+          "memBytes"
+        ],
+        "properties": {
+          "pid": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ppid": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "executable path and arguments, truncated (Windows: the path only)"
+          },
+          "user": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "sleeping",
+              "idle",
+              "stopped",
+              "zombie",
+              "other"
+            ],
+            "description": "Windows reports running for every process"
+          },
+          "cpuPercent": {
+            "type": "number",
+            "minimum": 0,
+            "description": "of one core: 100 = one core busy (can exceed 100 on several cores)"
+          },
+          "memBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "resident memory"
+          },
+          "threads": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "more processes than the list carries; the busiest are kept"
+    }
+  }
+}

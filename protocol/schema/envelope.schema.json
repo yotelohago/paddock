@@ -47,7 +47,9 @@
         "trafficWatch",
         "trafficSample",
         "machine.traffic",
-        "loadtest.changed"
+        "loadtest.changed",
+        "processListRequest",
+        "processList"
       ]
     },
     "id": {

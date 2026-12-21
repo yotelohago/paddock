@@ -1,0 +1,59 @@
+{
+  "requestId": "pl-01",
+  "sampledAt": "2026-12-20T18:02:44Z",
+  "totals": {
+    "count": 4,
+    "running": 1,
+    "sleeping": 2,
+    "stopped": 0,
+    "zombie": 1,
+    "users": 2,
+    "cpuPercent": 18.4,
+    "memPercent": 40.2,
+    "cores": 8
+  },
+  "processes": [
+    {
+      "pid": 1534,
+      "ppid": 1,
+      "name": "postgres",
+      "command": "/usr/lib/postgresql/16/bin/postgres -D /var/lib/postgresql/16/main",
+      "user": "postgres",
+      "state": "running",
+      "cpuPercent": 61.1,
+      "memBytes": 5135923200,
+      "threads": 12,
+      "startedAt": "2026-12-16T08:00:00Z"
+    },
+    {
+      "pid": 833,
+      "ppid": 1,
+      "name": "paddock",
+      "command": "/usr/bin/paddock agent run",
+      "user": "root",
+      "state": "sleeping",
+      "cpuPercent": 0.2,
+      "memBytes": 32178176,
+      "threads": 9
+    },
+    {
+      "pid": 1,
+      "name": "systemd",
+      "command": "/sbin/init",
+      "user": "root",
+      "state": "sleeping",
+      "cpuPercent": 0,
+      "memBytes": 12058624
+    },
+    {
+      "pid": 16834,
+      "ppid": 1534,
+      "name": "postgres",
+      "user": "postgres",
+      "state": "zombie",
+      "cpuPercent": 0,
+      "memBytes": 0
+    }
+  ],
+  "machineId": "01JF0000000000000000000001"
+}
