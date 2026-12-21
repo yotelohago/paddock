@@ -24,3 +24,22 @@ default 6) returns them averaged into steps (`stepSec`): 1 minute up to 6 hours,
 5 minutes up to a day, 15 minutes up to 3 days, 30 minutes up to a week, then
 2 hours. Minutes with no heartbeat are missing (a gap), not zero. Schema:
 `protocol/schema/metricsHistory.schema.json`.
+
+## Processes
+
+`GET /api/v1/machines/{id}/processes` (admin token) asks the machine's agent
+for its processes right now and returns them; the hub doesn't store them. An
+app calls it every few seconds while a process list is on screen.
+
+- Per process: PID, parent, name, command line (up to 512 bytes; Windows: the
+  executable path), user, state, CPU (percent of one core since the agent's
+  previous list, or over half a second), resident memory, threads, start time.
+- Totals: count, running, sleeping, stopped, zombie, users, CPU and memory of
+  the whole machine. At most 3,000 processes, the busiest first.
+- macOS reports no reliable run state: a process that used CPU since the
+  previous list counts as running. Windows reports every process as running.
+- `409` when the machine isn't connected; `504` when the agent doesn't answer
+  (agents older than this feature ignore the request).
+
+Command lines can contain secrets passed as arguments; the list is only
+available with the admin token, never through MCP.

@@ -126,6 +126,7 @@ func (s *Server) Routes() http.Handler {
 	s.awsRoutes(mux)
 	s.notifyRoutes(mux)
 	s.trafficRoutes(mux)
+	s.processRoutes(mux)
 	s.loadTestRoutes(mux)
 	s.mcpRoutes(mux)
 	s.adminDeviceRoutes(mux)

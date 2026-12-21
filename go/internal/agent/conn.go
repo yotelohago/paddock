@@ -214,6 +214,11 @@ func (a *Agent) readLoop(ctx context.Context, s *session) error {
 				a.services.setChecks(w.Files, w.Ports)
 				go a.recordHeartbeat(ctx) // report the new list now, not at the next tick
 			}
+		case protocol.TypeProcessListRequest:
+			var r protocol.ProcessListRequest
+			if json.Unmarshal(env.Payload, &r) == nil {
+				go a.answerProcessList(r)
+			}
 		case protocol.TypeTrafficWatch:
 			var w protocol.TrafficWatch
 			if json.Unmarshal(env.Payload, &w) == nil {

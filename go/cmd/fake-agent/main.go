@@ -523,6 +523,11 @@ func (a *agent) readLoop(ctx context.Context, done func()) {
 		switch env.Type {
 		case protocol.TypeRequestInventory:
 			a.sendInventory(ctx)
+		case protocol.TypeProcessListRequest:
+			var r protocol.ProcessListRequest
+			if json.Unmarshal(env.Payload, &r) == nil {
+				a.sendProcesses(ctx, r.RequestID)
+			}
 		case protocol.TypeCommand:
 			var c protocol.Command
 			if json.Unmarshal(env.Payload, &c) == nil {
@@ -590,4 +595,45 @@ func pairFakeAdmin(hub, code, name string) error {
 		fmt.Println("It's pending: approve or decline it in the admin app (Settings → Hubs → Admins).")
 	}
 	return nil
+}
+
+// sendProcesses answers a process list request (SPEC §29) with a plausible list.
+func (a *agent) sendProcesses(ctx context.Context, requestID string) {
+	names := []struct{ name, user, cmd string }{
+		{"launchd", "root", "/sbin/launchd"}, {"paddock", "root", "/usr/local/bin/paddock agent run"},
+		{"WindowServer", "_windowserver", "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer -daemon"},
+		{"Xcode", "dev", "/Applications/Xcode.app/Contents/MacOS/Xcode"}, {"Safari", "dev", "/Applications/Safari.app/Contents/MacOS/Safari"},
+		{"mds_stores", "root", "/System/Library/Frameworks/CoreServices.framework/Frameworks/Metadata.framework/Support/mds_stores"},
+		{"sshd", "root", "/usr/sbin/sshd -i"}, {"zsh", "dev", "-zsh"},
+	}
+	l := protocol.ProcessList{RequestID: requestID, SampledAt: time.Now().UTC()}
+	for i := 0; i < 40; i++ {
+		n := names[i%len(names)]
+		state, cpu := protocol.ProcSleeping, 0.0
+		if a.rng.IntN(8) == 0 {
+			state, cpu = protocol.ProcRunning, float64(a.rng.IntN(900))/10
+		}
+		if i == 39 {
+			state, cpu = protocol.ProcZombie, 0
+		}
+		start := a.bootTime.Add(time.Duration(i) * time.Minute)
+		l.Processes = append(l.Processes, protocol.ProcessInfo{PID: 100 + i*37, PPID: 1, Name: n.name, Command: n.cmd, User: n.user,
+			State: state, CPUPercent: cpu, MemBytes: uint64(1+a.rng.IntN(800)) << 20, Threads: 1 + a.rng.IntN(30), StartedAt: &start})
+	}
+	users := map[string]bool{}
+	for _, p := range l.Processes {
+		users[p.User] = true
+		l.Totals.CPUPercent += p.CPUPercent / 8
+		switch p.State {
+		case protocol.ProcRunning:
+			l.Totals.Running++
+		case protocol.ProcZombie:
+			l.Totals.Zombie++
+		default:
+			l.Totals.Sleeping++
+		}
+	}
+	l.Totals.Count, l.Totals.Users, l.Totals.Cores = len(l.Processes), len(users), 8
+	l.Totals.CPUPercent = min(100, l.Totals.CPUPercent)
+	_ = a.send(ctx, protocol.TypeProcessList, l)
 }

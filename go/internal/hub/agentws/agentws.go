@@ -32,6 +32,8 @@ const (
 )
 
 type Handler struct {
+	procs procWaiters // process list requests in flight (SPEC §29)
+
 	Store  store.Store
 	Clock  clock.Clock
 	Engine *status.Engine
@@ -561,6 +563,14 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		h.Commands.Result(ctx, id, p)
 		_, err := touch(nil)
 		return err
+
+	case protocol.TypeProcessList:
+		var p protocol.ProcessList
+		if err := json.Unmarshal(env.Payload, &p); err != nil {
+			return err
+		}
+		h.deliverProcesses(id, p)
+		return nil
 
 	case protocol.TypeTrafficSample:
 		var p protocol.TrafficSample

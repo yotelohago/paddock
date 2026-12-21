@@ -65,6 +65,12 @@ type Agent struct {
 	metricsMu   sync.Mutex
 	prevCPU     *platform.CPUTimes
 
+	// Process list (SPEC §29 step 2): where it comes from (nil: unavailable)
+	// and the previous reading.
+	readProcs func() ([]platform.Proc, error)
+	procMu    sync.Mutex
+	procPrev  *procReading
+
 	replay *replayCache
 	run    *runner
 	runCtx context.Context // agent lifetime: commands survive reconnects
@@ -109,6 +115,7 @@ func New(cfg Config, paths Paths, p platform.Platform, log *slog.Logger) (*Agent
 		traffic:     trafficWatch{kick: make(chan struct{}, 1)},
 		trafficSrc:  platformTraffic{},
 		readMetrics: platform.ReadMetrics,
+		readProcs:   platform.Processes,
 	}
 	a.run = newRunner(a)
 	return a, nil
