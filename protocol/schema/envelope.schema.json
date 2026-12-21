@@ -41,6 +41,7 @@
         "alarm.changed",
         "adminKeys",
         "adminDevices.changed",
+        "vault.changed",
         "watch",
         "secrets",
         "proposal.changed",

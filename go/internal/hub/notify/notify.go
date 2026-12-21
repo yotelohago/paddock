@@ -25,13 +25,19 @@ import (
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
-// Event is one alarm change worth telling people about.
+// Event is one alarm change worth telling people about, or a device asking
+// for vault access (KindVaultRequest: Device and KeyID, nothing secret).
 type Event struct {
-	Kind      string // fired | resolved
+	Kind      string // fired | resolved | vault.request
 	Alarm     protocol.Alarm
 	MachineID string
 	At        time.Time
+	Device    string
+	KeyID     string
 }
+
+// KindVaultRequest: a device asked for access to the vault (SPEC §17).
+const KindVaultRequest = "vault.request"
 
 const (
 	perMinute = 20  // messages per channel per minute; the rest are counted and summarized
@@ -192,7 +198,7 @@ func newID() string {
 
 // Enqueue hands an alarm change to the worker; it never blocks.
 func (s *Service) Enqueue(e Event) {
-	if s.offline || (e.Kind != "fired" && e.Kind != "resolved") {
+	if s.offline || (e.Kind != "fired" && e.Kind != "resolved" && e.Kind != KindVaultRequest) {
 		return
 	}
 	select {
@@ -239,6 +245,10 @@ func (s *Service) deliver(ctx context.Context, e Event) {
 func wants(c protocol.NotifyChannel, e Event) bool {
 	if !c.Enabled {
 		return false
+	}
+	// Access requests go to every enabled channel: someone has to allow or deny them.
+	if e.Kind == KindVaultRequest {
+		return true
 	}
 	if c.MinSeverity == protocol.SeverityCritical && e.Alarm.Severity != protocol.SeverityCritical {
 		return false

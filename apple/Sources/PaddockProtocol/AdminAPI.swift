@@ -34,6 +34,8 @@ public struct MachineSummary: Codable, Sendable, Hashable {
     public var readOnly: Bool?
     /// Desktop servers the machine offers (VNC, RDP).
     public var remoteDesktop: [RemoteDesktop]?
+    /// The SSH server's host keys (from the inventory), for pinning.
+    public var sshHostKeys: [SSHHostKey]?
 
     public init(pendingUpdates: Int = 0, limaRunning: Int = 0, limaTotal: Int = 0, screenSharingEnabled: Bool? = nil,
                 remoteLoginEnabled: Bool? = nil, primaryIPv4: String? = nil, chip: String? = nil, modelIdentifier: String? = nil,

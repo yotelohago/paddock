@@ -54,6 +54,12 @@
       "default": 0,
       "x-unit": "days",
       "description": "Audit log entries older than this are deleted. 0 keeps them forever."
+    },
+    "vaultRequestNotifications": {
+      "type": "boolean",
+      "title": "Notify vault access requests",
+      "default": true,
+      "description": "Send a notification to the hub's notification channels when a device asks for access to the vault. Only the device's name and key id are sent."
     }
   }
 }

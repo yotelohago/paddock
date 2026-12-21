@@ -147,6 +147,20 @@
         "shell": "/bin/bash",
         "admin": true
       }
+    ],
+    "sshHostKeys": [
+      {
+        "type": "ecdsa-sha2-nistp256",
+        "fingerprint": "SHA256:+DAZSSusX/6nIufFKVP2xFWtPZ+bV1LdzoqqnAVkAQA"
+      },
+      {
+        "type": "ssh-ed25519",
+        "fingerprint": "SHA256:K3Q6Bo0QSHV0SxcQWmGLWVoG9PeZlR+Gwe+WXmzJy3g"
+      },
+      {
+        "type": "ssh-rsa",
+        "fingerprint": "SHA256:yqkZBllSBPMWrE5SDcsLxAz+5eaxhPVYDjqkKFgZBPI"
+      }
     ]
   }
 }

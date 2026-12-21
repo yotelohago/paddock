@@ -9,9 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 
+	"github.com/yotelohago/paddock/go/internal/hub/auth"
+	"github.com/yotelohago/paddock/go/internal/hub/notify"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
 // The vault (SPEC §17) is encrypted on admin Macs; the hub stores the
@@ -87,6 +91,55 @@ type vaultShape struct {
 	Wraps   []json.RawMessage `json:"wraps"`
 }
 
+// The public parts the hub reads for events and notifications: who has a
+// wrap, who asks for one. Never anything secret.
+type vaultAccessShape struct {
+	Wraps []struct {
+		Kind  string `json:"kind"`
+		KeyID string `json:"keyId"`
+	} `json:"wraps"`
+	Requests []struct {
+		KeyID      string `json:"keyId"`
+		DeviceName string `json:"deviceName"`
+	} `json:"requests"`
+}
+
+type vaultRequest struct{ keyID, device string }
+
+// openRequests: requests from devices without a wrap yet.
+func openRequests(doc []byte) []vaultRequest {
+	var a vaultAccessShape
+	if json.Unmarshal(doc, &a) != nil {
+		return nil
+	}
+	has := map[string]bool{}
+	for _, w := range a.Wraps {
+		if w.Kind == "secureEnclave" && w.KeyID != "" {
+			has[w.KeyID] = true
+		}
+	}
+	var out []vaultRequest
+	for _, r := range a.Requests {
+		if r.KeyID != "" && !has[r.KeyID] {
+			out = append(out, vaultRequest{r.KeyID, r.DeviceName})
+		}
+	}
+	return out
+}
+
+// adminKeyID: the admin key id behind a paired device's token ("" for the static token).
+func (s *Server) adminKeyID(r *http.Request) string {
+	id, secret, ok := auth.ParseToken(auth.PrefixAdmin, auth.BearerToken(r))
+	if !ok {
+		return ""
+	}
+	tok, err := s.Store.GetAdminToken(r.Context(), id)
+	if err != nil || tok.RevokedAt != nil || !auth.Verify(tok.TokenRecord, secret) {
+		return ""
+	}
+	return tok.KeyID
+}
+
 func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 	if s.Vault == nil {
 		writeError(w, http.StatusNotImplemented, "the vault isn't available on this hub")
@@ -144,23 +197,83 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 	actor, _ := s.Admin.Authenticate(r)
 	summary := fmt.Sprintf("vault saved (revision %d, %d items)", next.Revision, len(shape.Items))
 	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "vault.update", Targets: []string{}, Summary: &summary})
+	s.vaultSaved(r, cur.Document, body, next.Revision)
 	w.Header().Set("ETag", strconv.Itoa(next.Revision))
 	writeJSON(w, http.StatusOK, map[string]int{"revision": next.Revision})
+}
+
+// vaultSaved tells the admin apps (vault.changed) and, for a device that
+// just asked for access, the notification channels (unless turned off).
+func (s *Server) vaultSaved(r *http.Request, before, after []byte, revision int) {
+	now := s.Clock.Now()
+	open := openRequests(after)
+	if s.Bus != nil {
+		ev := protocol.VaultChanged{Revision: revision, UpdatedAt: now, Requests: len(open)}
+		if k := s.adminKeyID(r); k != "" {
+			ev.UpdatedBy = &k
+		}
+		s.Bus.Publish(protocol.TypeVaultChanged, ev)
+	}
+	if s.Notify == nil || (s.Settings != nil && !s.Settings.Get().NotifiesVaultRequests()) {
+		return
+	}
+	asked := map[string]bool{}
+	for _, q := range openRequests(before) {
+		asked[q.keyID] = true
+	}
+	for _, q := range open {
+		if !asked[q.keyID] {
+			s.Notify.Enqueue(notify.Event{Kind: notify.KindVaultRequest, Device: q.device, KeyID: q.keyID, At: now})
+		}
+	}
 }
 
 // vaultEvent records a reveal, copy or use (ssh-agent) of a secret: who, which item, when.
 // Never the value (the hub never has it).
 func (s *Server) vaultEvent(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Action    string  `json:"action"` // reveal | copy | use (loaded into ssh-agent)
-		ItemID    string  `json:"itemId"`
-		MachineID *string `json:"machineId,omitempty"`
+		// reveal | copy | use (loaded into ssh-agent), with an itemId;
+		// removeAccess (a device's wrap removed), with its keyId;
+		// changeKey (a new vault key), with the generation, and the keyId of a device removed with it.
+		Action     string  `json:"action"`
+		ItemID     string  `json:"itemId"`
+		MachineID  *string `json:"machineId,omitempty"`
+		KeyID      string  `json:"keyId,omitempty"`
+		DeviceName string  `json:"deviceName,omitempty"`
+		Generation int     `json:"generation,omitempty"`
 	}
 	if !decode(w, r, &req) {
 		return
 	}
-	if (req.Action != "reveal" && req.Action != "copy" && req.Action != "use") || req.ItemID == "" || len(req.ItemID) > 64 {
-		writeError(w, http.StatusBadRequest, "action must be reveal, copy or use, with an itemId")
+	device := strings.Join(strings.Fields(req.DeviceName), " ")
+	if len(device) > 100 || len(req.KeyID) > 64 || req.Generation < 0 {
+		writeError(w, http.StatusBadRequest, "deviceName or keyId too long")
+		return
+	}
+	var summary string
+	switch req.Action {
+	case "reveal", "copy", "use":
+		if req.ItemID == "" || len(req.ItemID) > 64 {
+			writeError(w, http.StatusBadRequest, "reveal, copy and use need an itemId")
+			return
+		}
+		summary = "vault item " + req.ItemID
+	case "removeAccess":
+		if req.KeyID == "" {
+			writeError(w, http.StatusBadRequest, "removeAccess needs the device's keyId")
+			return
+		}
+		summary = fmt.Sprintf("vault access removed: %s (admin key %s)", orKey(device), short(req.KeyID))
+	case "changeKey":
+		summary = "vault key changed"
+		if req.Generation > 0 {
+			summary += fmt.Sprintf(" (generation %d)", req.Generation)
+		}
+		if req.KeyID != "" {
+			summary += fmt.Sprintf(" after removing %s (admin key %s)", orKey(device), short(req.KeyID))
+		}
+	default:
+		writeError(w, http.StatusBadRequest, "action must be reveal, copy, use, removeAccess or changeKey")
 		return
 	}
 	actor, _ := s.Admin.Authenticate(r)
@@ -168,7 +281,15 @@ func (s *Server) vaultEvent(w http.ResponseWriter, r *http.Request) {
 	if req.MachineID != nil {
 		targets = append(targets, *req.MachineID)
 	}
-	summary := "vault item " + req.ItemID
 	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "vault." + req.Action, Targets: targets, Summary: &summary})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func short(keyID string) string { return keyID[:min(8, len(keyID))] }
+
+func orKey(device string) string {
+	if device == "" {
+		return "a device"
+	}
+	return device
 }

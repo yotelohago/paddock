@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vault.changed.schema.json",
+  "title": "Event (hub \u2192 admin): the vault was saved; fetch it again",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "revision",
+    "updatedAt",
+    "requests"
+  ],
+  "properties": {
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "the hub's revision of the stored vault document"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedBy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "admin key id of the device that saved it, when known"
+    },
+    "requests": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "devices asking for vault access that don't have it yet"
+    }
+  }
+}

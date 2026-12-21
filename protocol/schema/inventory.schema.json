@@ -478,6 +478,29 @@
       "items": {
         "$ref": "secretStatus.schema.json"
       }
+    },
+    "sshHostKeys": {
+      "type": "array",
+      "description": "the SSH server's host public keys (from ssh_host_*_key.pub), for pinning: an SSH client refuses a server whose key isn't one of these",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "fingerprint"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "key type as in the .pub file: ssh-ed25519, ecdsa-sha2-nistp256, ssh-rsa…"
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^SHA256:[A-Za-z0-9+/]{43}$",
+            "description": "OpenSSH SHA-256 fingerprint of the public key"
+          }
+        }
+      }
     }
   }
 }

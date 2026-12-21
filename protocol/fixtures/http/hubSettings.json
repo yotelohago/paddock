@@ -3,5 +3,6 @@
   "offlineAfterSec": 120,
   "disconnectGraceSec": 3,
   "commandRetentionDays": 90,
-  "auditRetentionDays": 365
+  "auditRetentionDays": 365,
+  "vaultRequestNotifications": false
 }

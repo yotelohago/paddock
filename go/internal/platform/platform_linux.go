@@ -270,6 +270,7 @@ func (linux) Collectors(opts Options) []Collector {
 		collector{"disks", defaultTimeout, collectDisksLinux},
 		collector{"interfaces", defaultTimeout, collectInterfaces},
 		remoteDesktopCollector(nil),
+		sshHostKeysCollector("/etc/ssh"),
 		collector{"localUsers", defaultTimeout, collectUsersLinux},
 		softwareCollector(linuxSoftware),
 		collector{"services", defaultTimeout, collectServicesLinux},

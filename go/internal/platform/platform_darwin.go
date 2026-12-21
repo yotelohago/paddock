@@ -164,6 +164,7 @@ func (darwin) Collectors(opts Options) []Collector {
 		collector{"disks", defaultTimeout, collectDisksDarwin},
 		collector{"interfaces", defaultTimeout, collectInterfaces},
 		remoteDesktopCollector(nil),
+		sshHostKeysCollector("/etc/ssh"),
 		collector{"localUsers", defaultTimeout, collectUsersDarwin},
 		collector{"services", defaultTimeout, collectServicesDarwin},
 		collector{"networkMounts", defaultTimeout, collectNetworkMountsDarwin},

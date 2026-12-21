@@ -29,6 +29,19 @@ The JSON webhook gets the same as fields:
  "title": "Critical: web-01 …", "message": "…", "at": "2026-12-17T14:02:00Z"}
 ```
 
+## Vault access requests
+
+When a device (an iPhone, another admin Mac) asks for access to the vault,
+every enabled channel also gets a message, whatever its severity filter,
+so someone with the vault open can allow or deny it:
+
+> **Vault: Alex's iPhone asks for access on lab-hub**
+> Alex's iPhone (admin key 5e1f00aa) asks for access to the vault on Paddock hub lab-hub. Open Paddock on a device that has the vault open to allow or deny it.
+
+Only the device's name and a short key id are sent, never anything from
+the vault. Turn these off in the hub's settings
+(`vaultRequestNotifications: false`).
+
 ## Delivery
 
 - Alarms that fire, and (if chosen) clear. Pending, acknowledged and snoozed

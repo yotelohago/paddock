@@ -53,6 +53,12 @@
         "protocol": "vnc",
         "port": 5900
       }
+    ],
+    "sshHostKeys": [
+      {
+        "type": "ssh-ed25519",
+        "fingerprint": "SHA256:K3Q6Bo0QSHV0SxcQWmGLWVoG9PeZlR+Gwe+WXmzJy3g"
+      }
     ]
   },
   "os": "macos"

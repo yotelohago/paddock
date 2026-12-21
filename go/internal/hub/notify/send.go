@@ -38,6 +38,9 @@ type message struct {
 }
 
 func (s *Service) compose(ctx context.Context, e Event) message {
+	if e.Kind == KindVaultRequest {
+		return s.composeVaultRequest(e)
+	}
 	a := e.Alarm
 	name := strings.Join(strings.Fields(s.MachineName(ctx, e.MachineID)), " ")
 	if len(name) > 100 {
@@ -65,6 +68,29 @@ func (s *Service) compose(ctx context.Context, e Event) message {
 		m.Body = fmt.Sprintf("%s %s since %s UTC. %s.", name, what, since.UTC().Format("Jan 2 15:04"), s.hubLabel())
 	}
 	return m
+}
+
+// composeVaultRequest: the device's name and a short key id, nothing else.
+func (s *Service) composeVaultRequest(e Event) message {
+	name := strings.Join(strings.Fields(e.Device), " ")
+	if len(name) > 100 {
+		name = name[:100]
+	}
+	if name == "" {
+		name = "A device"
+	}
+	key := e.KeyID
+	if len(key) > 8 {
+		key = key[:8]
+	}
+	hub := "your hub"
+	if s.HubName != "" {
+		hub = s.HubName
+	}
+	return message{Event: KindVaultRequest, Machine: name, At: e.At,
+		Title: fmt.Sprintf("Vault: %s asks for access on %s", name, hub),
+		Body: fmt.Sprintf("%s (admin key %s) asks for access to the vault on %s. Open Paddock on a device that has the vault open to allow or deny it.",
+			name, key, s.hubLabel())}
 }
 
 // describe says what the alarm is about, in a few words.
@@ -154,6 +180,8 @@ func (s *Service) ntfy(ctx context.Context, c protocol.NotifyChannel, m message)
 		prio, tag = 3, "white_check_mark"
 	case m.Critical:
 		prio, tag = 5, "rotating_light"
+	case m.Event == KindVaultRequest:
+		tag = "key"
 	}
 	body, _ := json.Marshal(map[string]any{"topic": c.Topic, "title": m.Title, "message": m.Body, "priority": prio, "tags": []string{tag}})
 	h := http.Header{}

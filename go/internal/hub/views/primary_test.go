@@ -37,3 +37,14 @@ func TestTailscaleIPv4(t *testing.T) {
 		t.Fatal("no tailnet, no address")
 	}
 }
+
+// The SSH host keys go from the inventory to the machine summary (for pinning).
+func TestSummaryCarriesSSHHostKeys(t *testing.T) {
+	keys := []protocol.SSHHostKey{{Type: "ssh-ed25519", Fingerprint: "SHA256:r14yXER44cUHGj5QsC3vqModAtHOttjUB50q1d/beuY"}}
+	if s := Summary(&protocol.Inventory{SSHHostKeys: keys}); len(s.SSHHostKeys) != 1 || s.SSHHostKeys[0] != keys[0] {
+		t.Fatalf("summary %+v", s.SSHHostKeys)
+	}
+	if s := Summary(&protocol.Inventory{}); s.SSHHostKeys != nil {
+		t.Fatal("no keys reported: none in the summary")
+	}
+}

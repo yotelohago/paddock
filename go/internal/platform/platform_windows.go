@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -304,6 +305,7 @@ func (win) Collectors(opts Options) []Collector {
 		collector{"disks", defaultTimeout, collectDisksWindows},
 		collector{"interfaces", defaultTimeout, collectInterfaces},
 		remoteDesktopCollector(windowsRDP),
+		sshHostKeysCollector(windowsSSHDir()),
 		collector{"services", defaultTimeout, collectServicesWindows},
 		softwareCollector(windowsSoftware),
 		collector{"networkMounts", defaultTimeout, collectNetworkMountsWindows},
@@ -479,3 +481,12 @@ func isTailscaleIface(name string, v4 []net.IP) bool {
 }
 
 func ownerOf(path string) string { return "" }
+
+// windowsSSHDir: where Windows' OpenSSH server keeps its host keys.
+func windowsSSHDir() string {
+	pd := os.Getenv("ProgramData")
+	if pd == "" {
+		pd = `C:\ProgramData`
+	}
+	return filepath.Join(pd, "ssh")
+}

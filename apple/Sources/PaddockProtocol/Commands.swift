@@ -175,6 +175,9 @@ public struct HubSettings: Codable, Sendable, Hashable {
     /// Days to keep finished commands / audit entries; 0 keeps everything.
     public var commandRetentionDays: Int
     public var auditRetentionDays: Int
+    /// Notify the hub's channels when a device asks for vault access (nil: on).
+    public var vaultRequestNotifications: Bool?
+    public var notifiesVaultRequests: Bool { vaultRequestNotifications ?? true }
     public init(unresponsiveAfterSec: Int, offlineAfterSec: Int, disconnectGraceSec: Int, commandRetentionDays: Int = 0, auditRetentionDays: Int = 0) {
         self.unresponsiveAfterSec = unresponsiveAfterSec; self.offlineAfterSec = offlineAfterSec; self.disconnectGraceSec = disconnectGraceSec
         self.commandRetentionDays = commandRetentionDays; self.auditRetentionDays = auditRetentionDays
@@ -187,6 +190,7 @@ public struct HubSettings: Codable, Sendable, Hashable {
         disconnectGraceSec = try c.decode(Int.self, forKey: .disconnectGraceSec)
         commandRetentionDays = try c.decodeIfPresent(Int.self, forKey: .commandRetentionDays) ?? 0
         auditRetentionDays = try c.decodeIfPresent(Int.self, forKey: .auditRetentionDays) ?? 0
+        vaultRequestNotifications = try c.decodeIfPresent(Bool.self, forKey: .vaultRequestNotifications)
     }
 }
 

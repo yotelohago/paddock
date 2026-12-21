@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "type": "vault.changed",
+  "id": "01JEKZ0000000000000000EV40",
+  "ts": "2026-12-07T22:10:00Z",
+  "payload": {
+    "revision": 12,
+    "updatedAt": "2026-12-07T22:10:00Z",
+    "updatedBy": "417f2c30990867ca1839e5b6ae927999",
+    "requests": 1
+  }
+}

@@ -35,6 +35,7 @@ public enum MessageType {
     public static let alarmChanged = "alarm.changed"
     public static let adminKeys = "adminKeys"
     public static let adminDevicesChanged = "adminDevices.changed"
+    public static let vaultChanged = "vault.changed"
     // live traffic (SPEC §22)
     public static let trafficWatch = "trafficWatch"
     public static let trafficSample = "trafficSample"
@@ -73,6 +74,7 @@ public enum Message: Sendable, Hashable {
     case alarmChanged(AlarmChange)
     case adminKeys(AdminKeysUpdate)
     case adminDevicesChanged(AdminDevices)
+    case vaultChanged(VaultChanged)
     case trafficWatch(TrafficWatch)
     case trafficSample(TrafficSample)
     case processListRequest(ProcessListRequest)
@@ -126,6 +128,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .alarmChanged: MessageType.alarmChanged
         case .adminKeys: MessageType.adminKeys
         case .adminDevicesChanged: MessageType.adminDevicesChanged
+        case .vaultChanged: MessageType.vaultChanged
         case .trafficWatch: MessageType.trafficWatch
         case .trafficSample: MessageType.trafficSample
         case .processListRequest: MessageType.processListRequest
@@ -170,6 +173,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.alarmChanged: message = .alarmChanged(try p(AlarmChange.self))
         case MessageType.adminKeys: message = .adminKeys(try p(AdminKeysUpdate.self))
         case MessageType.adminDevicesChanged: message = .adminDevicesChanged(try p(AdminDevices.self))
+        case MessageType.vaultChanged: message = .vaultChanged(try p(VaultChanged.self))
         case MessageType.trafficWatch: message = .trafficWatch(try p(TrafficWatch.self))
         case MessageType.trafficSample: message = .trafficSample(try p(TrafficSample.self))
         case MessageType.processListRequest: message = .processListRequest(try p(ProcessListRequest.self))
@@ -212,6 +216,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .alarmChanged(let x): try c.encode(x, forKey: .payload)
         case .adminKeys(let x): try c.encode(x, forKey: .payload)
         case .adminDevicesChanged(let x): try c.encode(x, forKey: .payload)
+        case .vaultChanged(let x): try c.encode(x, forKey: .payload)
         case .trafficWatch(let x): try c.encode(x, forKey: .payload)
         case .trafficSample(let x): try c.encode(x, forKey: .payload)
         case .processListRequest(let x): try c.encode(x, forKey: .payload)
@@ -441,6 +446,8 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var localUsers: [LocalUser]?
     public var software: [Software]?
     public var remoteDesktop: [RemoteDesktop]?
+    /// The SSH server's host keys, for pinning.
+    public var sshHostKeys: [SSHHostKey]?
     /// The agent's public keys for machine secrets (absent: read-only or older agent).
     public var secretKeys: [SecretKey]?
     public var secrets: [SecretStatus]?
@@ -450,6 +457,15 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var agentVersion: String
     public var collectedAt: Date
     public var errors: [String: String]
+}
+
+/// One host key of the machine's SSH server: its type (ssh-ed25519,
+/// ecdsa-sha2-nistp256, ssh-rsa…) and OpenSSH SHA-256 fingerprint
+/// ("SHA256:" + unpadded base64), as `ssh-keygen -lf` prints it.
+public struct SSHHostKey: Codable, Sendable, Hashable {
+    public var type: String
+    public var fingerprint: String
+    public init(type: String, fingerprint: String) { self.type = type; self.fingerprint = fingerprint }
 }
 
 /// A desktop server the machine offers.

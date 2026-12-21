@@ -41,8 +41,28 @@ A Mac without access adds a request to the document: its key-agreement
 public key, signed with its admin signing key. A Mac with the vault open
 checks the signature against that Mac's approved admin key and, after a
 person clicks Allow, wraps the vault key to it. Admin Macs removed from the
-hub lose their wrap on the next save (the vault key itself isn't changed: a
-removed Mac may still have copies of what it saw).
+hub lose their wrap on the next save. Removing a wrap doesn't change the
+vault key: a removed device may still have the key and copies of what it
+saw. For a lost or stolen device, change the key too.
+
+## Changing the vault key
+
+`keyGeneration` (absent: 0) counts key changes. A key change:
+
+- makes a new random vault key and re-seals every item and tombstone with
+  it, one revision higher;
+- wraps it to every remaining device (their public keys are in their wraps)
+  and to a new recovery key, which the user saves again. The passphrase wrap
+  is dropped, and the user can set it again;
+- increments `keyGeneration`.
+
+From generation 1 on, the wrap additional data ends in `|g<generation>`, and
+so does the item additional data. A wrap or item copied from an older
+generation doesn't open. Copies of different generations never merge: an app
+that still has the old generation open gets a "key changed" error on its next
+save, locks, and opens the vault again (if it still can). Generation 0 keeps
+the original binding, so vaults written before this field existed open
+unchanged.
 
 Both are AES-256-GCM with a random nonce and the additional data
 `paddock.vault.item.v1|<vault id>|<item id>|<meta or secret>|<revision>`, so
@@ -55,3 +75,11 @@ The hub keeps the document as an opaque blob with a revision
 (`GET`/`PUT /api/v1/vault`, `If-Match`). Two Macs saving at once: the second
 gets `412`, fetches, merges per item (the higher revision wins; deletions
 are kept as tombstones) and saves again.
+
+After every save the hub sends a `vault.changed` event to the admin apps:
+the revision, who saved it (an admin key id), and how many devices are asking
+for access. The apps then fetch the vault again. When a save adds a new
+access request, the hub also notifies its notification channels (see
+[notifications](notifications.md)). The apps record the removal of a device's
+access and key changes in the audit log (`POST /api/v1/vault/events`,
+actions `removeAccess` and `changeKey`), along with reveal, copy and use.

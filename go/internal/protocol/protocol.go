@@ -264,6 +264,9 @@ type Inventory struct {
 	Services                 []ServiceInfo    `json:"services,omitempty"`
 	// RemoteDesktop: desktop servers on the machine (VNC, RDP) and their ports.
 	RemoteDesktop []RemoteDesktop `json:"remoteDesktop,omitempty"`
+	// SSHHostKeys: the SSH server's host public keys, for pinning (SSH
+	// clients refuse a server whose key isn't one of these).
+	SSHHostKeys []SSHHostKey `json:"sshHostKeys,omitempty"`
 	// SecretKeys: the agent's public keys for machine secrets (SPEC §26);
 	// absent on read-only agents, which don't accept secrets.
 	SecretKeys []SecretKey `json:"secretKeys,omitempty"`
@@ -290,6 +293,12 @@ type Software struct {
 	Arch      string `json:"arch,omitempty"`
 	Publisher string `json:"publisher,omitempty"`
 	ID        string `json:"id,omitempty"` // macOS bundle id
+}
+
+// SSHHostKey is one host key of the machine's SSH server.
+type SSHHostKey struct {
+	Type        string `json:"type"`        // ssh-ed25519, ecdsa-sha2-nistp256, ssh-rsa…
+	Fingerprint string `json:"fingerprint"` // SHA256:<unpadded base64>, as OpenSSH prints it
 }
 
 // RemoteDesktop is a desktop server the machine offers.
@@ -532,6 +541,14 @@ type HubSettings struct {
 	// before these settings existed).
 	CommandRetentionDays int `json:"commandRetentionDays"`
 	AuditRetentionDays   int `json:"auditRetentionDays"`
+	// VaultRequestNotifications: tell the notification channels when a
+	// device asks for vault access. nil (older apps, older settings files) = on.
+	VaultRequestNotifications *bool `json:"vaultRequestNotifications,omitempty"`
+}
+
+// NotifiesVaultRequests: the setting with its default (on).
+func (h HubSettings) NotifiesVaultRequests() bool {
+	return h.VaultRequestNotifications == nil || *h.VaultRequestNotifications
 }
 
 // TailscaleStatus is the hub's node on the user's tailnet (SPEC §4.3).
@@ -665,6 +682,8 @@ type MachineSummary struct {
 	ReadOnly bool `json:"readOnly,omitempty"`
 	// RemoteDesktop: the machine's desktop servers (from its inventory).
 	RemoteDesktop []RemoteDesktop `json:"remoteDesktop,omitempty"`
+	// SSHHostKeys: the machine's SSH host keys (from its inventory), for pinning.
+	SSHHostKeys []SSHHostKey `json:"sshHostKeys,omitempty"`
 }
 
 type MachineDetail struct {
@@ -780,6 +799,8 @@ func PayloadFor(typ string) any {
 		return &Secrets{}
 	case TypeAdminDevicesChanged:
 		return &AdminDevices{}
+	case TypeVaultChanged:
+		return &VaultChanged{}
 	case TypeProposalChanged:
 		return &Proposal{}
 	}

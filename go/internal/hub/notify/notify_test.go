@@ -251,3 +251,30 @@ func TestEnqueueIgnoresOtherEventsAndOffline(t *testing.T) {
 		t.Fatal("queued")
 	}
 }
+
+// A vault access request reaches every enabled channel (whatever its
+// severity filter), with the device's name and a short key id only.
+func TestVaultRequest(t *testing.T) {
+	var c capture
+	s := newService(t)
+	srv := c.server(t, 200)
+	s.Put([]protocol.NotifyChannel{
+		{Name: "critical only", Type: protocol.ChannelNtfy, Server: srv.URL, Topic: "a", Enabled: true, MinSeverity: "critical"},
+		{Name: "off", Type: protocol.ChannelNtfy, Server: srv.URL, Topic: "b", Enabled: false, MinSeverity: "warning"},
+	})
+	s.deliver(context.Background(), Event{Kind: KindVaultRequest, Device: "Alex's\n iPhone", KeyID: "417f2c30990867ca1839e5b6ae927999", At: time.Now()})
+	if c.n() != 1 {
+		t.Fatalf("sent %d", c.n())
+	}
+	var got map[string]any
+	json.Unmarshal([]byte(c.body[0]), &got)
+	if got["title"] != "Vault: Alex's iPhone asks for access on lab-hub" || !strings.Contains(got["message"].(string), "admin key 417f2c30)") ||
+		strings.Contains(got["message"].(string), "417f2c30990867ca") {
+		t.Fatalf("message %v", got)
+	}
+	// Enqueue accepts it.
+	s.Enqueue(Event{Kind: KindVaultRequest, Device: "x"})
+	if len(s.queue) != 1 {
+		t.Fatal("not queued")
+	}
+}

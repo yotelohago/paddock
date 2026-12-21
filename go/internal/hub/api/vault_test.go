@@ -2,11 +2,19 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/yotelohago/paddock/go/internal/hub/notify"
+	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
 func vaultDoc(id string, items int) []byte {
@@ -69,5 +77,140 @@ func TestVaultStorage(t *testing.T) {
 	}
 	if c := h.do("POST", "/api/v1/vault/events", adminToken, map[string]string{"action": "delete", "itemId": "ia"}, nil); c != 400 {
 		t.Fatalf("bad event: %d", c)
+	}
+}
+
+func vaultWithRequests(wraps []map[string]any, reqs []map[string]any) []byte {
+	b, _ := json.Marshal(map[string]any{"format": 1, "vaultId": "v1", "items": []any{}, "wraps": wraps, "requests": reqs})
+	return b
+}
+
+// Every save tells the admin apps (vault.changed, who saved it, how many
+// open requests); a new access request also goes to the notification
+// channels, unless that's turned off.
+func TestVaultChangedEventAndRequestNotification(t *testing.T) {
+	h := newHarness(t)
+	h.api.Vault = &VaultStore{Dir: t.TempDir()}
+	var mu sync.Mutex
+	var sent []string
+	ntfy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		sent = append(sent, string(b))
+		mu.Unlock()
+	}))
+	t.Cleanup(ntfy.Close)
+	n, err := notify.New(t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.HubName, n.Now, n.HTTP = "lab-hub", time.Now, ntfy.Client()
+	n.Put([]protocol.NotifyChannel{{Name: "Phone", Type: protocol.ChannelNtfy, Server: ntfy.URL, Topic: "t", Enabled: true, MinSeverity: "critical"}})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go n.Run(ctx)
+	h.api.Notify = n
+
+	mac := newSigner(t)
+	pr := h.pair(t, mac, "Alex's Mac")
+	evs := h.dial("/api/v1/events", pr.AdminToken)
+	put := func(rev int, body []byte) {
+		t.Helper()
+		req, _ := http.NewRequest("PUT", h.srv.URL+"/api/v1/vault", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+pr.AdminToken)
+		req.Header.Set("If-Match", strconv.Itoa(rev))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil || resp.StatusCode != 200 {
+			t.Fatalf("put %d: %v %v", rev, err, resp.Status)
+		}
+		resp.Body.Close()
+	}
+	macWrap := map[string]any{"kind": "secureEnclave", "keyId": mac.keyID}
+	put(0, vaultWithRequests([]map[string]any{macWrap}, nil))
+	var ev protocol.VaultChanged
+	nextEvent(t, evs, protocol.TypeVaultChanged, &ev)
+	if ev.Revision != 1 || ev.Requests != 0 || ev.UpdatedBy == nil || *ev.UpdatedBy != mac.keyID {
+		t.Fatalf("event %+v", ev)
+	}
+	// An iPhone asks: one notification, with its name.
+	phone := map[string]any{"keyId": "5e1f00aa11bb22cc33dd44ee55ff6677", "deviceName": "Alex's iPhone", "agreementKey": "x", "signingKey": "y", "signature": "z"}
+	put(1, vaultWithRequests([]map[string]any{macWrap}, []map[string]any{phone}))
+	nextEvent(t, evs, protocol.TypeVaultChanged, &ev)
+	if ev.Revision != 2 || ev.Requests != 1 {
+		t.Fatalf("event %+v", ev)
+	}
+	waitFor := func(want int) {
+		t.Helper()
+		for i := 0; i < 100; i++ {
+			mu.Lock()
+			got := len(sent)
+			mu.Unlock()
+			if got == want {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("want %d notifications, got %v", want, sent)
+	}
+	waitFor(1)
+	if !strings.Contains(sent[0], "Vault: Alex's iPhone asks for access on lab-hub") || strings.Contains(sent[0], `"agreementKey"`) {
+		t.Fatalf("notification %s", sent[0])
+	}
+	// Saving again with the same request: no second notification. Granted: no open requests.
+	put(2, vaultWithRequests([]map[string]any{macWrap}, []map[string]any{phone}))
+	put(3, vaultWithRequests([]map[string]any{macWrap, {"kind": "secureEnclave", "keyId": phone["keyId"]}}, []map[string]any{phone}))
+	nextEvent(t, evs, protocol.TypeVaultChanged, &ev)
+	nextEvent(t, evs, protocol.TypeVaultChanged, &ev)
+	if ev.Revision != 4 || ev.Requests != 0 {
+		t.Fatalf("event %+v", ev)
+	}
+	// Turned off: a new request isn't sent.
+	off := false
+	hs := protocol.DefaultHubSettings()
+	hs.VaultRequestNotifications = &off
+	if c := h.do("PUT", "/api/v1/settings", adminToken, hs, nil); c != 200 {
+		t.Fatalf("settings: %d", c)
+	}
+	other := map[string]any{"keyId": "99aa", "deviceName": "Other", "agreementKey": "x", "signingKey": "y", "signature": "z"}
+	put(4, vaultWithRequests([]map[string]any{macWrap}, []map[string]any{phone, other}))
+	nextEvent(t, evs, protocol.TypeVaultChanged, &ev)
+	time.Sleep(100 * time.Millisecond)
+	waitFor(1)
+}
+
+func TestVaultAccessAuditActions(t *testing.T) {
+	h := newHarness(t)
+	h.api.Vault = &VaultStore{Dir: t.TempDir()}
+	for _, c := range []struct {
+		body map[string]any
+		code int
+	}{
+		{map[string]any{"action": "removeAccess", "keyId": "5e1f00aa11bb22cc", "deviceName": "Alex's iPhone"}, 204},
+		{map[string]any{"action": "changeKey", "generation": 2, "keyId": "5e1f00aa11bb22cc", "deviceName": "Alex's iPhone"}, 204},
+		{map[string]any{"action": "changeKey"}, 204},
+		{map[string]any{"action": "removeAccess"}, 400},
+		{map[string]any{"action": "reveal"}, 400},
+		{map[string]any{"action": "removeAccess", "keyId": strings.Repeat("a", 65)}, 400},
+	} {
+		if got := h.do("POST", "/api/v1/vault/events", adminToken, c.body, nil); got != c.code {
+			t.Fatalf("%v: %d", c.body, got)
+		}
+	}
+	entries, err := h.st.ListAudit(context.Background(), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"vault.removeAccess": "vault access removed: Alex's iPhone (admin key 5e1f00aa)",
+		"vault.changeKey":    "vault key changed (generation 2) after removing Alex's iPhone (admin key 5e1f00aa)",
+	}
+	found := 0
+	for _, e := range entries {
+		if w, ok := want[e.Action]; ok && e.Summary != nil && *e.Summary == w {
+			found++
+		}
+	}
+	if found != 2 {
+		t.Fatalf("audit %+v", entries)
 	}
 }

@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "vault.changed",
+  "id": "01JEKZ0000000000000000EV41",
+  "ts": "2026-12-07T22:11:00Z",
+  "payload": {
+    "revision": 13,
+    "updatedAt": "2026-12-07T22:11:00Z",
+    "requests": 0
+  }
+}
