@@ -64,7 +64,7 @@ Power events (going to sleep, waking, shutting down) are sent when they happen.
 | SSH host keys | The SSH server's host key types and SHA-256 fingerprints, read from the public `ssh_host_*_key.pub` files (never the private keys). The admin apps use them to recognize the machine when connecting over SSH |
 | Services | Every service's name, display name and state (systemd, OpenRC, launchd, Windows services), to choose which to watch |
 | Development tools (macOS) | Lima VMs (name, status, size), Homebrew (installed, number of outdated packages) |
-| Agent | Version, configuration (intervals, buffer size), read-only or not |
+| Agent | Version, configuration (intervals, buffer size), read-only or not; how it is installed (LaunchDaemon, deb/rpm/apk package, tarball, MSI, package repository, container, development build), the architecture of its release file, and whether it can update itself |
 | Cloud instance | On EC2: the instance ID, read from the machine's board asset tag (no network call) |
 | Machine secrets | The agent's two public keys for secrets, and per assigned secret: name, version, file path, when applied, any error. **Never the value** |
 
@@ -83,6 +83,7 @@ Read-only agents never run commands; they only report "rejected: read-only".
 | `/Library/Application Support/Paddock` / `/etc/paddock`, `/var/lib/paddock` / `%ProgramData%\Paddock` | Configuration, the agent's token, the trusted admin keys, a buffer of heartbeats not yet delivered (default: 24 h or 10 MB), recently run command IDs (replay protection) | Owned by root / LocalSystem; directories 0700, files 0600; on Windows a protected ACL (SYSTEM and Administrators only) |
 | Same folders | Two private keys for machine secrets; the latest encrypted bundle per assigned secret (so values come back after a reboot without the hub) | As above |
 | `/var/run/paddock/secrets` / `/run/paddock/secrets` / `%ProgramData%\Paddock\secrets` | Machine secrets you assigned, decrypted, one file each | Folder 0711 (root); each file 0400 owned by the user you chose; on Windows SYSTEM, Administrators and that user. Linux `/run` is RAM only and macOS clears `/var/run` at boot |
+| `<state dir>/update` (root / SYSTEM only) | During an agent update: the downloaded release file, until it is installed (removed on the next start); the installer's log (apk, MSI) | As above |
 | System log locations | The agent's own log | Never contains tokens or secret values |
 
 ## What the hub stores

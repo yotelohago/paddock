@@ -33,6 +33,11 @@ the admin's Secure Enclave key. Every agent checks, before running anything:
 Changes to the set of admin keys are themselves signed by an already trusted
 admin key, so the hub can't add its own.
 
+Agent updates are signed commands too (`updateAgent`): the signed batch
+carries the release file's exact URL (only this project's GitHub releases)
+and SHA-256, and the agent refuses anything else, older versions included
+([Updating agents](../agent-updates.md)).
+
 ## Scenarios
 
 | If an attacker… | They can | They cannot | Mitigations |
@@ -46,6 +51,7 @@ admin key, so the hub can't add its own.
 | **Steals the static admin token** (only if `PADDOCK_ADMIN_TOKEN` is set) | Read data and change settings and alarm rules | Sign commands | Leave it unset (pairing doesn't need it); refused in public mode |
 | **Steals an MCP token** (only if `PADDOCK_MCP=on`) | Read what the token's scopes allow (machines, inventory, history, commands, audit), 60 requests a minute; with `commands:propose`, put up to 10 proposals in front of an admin | Run commands (a proposal runs only as a batch an admin signs, matching it exactly), propose SSH keys or agent config changes, change settings, read the vault or machine secrets | Off by default; scoped, expiring tokens; the review shows the exact script; revoking rejects pending proposals; every call in the audit log ([LLM access](../mcp.md)) |
 | **Ships a malicious update of Paddock** | — | — | Checksums and SBOMs per release; code signing being set up; pin a version for rollouts |
+| **Tampers with a release download** (or serves one from elsewhere) when an admin updates agents | — | Get a different file installed: the admin signs the exact GitHub release URL and its SHA-256, the agent accepts only that URL and checks the hash before using the file; downgrades are refused | [Updating agents](../agent-updates.md); read-only, package-repository and container agents don't update themselves |
 
 ## Residual risks, stated plainly
 

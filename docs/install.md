@@ -129,7 +129,9 @@ HUB_FINGERPRINT=0ffdb443…
 ADMIN_KEYS=42e85a6e…
 ```
 
-Upgrades restart the agent and keep its enrollment. Removing the package
+Upgrades restart the agent and keep its enrollment. Agents installed from
+release files (not the package repository) can also be updated from the app:
+see [Updating agents](agent-updates.md). Removing the package
 stops it and keeps `/var/lib/paddock` (delete it to forget the machine).
 
 ### Windows

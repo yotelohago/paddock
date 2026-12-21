@@ -59,6 +59,8 @@ LLM access over MCP (Claude Desktop, Claude Code; off by default): read-only, pl
 
 See [docs/install.md](docs/install.md): a one-line installer for Linux and
 macOS, deb/rpm/apk packages, a Windows MSI, and how to run a hub.
+Updating agents from the app (a signed command pinned to the release file's
+SHA-256): [docs/agent-updates.md](docs/agent-updates.md).
 
 ## Build and run
 
