@@ -41,5 +41,12 @@ app calls it every few seconds while a process list is on screen.
 - `409` when the machine isn't connected; `504` when the agent doesn't answer
   (agents older than this feature ignore the request).
 
+Ending a process is a signed command (`killProcess`, Touch ID / Face ID like
+every command): `{pid, startedAt, signal}` where `signal` is `term` (ask it to
+quit; the agent waits up to 5 s and says whether it exited) or `kill` (end it
+now). The agent refuses PID 1, itself, and a PID that now belongs to a process
+that started at another time than the one you saw. On Windows both end the
+process. Read-only agents have no command runner, so they can't end processes.
+
 Command lines can contain secrets passed as arguments; the list is only
 available with the admin token, never through MCP.

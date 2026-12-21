@@ -408,6 +408,8 @@ const (
 	KindInstallSSHKey    = "installSSHKey" // args: user, publicKey
 	KindSetConfig        = "setConfig"
 	KindResetConfig      = "resetConfig"
+	// KindKillProcess: args pid, startedAt (unix seconds), signal term|kill (SPEC §29).
+	KindKillProcess = "killProcess"
 )
 
 // Command is hub -> agent: this machine's command inside a signed batch.

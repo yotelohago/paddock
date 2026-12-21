@@ -290,6 +290,18 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 		}
 		return failed("args.action must be start, stop or restart")
 
+	case protocol.KindKillProcess:
+		var o killArgs
+		if err := json.Unmarshal(p.Args, &o); err != nil {
+			return failed("args: %v", err)
+		}
+		seq := int64(0)
+		say := func(s string) { r.output(v.CommandID, "stdout", seq, s); seq++ }
+		if err := killProcess(ctx, o, 5*time.Second, say); err != nil {
+			return failed("%v", err)
+		}
+		return ok()
+
 	case protocol.KindSetConfig, protocol.KindResetConfig:
 		return r.applyConfig(v, args)
 	}

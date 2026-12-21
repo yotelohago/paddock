@@ -59,12 +59,13 @@
         "limaCtl",
         "setConfig",
         "resetConfig",
-        "installSSHKey"
+        "installSSHKey",
+        "killProcess"
       ]
     },
     "args": {
       "type": "object",
-      "description": "kind-specific (SPEC §6): shell {script, shell?}; installUpdates {labels?, all?, restart?}; reboot/shutdown {delaySec?}; limaCtl {action, vm}; setConfig {patch}"
+      "description": "kind-specific (SPEC \u00a76): shell {script, shell?}; installUpdates {labels?, all?, restart?}; reboot/shutdown {delaySec?}; limaCtl {action, vm}; setConfig {patch}; killProcess {pid, startedAt? (unix seconds: refused if the PID now belongs to another process), signal? term|kill}"
     },
     "runAs": {
       "type": "string",
