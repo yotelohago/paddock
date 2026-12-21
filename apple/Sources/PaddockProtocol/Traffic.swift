@@ -8,10 +8,14 @@ public struct InterfaceCounters: Codable, Sendable, Hashable {
     public var txBytes: UInt64
     public var rxPackets: UInt64
     public var txPackets: UInt64
+    public init(name: String, rxBytes: UInt64, txBytes: UInt64, rxPackets: UInt64 = 0, txPackets: UInt64 = 0) {
+        self.name = name; self.rxBytes = rxBytes; self.txBytes = txBytes; self.rxPackets = rxPackets; self.txPackets = txPackets
+    }
 }
 
 public struct NetCounters: Codable, Sendable, Hashable {
     public var interfaces: [InterfaceCounters]
+    public init(interfaces: [InterfaceCounters]) { self.interfaces = interfaces }
 }
 
 public struct TrafficWatch: Codable, Sendable, Hashable {
