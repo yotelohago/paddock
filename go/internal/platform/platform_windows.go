@@ -349,13 +349,24 @@ func collectSystemWindows(ctx context.Context, inv *protocol.Inventory) error {
 }
 
 func collectDisksWindows(ctx context.Context, inv *protocol.Inventory) error {
-	buf := make([]uint16, 512)
-	n, err := windows.GetLogicalDriveStrings(uint32(len(buf)), &buf[0])
+	d, err := localDisks()
 	if err != nil {
 		return err
 	}
+	inv.Disks = append(inv.Disks, DiskList(d)...)
+	return nil
+}
+
+// localDisks lists fixed drives; the system drive first, reported as "/" so
+// "disk free" means the same on every OS (views.systemDisk looks for "/").
+func localDisks() ([]protocol.DiskUsage, error) {
+	buf := make([]uint16, 512)
+	n, err := windows.GetLogicalDriveStrings(uint32(len(buf)), &buf[0])
+	if err != nil {
+		return nil, err
+	}
 	sys := strings.ToUpper(systemDrive())
-	var disks []protocol.Disk
+	var disks []protocol.DiskUsage
 	for _, root := range driveRoots(buf[:n]) {
 		if root == "" {
 			continue
@@ -368,17 +379,13 @@ func collectDisksWindows(ctx context.Context, inv *protocol.Inventory) error {
 		if !ok {
 			continue
 		}
-		// The system drive goes first and is reported as "/" so "disk free"
-		// means the same on every OS (views.systemDisk looks for "/").
 		mount := strings.TrimSuffix(root, `\`)
 		if strings.EqualFold(root, sys) {
-			disks = append([]protocol.Disk{{Mount: "/", TotalBytes: total, FreeBytes: free}}, disks...)
-			continue
+			mount = "/"
 		}
-		disks = append(disks, protocol.Disk{Mount: mount, TotalBytes: total, FreeBytes: free})
+		disks = append(disks, protocol.DiskUsage{Mount: mount, TotalBytes: total, FreeBytes: free})
 	}
-	inv.Disks = append(inv.Disks, disks...)
-	return nil
+	return SortDisks(disks), nil
 }
 
 // collectNetworkMountsWindows lists mapped network drives. The service runs

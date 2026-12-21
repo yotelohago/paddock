@@ -438,19 +438,7 @@ func collectSystemLinux(ctx context.Context, inv *protocol.Inventory) error {
 var realFS = map[string]bool{"ext2": true, "ext3": true, "ext4": true, "xfs": true, "btrfs": true, "zfs": true, "vfat": true, "exfat": true, "ntfs": true, "f2fs": true}
 
 func collectDisksLinux(ctx context.Context, inv *protocol.Inventory) error {
-	seen := map[string]bool{}
-	for _, line := range strings.Split(readTrim("/proc/mounts"), "\n") {
-		f := strings.Fields(line)
-		if len(f) < 3 || !realFS[f[2]] || seen[f[0]] || strings.HasPrefix(f[1], "/boot") || strings.HasPrefix(f[1], "/snap") {
-			continue
-		}
-		seen[f[0]] = true
-		var st syscall.Statfs_t
-		if syscall.Statfs(f[1], &st) != nil {
-			continue
-		}
-		inv.Disks = append(inv.Disks, protocol.Disk{Mount: f[1], TotalBytes: int64(st.Blocks) * int64(st.Bsize), FreeBytes: int64(st.Bavail) * int64(st.Bsize)})
-	}
+	inv.Disks = append(inv.Disks, DiskList(LocalDisks())...)
 	return nil
 }
 

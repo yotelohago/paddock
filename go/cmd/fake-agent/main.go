@@ -450,9 +450,28 @@ func (a *agent) sendHeartbeat(ctx context.Context) error {
 	} else if p < 10 {
 		pressure = "warn"
 	}
+	// CPU, memory and disks (SPEC §29), loosely following the memory pressure.
+	used := 5 + float64(a.rng.IntN(60))
+	sys := used * 0.3
+	user, idle := used-sys, 100-used
+	cpu := &protocol.CPUUsage{UsedPercent: used, User: &user, System: &sys, Idle: &idle}
+	total := uint64(16 << 30)
+	frac := 0.3 + float64(a.rng.IntN(30))/100
+	switch pressure {
+	case "warn":
+		frac = 0.8
+	case "critical":
+		frac = 0.95
+	}
+	mem := &protocol.MemoryUsage{TotalBytes: total, UsedBytes: uint64(float64(total) * frac)}
+	var disks []protocol.DiskUsage
+	for _, d := range a.inv.Disks {
+		disks = append(disks, protocol.DiskUsage{Mount: d.Mount, TotalBytes: d.TotalBytes, FreeBytes: d.FreeBytes})
+	}
 	return a.send(ctx, protocol.TypeHeartbeat, protocol.Heartbeat{
 		Seq: a.seq, SampledAt: time.Now().UTC(), UptimeSec: int64(time.Since(a.bootTime).Seconds()), IdleSeconds: a.idle, ConsoleUser: a.user,
 		Load1: float64(a.rng.IntN(400)) / 100, MemoryPressure: pressure, DiskFreeBytes: a.inv.Disks[0].FreeBytes,
+		CPU: cpu, Memory: mem, Disks: disks,
 	})
 }
 

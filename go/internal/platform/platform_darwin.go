@@ -278,23 +278,10 @@ func mounts() ([]syscall.Statfs_t, error) {
 }
 
 func collectDisksDarwin(ctx context.Context, inv *protocol.Inventory) error {
-	all, err := mounts()
-	if err != nil {
+	if _, err := mounts(); err != nil {
 		return err
 	}
-	for _, st := range all {
-		mount := cStr(st.Mntonname[:])
-		const mntLocal = 0x00001000
-		if st.Flags&mntLocal == 0 || (mount != "/" && !strings.HasPrefix(mount, "/Volumes/")) {
-			continue
-		}
-		// Local disks never hang: read fresh numbers for them.
-		total, free, err := statfsSize(mount)
-		if err != nil {
-			continue
-		}
-		inv.Disks = append(inv.Disks, protocol.Disk{Mount: mount, TotalBytes: total, FreeBytes: free})
-	}
+	inv.Disks = append(inv.Disks, DiskList(LocalDisks())...)
 	return nil
 }
 

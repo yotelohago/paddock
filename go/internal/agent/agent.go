@@ -59,6 +59,12 @@ type Agent struct {
 	traffic    trafficWatch
 	trafficSrc trafficSource
 
+	// Heartbeat metrics (SPEC §29): where they come from (nil: none, e.g. in
+	// tests) and the previous CPU reading, so CPU is a share since then.
+	readMetrics func() platform.Metrics
+	metricsMu   sync.Mutex
+	prevCPU     *platform.CPUTimes
+
 	replay *replayCache
 	run    *runner
 	runCtx context.Context // agent lifetime: commands survive reconnects
@@ -92,16 +98,17 @@ func New(cfg Config, paths Paths, p platform.Platform, log *slog.Logger) (*Agent
 	}
 	a := &Agent{
 		Config: cfg, Paths: paths, Creds: creds, Platform: p, Buffer: buf, Log: log, Hooks: defaultHooks(),
-		collectors: p.Collectors(platform.Options{LimaUser: cfg.LimaUser, BrewUser: cfg.BrewUser}),
-		newRecord:  make(chan struct{}, 1),
-		wake:       make(chan struct{}, 1),
-		invReq:     make(chan struct{}, 1),
-		trust:      trust,
-		tails:      map[string][]byte{},
-		replay:     openReplayCache(paths),
-		runCtx:     context.Background(),
-		traffic:    trafficWatch{kick: make(chan struct{}, 1)},
-		trafficSrc: platformTraffic{},
+		collectors:  p.Collectors(platform.Options{LimaUser: cfg.LimaUser, BrewUser: cfg.BrewUser}),
+		newRecord:   make(chan struct{}, 1),
+		wake:        make(chan struct{}, 1),
+		invReq:      make(chan struct{}, 1),
+		trust:       trust,
+		tails:       map[string][]byte{},
+		replay:      openReplayCache(paths),
+		runCtx:      context.Background(),
+		traffic:     trafficWatch{kick: make(chan struct{}, 1)},
+		trafficSrc:  platformTraffic{},
+		readMetrics: platform.ReadMetrics,
 	}
 	a.run = newRunner(a)
 	return a, nil
@@ -156,16 +163,37 @@ func (a *Agent) recordHeartbeat(ctx context.Context) {
 	svcs := a.services.sample(ctx, a.Platform, now)
 	files, ports := a.services.sampleChecks(ctx, now)
 	net := a.netCounters()
+	cpu, mem, disks := a.metrics()
 	_, err = a.Buffer.Add(protocol.TypeHeartbeat, func(seq int64, at time.Time) any {
 		return protocol.Heartbeat{Seq: seq, SampledAt: at, UptimeSec: s.UptimeSec, IdleSeconds: s.IdleSeconds, ConsoleUser: s.ConsoleUser,
 			Load1: s.Load1, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes, Services: svcs, Files: files, Ports: ports,
-			Net: net}
+			Net: net, CPU: cpu, Memory: mem, Disks: disks}
 	})
 	if err != nil {
 		a.Log.Error("buffer heartbeat", "err", err)
 		return
 	}
 	signal(a.newRecord)
+}
+
+// metrics reads CPU, memory and disks; CPU is nil on the first heartbeat
+// (there's no previous reading yet) and after counters reset.
+func (a *Agent) metrics() (*protocol.CPUUsage, *protocol.MemoryUsage, []protocol.DiskUsage) {
+	if a.readMetrics == nil {
+		return nil, nil, nil
+	}
+	a.metricsMu.Lock()
+	defer a.metricsMu.Unlock()
+	m := a.readMetrics()
+	var cpu *protocol.CPUUsage
+	if m.CPUOK {
+		if a.prevCPU != nil {
+			cpu = platform.CPUUsageBetween(*a.prevCPU, m.CPU)
+		}
+		cur := m.CPU
+		a.prevCPU = &cur
+	}
+	return cpu, m.Memory, m.Disks
 }
 
 // RecordPower buffers a power event and, for willSleep/shutdown, waits briefly

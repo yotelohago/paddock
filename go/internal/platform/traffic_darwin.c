@@ -90,3 +90,49 @@ double paddock_mem_used_percent(void) {
     if (pct > 100) pct = 100;
     return pct;
 }
+
+int paddock_cpu_states(uint64_t *user, uint64_t *sys, uint64_t *nice, uint64_t *idle) {
+    host_cpu_load_info_data_t info;
+    mach_msg_type_number_t count = HOST_CPU_LOAD_INFO_COUNT;
+    mach_port_t host = mach_host_self();
+    kern_return_t kr = host_statistics(host, HOST_CPU_LOAD_INFO, (host_info_t)&info, &count);
+    mach_port_deallocate(mach_task_self(), host);
+    if (kr != KERN_SUCCESS) return -1;
+    *user = info.cpu_ticks[CPU_STATE_USER];
+    *sys = info.cpu_ticks[CPU_STATE_SYSTEM];
+    *nice = info.cpu_ticks[CPU_STATE_NICE];
+    *idle = info.cpu_ticks[CPU_STATE_IDLE];
+    return 0;
+}
+
+// As Activity Monitor counts it: used = app + wired + compressed; cached =
+// file-backed + purgeable pages; free = free pages.
+int paddock_memory(uint64_t *total, uint64_t *used, uint64_t *cached, uint64_t *free_,
+                   uint64_t *swap_total, uint64_t *swap_used) {
+    uint64_t memsize = 0;
+    size_t len = sizeof(memsize);
+    if (sysctlbyname("hw.memsize", &memsize, &len, NULL, 0) != 0 || memsize == 0) return -1;
+    vm_statistics64_data_t vm;
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    mach_port_t host = mach_host_self();
+    kern_return_t kr = host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&vm, &count);
+    mach_port_deallocate(mach_task_self(), host);
+    if (kr != KERN_SUCCESS) return -1;
+    uint64_t page = vm_kernel_page_size;
+    uint64_t app = vm.internal_page_count > vm.purgeable_count ? vm.internal_page_count - vm.purgeable_count : 0;
+    uint64_t u = (app + vm.wire_count + vm.compressor_page_count) * page;
+    *total = memsize;
+    *used = u > memsize ? memsize : u;
+    *cached = ((uint64_t)vm.external_page_count + vm.purgeable_count) * page;
+    *free_ = (uint64_t)vm.free_count * page;
+    struct xsw_usage sw;
+    len = sizeof(sw);
+    if (sysctlbyname("vm.swapusage", &sw, &len, NULL, 0) == 0) {
+        *swap_total = sw.xsu_total;
+        *swap_used = sw.xsu_used;
+    } else {
+        *swap_total = (uint64_t)-1;
+        *swap_used = (uint64_t)-1;
+    }
+    return 0;
+}

@@ -22,6 +22,10 @@ type Snapshot struct {
 	Services []protocol.ServiceState
 	Files    []protocol.FileState
 	Ports    []protocol.PortState
+	// The latest CPU, memory and disks (SPEC §29), for the machine views.
+	CPU    *protocol.CPUUsage
+	Memory *protocol.MemoryUsage
+	Disks  []protocol.DiskUsage
 }
 
 // Update replaces a machine's watched states from a heartbeat.
@@ -31,7 +35,7 @@ func (t *Tracker) Update(machineID string, hb protocol.Heartbeat) {
 	if t.m == nil {
 		t.m = map[string]Snapshot{}
 	}
-	if len(hb.Services)+len(hb.Files)+len(hb.Ports) == 0 {
+	if len(hb.Services)+len(hb.Files)+len(hb.Ports)+len(hb.Disks) == 0 && hb.CPU == nil && hb.Memory == nil {
 		delete(t.m, machineID)
 		return
 	}
@@ -39,6 +43,15 @@ func (t *Tracker) Update(machineID string, hb protocol.Heartbeat) {
 		Services: append([]protocol.ServiceState(nil), hb.Services...),
 		Files:    append([]protocol.FileState(nil), hb.Files...),
 		Ports:    append([]protocol.PortState(nil), hb.Ports...),
+		Disks:    append([]protocol.DiskUsage(nil), hb.Disks...),
+	}
+	if hb.CPU != nil {
+		c := *hb.CPU
+		s.CPU = &c
+	}
+	if hb.Memory != nil {
+		m := *hb.Memory
+		s.Memory = &m
 	}
 	sort.Slice(s.Services, func(i, j int) bool { return s.Services[i].Name < s.Services[j].Name })
 	sort.Slice(s.Files, func(i, j int) bool { return s.Files[i].Path < s.Files[j].Path })
@@ -58,6 +71,9 @@ func (t *Tracker) Get(machineID string) Snapshot {
 		Services: append([]protocol.ServiceState(nil), s.Services...),
 		Files:    append([]protocol.FileState(nil), s.Files...),
 		Ports:    append([]protocol.PortState(nil), s.Ports...),
+		CPU:      s.CPU, // replaced, never mutated in place
+		Memory:   s.Memory,
+		Disks:    append([]protocol.DiskUsage(nil), s.Disks...),
 	}
 }
 
