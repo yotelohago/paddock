@@ -20,6 +20,7 @@ func ReadMetrics() Metrics {
 		m.Memory = MemoryFromMeminfo(ParseMeminfo(b))
 	}
 	m.Disks = LocalDisks()
+	m.DiskIO, m.DiskIOOK = DiskIOCounters()
 	return m
 }
 

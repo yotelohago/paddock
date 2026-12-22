@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -194,6 +195,24 @@ type agent struct {
 
 	conn    *websocket.Conn
 	writeMu sync.Mutex
+
+	// Load averages, smoothed like the kernel's (1, 5 and 15 minutes).
+	load [3]float64
+	// Live mode: heartbeats every liveEvery until liveUntil (the hub renews it).
+	liveMu    sync.Mutex
+	liveUntil time.Time
+	liveEvery time.Duration
+	liveKick  chan struct{}
+}
+
+// interval: the live interval while live mode lasts, else the configured one.
+func (a *agent) interval() (time.Duration, bool) {
+	a.liveMu.Lock()
+	defer a.liveMu.Unlock()
+	if time.Now().Before(a.liveUntil) && a.liveEvery > 0 && a.liveEvery < a.o.heartbeat {
+		return a.liveEvery, true
+	}
+	return a.o.heartbeat, false
 }
 
 var osVersions = [][2]string{{"26.1", "25B78"}, {"26.0.1", "25A362"}, {"26.1", "25B78"}, {"15.7.2", "24G325"}}
@@ -212,7 +231,7 @@ var users = []string{"alex", "admin", "ci", "builder"}
 func newAgent(i int, o *options, st *state) *agent {
 	rng := rand.New(rand.NewPCG(uint64(i), 0xFADE))
 	osv := osVersions[rng.IntN(len(osVersions))]
-	a := &agent{
+	a := &agent{liveKick: make(chan struct{}, 1),
 		o: o, st: st, rng: rng,
 		hostname: fmt.Sprintf("%s-%02d", o.prefix, i),
 		hw:       fmt.Sprintf("FAKE0000-0000-4000-8000-%012d", i),
@@ -388,17 +407,26 @@ func (a *agent) session(ctx context.Context) error {
 		return err
 	}
 
-	tick := time.NewTicker(a.o.heartbeat)
-	defer tick.Stop()
+	last := time.Now()
 	for {
+		every, live := a.interval()
+		t := time.NewTimer(time.Until(last.Add(every)))
 		select {
 		case <-sctx.Done():
+			t.Stop()
 			return errors.New("connection closed")
-		case <-tick.C:
+		case <-a.liveKick:
+			t.Stop()
+			continue
+		case <-t.C:
 		}
-		if pause := a.chaos(sctx); pause != nil {
-			return *pause
+		// Chaos rates are per normal heartbeat: not while live.
+		if !live {
+			if pause := a.chaos(sctx); pause != nil {
+				return *pause
+			}
 		}
+		last = time.Now()
 		if err := a.sendHeartbeat(sctx); err != nil {
 			return err
 		}
@@ -435,14 +463,15 @@ func (a *agent) chaos(ctx context.Context) *pauseErr {
 
 func (a *agent) sendHeartbeat(ctx context.Context) error {
 	a.seq++
+	every, _ := a.interval()
 	if a.user != nil {
 		if a.rng.IntN(4) == 0 {
 			a.idle = int64(a.rng.IntN(30)) // someone touched the mouse
 		} else {
-			a.idle += int64(a.o.heartbeat / time.Second)
+			a.idle += int64(every / time.Second)
 		}
 	} else {
-		a.idle += int64(a.o.heartbeat / time.Second)
+		a.idle += int64(every / time.Second)
 	}
 	pressure := "normal"
 	if p := a.rng.IntN(100); p < 3 {
@@ -468,10 +497,27 @@ func (a *agent) sendHeartbeat(ctx context.Context) error {
 	for _, d := range a.inv.Disks {
 		disks = append(disks, protocol.DiskUsage{Mount: d.Mount, TotalBytes: d.TotalBytes, FreeBytes: d.FreeBytes})
 	}
+	// Load: a random walk smoothed over 1, 5 and 15 minutes.
+	target := float64(a.rng.IntN(400)) / 100
+	for i, minutes := range []float64{1, 5, 15} {
+		k := math.Exp(-every.Seconds() / (minutes * 60))
+		if a.load[i] == 0 {
+			k = 0
+		}
+		a.load[i] = math.Round((a.load[i]*k+target*(1-k))*100) / 100
+	}
+	l5, l15 := a.load[1], a.load[2]
+	// Disk I/O: mostly quiet, with bursts.
+	rd, wr := float64(a.rng.IntN(2<<20)), float64(a.rng.IntN(4<<20))
+	if a.rng.IntN(8) == 0 {
+		rd, wr = rd*40, wr*20
+	}
+	rops, wops := math.Round(rd/65536*10)/10, math.Round(wr/32768*10)/10
+	dio := &protocol.DiskIO{ReadBytesPerSec: rd, WriteBytesPerSec: wr, ReadOpsPerSec: &rops, WriteOpsPerSec: &wops}
 	return a.send(ctx, protocol.TypeHeartbeat, protocol.Heartbeat{
 		Seq: a.seq, SampledAt: time.Now().UTC(), UptimeSec: int64(time.Since(a.bootTime).Seconds()), IdleSeconds: a.idle, ConsoleUser: a.user,
-		Load1: float64(a.rng.IntN(400)) / 100, MemoryPressure: pressure, DiskFreeBytes: a.inv.Disks[0].FreeBytes,
-		CPU: cpu, Memory: mem, Disks: disks,
+		Load1: a.load[0], Load5: &l5, Load15: &l15, MemoryPressure: pressure, DiskFreeBytes: a.inv.Disks[0].FreeBytes,
+		CPU: cpu, Memory: mem, Disks: disks, DiskIO: dio,
 	})
 }
 
@@ -523,6 +569,22 @@ func (a *agent) readLoop(ctx context.Context, done func()) {
 		switch env.Type {
 		case protocol.TypeRequestInventory:
 			a.sendInventory(ctx)
+		case protocol.TypeLiveHeartbeat:
+			var l protocol.LiveHeartbeat
+			if json.Unmarshal(env.Payload, &l) == nil {
+				a.liveMu.Lock()
+				if l.Seconds <= 0 {
+					a.liveUntil = time.Time{}
+				} else {
+					a.liveUntil = time.Now().Add(time.Duration(min(l.Seconds, 300)) * time.Second)
+					a.liveEvery = time.Duration(min(max(l.IntervalSec, 2), 5)) * time.Second
+				}
+				a.liveMu.Unlock()
+				select {
+				case a.liveKick <- struct{}{}:
+				default:
+				}
+			}
 		case protocol.TypeProcessListRequest:
 			var r protocol.ProcessListRequest
 			if json.Unmarshal(env.Payload, &r) == nil {

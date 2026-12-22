@@ -38,5 +38,6 @@ func ReadMetrics() Metrics {
 		m.Memory = mem
 	}
 	m.Disks, _ = localDisks()
+	m.DiskIO, m.DiskIOOK = DiskIOCounters()
 	return m
 }

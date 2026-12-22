@@ -48,8 +48,10 @@ func trafficSnapshot(ctx context.Context, ports []int) TrafficStats {
 	if m := float64(C.paddock_mem_used_percent()); m >= 0 {
 		st.MemUsedPercent = &m
 	}
-	if l := float64(C.paddock_load1()); l >= 0 {
-		st.Load1 = &l
+	var l C.double
+	if C.paddock_loadavg(&l, 1) == 1 {
+		v := float64(l)
+		st.Load1 = &v
 	}
 	if len(ports) > 0 {
 		// Per-port connections: netstat's own pcblist parsing; one short

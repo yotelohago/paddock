@@ -87,8 +87,13 @@ func (darwin) Sample(ctx context.Context) (Sample, error) {
 		s.IdleSeconds = ns / int64(time.Second)
 	}
 	s.ConsoleUser = consoleUser()
-	if l := float64(C.paddock_load1()); l >= 0 {
-		s.Load1 = l
+	var l [3]C.double
+	if n := C.paddock_loadavg(&l[0], 3); n >= 1 {
+		s.Load1 = float64(l[0])
+		if n == 3 {
+			l5, l15 := float64(l[1]), float64(l[2])
+			s.Load5, s.Load15 = &l5, &l15
+		}
 	}
 	s.MemoryPressure = "normal"
 	if lvl, err := syscall.SysctlUint32("kern.memorystatus_vm_pressure_level"); err == nil {

@@ -79,10 +79,54 @@ int64_t paddock_boottime_sec(void) {
     return (int64_t)tv.tv_sec;
 }
 
-double paddock_load1(void) {
-    double l[1];
-    if (getloadavg(l, 1) != 1) return -1;
-    return l[0];
+int paddock_loadavg(double *out, int n) {
+    return getloadavg(out, n);
+}
+
+static uint64_t dict_u64(CFDictionaryRef d, CFStringRef key) {
+    CFNumberRef n = CFDictionaryGetValue(d, key);
+    int64_t v = 0;
+    if (n && CFGetTypeID(n) == CFNumberGetTypeID()) CFNumberGetValue(n, kCFNumberSInt64Type, &v);
+    return v < 0 ? 0 : (uint64_t)v;
+}
+
+// Disk I/O counters from every IOBlockStorageDriver, as iostat reads them.
+// Disk images ("Virtual Interface") are skipped: their I/O also lands on the
+// disk holding the image file, so counting both would count it twice.
+int paddock_disk_io(paddock_diskio *out, int max) {
+    io_iterator_t iter = 0;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &iter) != KERN_SUCCESS) return -1;
+    int n = 0;
+    io_registry_entry_t drv;
+    while ((drv = IOIteratorNext(iter)) && n < max) {
+        CFDictionaryRef proto = IORegistryEntrySearchCFProperty(drv, kIOServicePlane, CFSTR("Protocol Characteristics"), kCFAllocatorDefault,
+                                                                kIORegistryIterateRecursively | kIORegistryIterateParents);
+        int virt = 0;
+        if (proto) {
+            if (CFGetTypeID(proto) == CFDictionaryGetTypeID()) {
+                CFStringRef ic = CFDictionaryGetValue(proto, CFSTR("Physical Interconnect"));
+                virt = ic && CFGetTypeID(ic) == CFStringGetTypeID() && CFStringCompare(ic, CFSTR("Virtual Interface"), 0) == kCFCompareEqualTo;
+            }
+            CFRelease(proto);
+        }
+        CFDictionaryRef stats = virt ? NULL : IORegistryEntryCreateCFProperty(drv, CFSTR("Statistics"), kCFAllocatorDefault, 0);
+        if (stats) {
+            if (CFGetTypeID(stats) == CFDictionaryGetTypeID()) {
+                uint64_t id = 0;
+                IORegistryEntryGetRegistryEntryID(drv, &id);
+                out[n].id = id;
+                out[n].read_bytes = dict_u64(stats, CFSTR("Bytes (Read)"));
+                out[n].write_bytes = dict_u64(stats, CFSTR("Bytes (Write)"));
+                out[n].read_ops = dict_u64(stats, CFSTR("Operations (Read)"));
+                out[n].write_ops = dict_u64(stats, CFSTR("Operations (Write)"));
+                n++;
+            }
+            CFRelease(stats);
+        }
+        IOObjectRelease(drv);
+    }
+    IOObjectRelease(iter);
+    return n;
 }
 
 // ---- power notifications ----

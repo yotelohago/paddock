@@ -30,6 +30,9 @@ type Metrics struct {
 	CPUOK  bool
 	Memory *protocol.MemoryUsage
 	Disks  []protocol.DiskUsage
+	// DiskIO: cumulative counters per physical disk (rates come from two readings).
+	DiskIO   []DiskCounters
+	DiskIOOK bool
 }
 
 // CPUUsageBetween turns two readings into percentages of the time between

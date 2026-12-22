@@ -29,7 +29,8 @@ type Sample struct {
 	IdleSeconds    int64
 	ConsoleUser    *string
 	Load1          float64
-	MemoryPressure string // normal | warn | critical
+	Load5, Load15  *float64 // nil where the OS has no load average (Windows)
+	MemoryPressure string   // normal | warn | critical
 	DiskFreeBytes  int64
 }
 

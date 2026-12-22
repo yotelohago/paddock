@@ -64,6 +64,12 @@ type Agent struct {
 	readMetrics func() platform.Metrics
 	metricsMu   sync.Mutex
 	prevCPU     *platform.CPUTimes
+	// The previous disk I/O reading and when it was taken (rates are since then).
+	prevDiskIO   []platform.DiskCounters
+	prevDiskIOAt time.Time
+
+	// Live mode: fast heartbeats while an app shows this machine.
+	live liveMode
 
 	// Process list (SPEC §29 step 2): where it comes from (nil: unavailable)
 	// and the previous reading.
@@ -113,6 +119,7 @@ func New(cfg Config, paths Paths, p platform.Platform, log *slog.Logger) (*Agent
 		replay:      openReplayCache(paths),
 		runCtx:      context.Background(),
 		traffic:     trafficWatch{kick: make(chan struct{}, 1)},
+		live:        liveMode{kick: make(chan struct{}, 1)},
 		trafficSrc:  platformTraffic{},
 		readMetrics: platform.ReadMetrics,
 		readProcs:   platform.Processes,
@@ -148,15 +155,33 @@ func (a *Agent) Run(ctx context.Context) error {
 
 // ---- sampling ----
 
+// sampleLoop records a heartbeat every configured interval, or every few
+// seconds while the hub keeps live mode on. Starting live mode records one
+// at once; when it ends the next comes the usual interval after the last.
 func (a *Agent) sampleLoop(ctx context.Context) {
-	t := time.NewTicker(a.Config.HeartbeatInterval())
-	defer t.Stop()
+	base := a.Config.HeartbeatInterval()
 	for {
+		last := time.Now()
 		a.recordHeartbeat(ctx)
-		select {
-		case <-ctx.Done():
+		for {
+			wait := time.Until(last.Add(a.live.interval(time.Now(), base)))
+			if wait <= 0 {
+				break
+			}
+			t := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-a.live.kick:
+				t.Stop()
+				continue // the interval changed: wait again from the last heartbeat
+			case <-t.C:
+			}
+			break
+		}
+		if ctx.Err() != nil {
 			return
-		case <-t.C:
 		}
 	}
 }
@@ -171,11 +196,11 @@ func (a *Agent) recordHeartbeat(ctx context.Context) {
 	svcs := a.services.sample(ctx, a.Platform, now)
 	files, ports := a.services.sampleChecks(ctx, now)
 	net := a.netCounters()
-	cpu, mem, disks := a.metrics()
+	cpu, mem, disks, dio := a.metrics(time.Now())
 	_, err = a.Buffer.Add(protocol.TypeHeartbeat, func(seq int64, at time.Time) any {
 		return protocol.Heartbeat{Seq: seq, SampledAt: at, UptimeSec: s.UptimeSec, IdleSeconds: s.IdleSeconds, ConsoleUser: s.ConsoleUser,
-			Load1: s.Load1, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes, Services: svcs, Files: files, Ports: ports,
-			Net: net, CPU: cpu, Memory: mem, Disks: disks}
+			Load1: s.Load1, Load5: s.Load5, Load15: s.Load15, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes,
+			Services: svcs, Files: files, Ports: ports, Net: net, CPU: cpu, Memory: mem, Disks: disks, DiskIO: dio}
 	})
 	if err != nil {
 		a.Log.Error("buffer heartbeat", "err", err)
@@ -184,11 +209,12 @@ func (a *Agent) recordHeartbeat(ctx context.Context) {
 	signal(a.newRecord)
 }
 
-// metrics reads CPU, memory and disks; CPU is nil on the first heartbeat
-// (there's no previous reading yet) and after counters reset.
-func (a *Agent) metrics() (*protocol.CPUUsage, *protocol.MemoryUsage, []protocol.DiskUsage) {
+// metrics reads CPU, memory, disks and disk I/O; CPU and disk I/O are rates
+// since the previous heartbeat, so nil on the first one (there's no previous
+// reading yet) and after counters reset.
+func (a *Agent) metrics(now time.Time) (*protocol.CPUUsage, *protocol.MemoryUsage, []protocol.DiskUsage, *protocol.DiskIO) {
 	if a.readMetrics == nil {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	a.metricsMu.Lock()
 	defer a.metricsMu.Unlock()
@@ -201,7 +227,14 @@ func (a *Agent) metrics() (*protocol.CPUUsage, *protocol.MemoryUsage, []protocol
 		cur := m.CPU
 		a.prevCPU = &cur
 	}
-	return cpu, m.Memory, m.Disks
+	var dio *protocol.DiskIO
+	if m.DiskIOOK {
+		if !a.prevDiskIOAt.IsZero() {
+			dio = platform.DiskIOBetween(a.prevDiskIO, m.DiskIO, now.Sub(a.prevDiskIOAt).Seconds())
+		}
+		a.prevDiskIO, a.prevDiskIOAt = m.DiskIO, now
+	}
+	return cpu, m.Memory, m.Disks, dio
 }
 
 // RecordPower buffers a power event and, for willSleep/shutdown, waits briefly

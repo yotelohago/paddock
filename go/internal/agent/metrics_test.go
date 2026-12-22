@@ -23,7 +23,8 @@ func TestHeartbeatCPUIsAShareSinceThePreviousOne(t *testing.T) {
 		n++
 		return platform.Metrics{CPU: platform.CPUTimes{User: 100 * n, System: 50 * n, Idle: 850 * n}, CPUOK: true,
 			Memory: &protocol.MemoryUsage{TotalBytes: 8 << 30, UsedBytes: 2 << 30},
-			Disks:  []protocol.DiskUsage{{Mount: "/", TotalBytes: 100, FreeBytes: 40}}}
+			Disks:  []protocol.DiskUsage{{Mount: "/", TotalBytes: 100, FreeBytes: 40}},
+			DiskIO: []platform.DiskCounters{{ID: "sda", ReadBytes: 1 << 30 * n, WriteBytes: 1 << 20 * n, ReadOps: 1000 * n, WriteOps: 10 * n}}, DiskIOOK: true}
 	}
 	a := &Agent{Platform: stubPlatform{}, Buffer: buf, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Config: Config{},
 		newRecord: make(chan struct{}, 1), traffic: trafficWatch{kick: make(chan struct{}, 1)}, readMetrics: read}
@@ -42,6 +43,13 @@ func TestHeartbeatCPUIsAShareSinceThePreviousOne(t *testing.T) {
 	}
 	if first.Memory == nil || len(first.Disks) != 1 {
 		t.Fatal("memory and disks are in every heartbeat")
+	}
+	if first.DiskIO != nil {
+		t.Fatal("disk I/O is a rate: none on the first heartbeat")
+	}
+	if d := second.DiskIO; d == nil || d.ReadBytesPerSec <= 0 || d.WriteBytesPerSec <= 0 || d.ReadOpsPerSec == nil || *d.WriteOpsPerSec <= 0 ||
+		d.ReadBytesPerSec/d.WriteBytesPerSec < 1000 {
+		t.Fatalf("disk I/O %+v", second.DiskIO)
 	}
 	if second.CPU == nil || second.CPU.UsedPercent != 15 || *second.CPU.User != 10 || *second.CPU.System != 5 {
 		t.Fatalf("cpu %+v", second.CPU)

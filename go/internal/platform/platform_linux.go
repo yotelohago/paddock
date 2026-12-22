@@ -179,8 +179,8 @@ func (linux) Sample(ctx context.Context) (Sample, error) {
 		}
 	}
 	s.ConsoleUser, s.IdleSeconds = consoleSession()
-	if f := strings.Fields(readTrim("/proc/loadavg")); len(f) > 0 {
-		s.Load1, _ = strconv.ParseFloat(f[0], 64)
+	if l1, l5, l15, ok := ParseLoadAvg(readTrim("/proc/loadavg")); ok {
+		s.Load1, s.Load5, s.Load15 = l1, &l5, &l15
 	}
 	if v, ok := ParsePSISomeAvg10([]byte(readTrim("/proc/pressure/memory"))); ok {
 		s.MemoryPressure = memoryPressureFromPSI(v)
