@@ -55,6 +55,7 @@ type Agent struct {
 	tails    map[string][]byte // last output per running command (error detection)
 
 	services serviceWatch
+	publicIP publicIPLookup // opt-in public IP and location (watch.publicIP)
 
 	// Live traffic (SPEC §22): what the hub asked to watch, and where counters come from.
 	traffic    trafficWatch
@@ -203,10 +204,11 @@ func (a *Agent) recordHeartbeat(ctx context.Context) {
 	files, ports := a.services.sampleChecks(ctx, now)
 	net := a.netCounters()
 	cpu, mem, disks, dio := a.metrics(time.Now())
+	thermal := a.thermal()
 	_, err = a.Buffer.Add(protocol.TypeHeartbeat, func(seq int64, at time.Time) any {
 		return protocol.Heartbeat{Seq: seq, SampledAt: at, UptimeSec: s.UptimeSec, IdleSeconds: s.IdleSeconds, ConsoleUser: s.ConsoleUser,
 			Load1: s.Load1, Load5: s.Load5, Load15: s.Load15, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes,
-			Services: svcs, Files: files, Ports: ports, Net: net, CPU: cpu, Memory: mem, Disks: disks, DiskIO: dio}
+			Services: svcs, Files: files, Ports: ports, Net: net, CPU: cpu, Memory: mem, Disks: disks, DiskIO: dio, Thermal: thermal}
 	})
 	if err != nil {
 		a.Log.Error("buffer heartbeat", "err", err)

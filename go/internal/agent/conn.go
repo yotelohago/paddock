@@ -212,6 +212,9 @@ func (a *Agent) readLoop(ctx context.Context, s *session) error {
 			if json.Unmarshal(env.Payload, &w) == nil {
 				a.services.set(w.Services)
 				a.services.setChecks(w.Files, w.Ports)
+				if a.publicIP.set(w.PublicIP) {
+					signal(a.invReq) // add or drop the public IP now
+				}
 				go a.recordHeartbeat(ctx) // report the new list now, not at the next tick
 			}
 		case protocol.TypeProcessListRequest:
@@ -329,6 +332,7 @@ func (a *Agent) inventoryLoop(ctx context.Context, s *session) {
 		cfg := a.Config.AgentConfig
 		inv.AgentConfig = &cfg
 		a.decorateInventory(&inv)
+		inv.PublicNetwork = a.publicIP.forInventory(ctx, time.Now())
 		if ctx.Err() != nil {
 			return
 		}

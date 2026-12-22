@@ -310,6 +310,9 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 
 	case protocol.KindUpdateAgent:
 		return r.updateAgent(ctx, v)
+
+	case protocol.KindWakeOnLan:
+		return r.wakeOnLan(v, p.Args)
 	}
 	return cmdResult{status: protocol.CmdFailed, err: protocol.RejectUnsupportedKind + ": " + p.Kind}
 }

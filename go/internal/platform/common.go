@@ -72,6 +72,13 @@ func collectInterfaces(ctx context.Context, inv *protocol.Inventory) error {
 			}
 			if v4 := ipn.IP.To4(); v4 != nil {
 				out.IPv4 = append(out.IPv4, v4.String())
+				ones, bits := ipn.Mask.Size()
+				if bits == 128 && ones >= 96 { // a v4 mask in 16-byte form
+					ones, bits = ones-96, 32
+				}
+				if bits == 32 {
+					out.IPv4CIDRs = append(out.IPv4CIDRs, v4.String()+"/"+strconv.Itoa(ones))
+				}
 				v4ips = append(v4ips, v4)
 			} else {
 				out.IPv6 = append(out.IPv6, ipn.IP.String())
@@ -191,4 +198,34 @@ func brewCollector(opts Options, prefix string) Collector {
 func firstLine(b []byte) string {
 	s, _, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
 	return s
+}
+
+// LocalIPv4CIDRs lists this machine's IPv4 addresses with their prefix
+// length (up interfaces, no loopback), e.g. 192.0.2.21/24.
+func LocalIPv4CIDRs() []string {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, i := range ifs {
+		if i.Flags&net.FlagLoopback != 0 || i.Flags&net.FlagUp == 0 {
+			continue
+		}
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			ipn, ok := a.(*net.IPNet)
+			if !ok || ipn.IP.To4() == nil {
+				continue
+			}
+			ones, bits := ipn.Mask.Size()
+			if bits == 128 && ones >= 96 {
+				ones, bits = ones-96, 32
+			}
+			if bits == 32 {
+				out = append(out, ipn.IP.To4().String()+"/"+strconv.Itoa(ones))
+			}
+		}
+	}
+	return out
 }

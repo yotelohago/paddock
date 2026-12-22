@@ -189,6 +189,7 @@ type agent struct {
 	user     *string
 	idle     int64
 	inv      protocol.Inventory
+	publicIP bool   // the hub's public IP setting (watch.publicIP)
 	seq      int64  // persistent across reconnects (protocol v2)
 	epoch    string // new per process: the hub resets its seq tracking
 	log      *slog.Logger
@@ -293,6 +294,7 @@ func (a *agent) buildInventory() {
 	if r.IntN(5) == 0 {
 		inv.Errors["softwareUpdates"] = "timeout after 10s"
 	}
+	a.addFakeNetwork(&inv)
 	inv.Homebrew = &protocol.Homebrew{Installed: true, OutdatedCount: r.IntN(15)}
 	inv.Arch, inv.Virtualization = a.virt(r)
 	a.addFakeEngines(&inv)
@@ -518,7 +520,7 @@ func (a *agent) sendHeartbeat(ctx context.Context) error {
 	return a.send(ctx, protocol.TypeHeartbeat, protocol.Heartbeat{
 		Seq: a.seq, SampledAt: time.Now().UTC(), UptimeSec: int64(time.Since(a.bootTime).Seconds()), IdleSeconds: a.idle, ConsoleUser: a.user,
 		Load1: a.load[0], Load5: &l5, Load15: &l15, MemoryPressure: pressure, DiskFreeBytes: a.inv.Disks[0].FreeBytes,
-		CPU: cpu, Memory: mem, Disks: disks, DiskIO: dio,
+		CPU: cpu, Memory: mem, Disks: disks, DiskIO: dio, Thermal: a.fakeThermal(used),
 	})
 }
 
@@ -570,6 +572,13 @@ func (a *agent) readLoop(ctx context.Context, done func()) {
 		switch env.Type {
 		case protocol.TypeRequestInventory:
 			a.sendInventory(ctx)
+		case protocol.TypeWatch:
+			var w protocol.Watch
+			if json.Unmarshal(env.Payload, &w) == nil && w.PublicIP != a.publicIP {
+				a.publicIP = w.PublicIP
+				a.addFakeNetwork(&a.inv)
+				a.sendInventory(ctx)
+			}
 		case protocol.TypeLiveHeartbeat:
 			var l protocol.LiveHeartbeat
 			if json.Unmarshal(env.Payload, &l) == nil {
