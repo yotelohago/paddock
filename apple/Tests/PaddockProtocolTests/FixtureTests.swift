@@ -95,6 +95,7 @@ final class FixtureTests: XCTestCase {
             case "updateAgentArgs": try assertRoundTrip(try decode(UpdateAgentArgs.self, data, url), data, url)
             case "agentInstall": try assertRoundTrip(try decode(AgentInstall.self, data, url), data, url)
             case "wakeOnLanArgs": try assertRoundTrip(try decode(WakeOnLanArgs.self, data, url), data, url)
+            case "noSleepArgs": try assertRoundTrip(try decode(NoSleepArgs.self, data, url), data, url)
             case "wakeRelays": try assertRoundTrip(try decode(WakeRelays.self, data, url), data, url)
             case "proposalRejection": try assertRoundTrip(try decode(ProposalRejection.self, data, url), data, url)
             case let name: XCTFail("no Swift type for http fixture \(name ?? "?")")

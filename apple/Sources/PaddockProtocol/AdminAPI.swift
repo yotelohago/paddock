@@ -105,6 +105,8 @@ public struct Machine: Codable, Sendable, Hashable, Identifiable {
     public var diskIO: DiskIO?
     /// Latest heartbeat's temperatures and fans (nil where none are readable, from older agents, or right after a hub restart).
     public var thermal: Thermal?
+    /// Latest heartbeat's No Sleep session (nil from older agents, or right after a hub restart).
+    public var noSleep: NoSleepStatus?
     /// Latest heartbeat's cumulative interface counters (two of them make rates).
     public var net: NetCounters?
     public var summary: MachineSummary

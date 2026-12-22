@@ -20,7 +20,7 @@ public struct Target: Codable, Sendable, Hashable {
 }
 
 public enum CommandKind: String, Codable, Sendable, CaseIterable {
-    case shell, refreshInventory, checkUpdates, installUpdates, reboot, shutdown, lockScreen, limaCtl, setConfig, resetConfig, installSSHKey, killProcess, updateAgent, container, wakeOnLan
+    case shell, refreshInventory, checkUpdates, installUpdates, reboot, shutdown, lockScreen, limaCtl, setConfig, resetConfig, installSSHKey, killProcess, updateAgent, container, wakeOnLan, noSleep
 }
 
 public struct BatchPayload: Codable, Sendable, Hashable {

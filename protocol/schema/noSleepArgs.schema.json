@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "noSleepArgs.schema.json",
+  "title": "args of a signed noSleep command",
+  "description": "Starts, changes or ends the machine's No Sleep session: the agent holds the OS's own stay-awake request (macOS IOKit power assertion, Linux systemd-logind block inhibitor on idle and sleep, Windows power request) so the machine doesn't sleep or idle-power-off. The session is saved by the agent and survives agent restarts and reboots until it ends. Agents refuse options their system can't honour (heartbeat noSleep.options) and read-only agents refuse every command.",
+  "type": "object",
+  "required": [
+    "enabled"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "description": "false ends the session (other fields ignored)"
+    },
+    "until": {
+      "type": "string",
+      "format": "date-time",
+      "description": "when the session ends by itself, in the future and at most 366 days away; absent: until turned off"
+    },
+    "display": {
+      "type": "boolean",
+      "description": "keep the display on too (macOS, Windows)"
+    },
+    "lid": {
+      "type": "boolean",
+      "description": "stay awake with a laptop's lid closed (macOS: pmset disablesleep, restored when the session ends; Linux: handle-lid-switch inhibitor)"
+    }
+  }
+}

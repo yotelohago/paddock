@@ -477,6 +477,10 @@
     "net": {
       "$ref": "heartbeat.schema.json#/properties/net",
       "description": "latest heartbeat's cumulative interface counters (hub memory); apps turn two into rates"
+    },
+    "noSleep": {
+      "$ref": "heartbeat.schema.json#/$defs/noSleep",
+      "description": "the latest heartbeat's No Sleep session (hub memory)"
     }
   }
 }

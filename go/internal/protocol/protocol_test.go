@@ -208,6 +208,8 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &WakeOnLanArgs{}
 			case "wakeRelays":
 				v = &WakeRelays{}
+			case "noSleepArgs":
+				v = &NoSleepArgs{}
 			default:
 				t.Fatalf("no Go type for http fixture %q", name)
 			}

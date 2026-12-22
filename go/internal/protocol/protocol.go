@@ -101,6 +101,8 @@ type Heartbeat struct {
 	DiskIO *DiskIO `json:"diskIO,omitempty"`
 	// Thermal: temperatures and fans (nil where none are readable and from older agents).
 	Thermal *Thermal `json:"thermal,omitempty"`
+	// NoSleep: the machine's No Sleep session (nil from older agents).
+	NoSleep *NoSleepStatus `json:"noSleep,omitempty"`
 }
 
 // DiskIO: bytes and operations per second over whole physical disks.
@@ -693,6 +695,7 @@ type Machine struct {
 	// DiskIO: the latest heartbeat's disk I/O rates (hub memory).
 	DiskIO  *DiskIO        `json:"diskIO,omitempty"`
 	Thermal *Thermal       `json:"thermal,omitempty"` // the latest heartbeat's temperatures and fans (hub memory)
+	NoSleep *NoSleepStatus `json:"noSleep,omitempty"` // the latest heartbeat's No Sleep session (hub memory)
 	Summary MachineSummary `json:"summary"`
 }
 

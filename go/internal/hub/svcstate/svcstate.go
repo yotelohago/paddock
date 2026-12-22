@@ -32,6 +32,8 @@ type Snapshot struct {
 	DiskIO        *protocol.DiskIO
 	// Thermal: the latest heartbeat's temperatures and fans.
 	Thermal *protocol.Thermal
+	// NoSleep: the latest heartbeat's No Sleep session.
+	NoSleep *protocol.NoSleepStatus
 }
 
 // Update replaces a machine's watched states from a heartbeat.
@@ -42,7 +44,7 @@ func (t *Tracker) Update(machineID string, hb protocol.Heartbeat) {
 		t.m = map[string]Snapshot{}
 	}
 	if len(hb.Services)+len(hb.Files)+len(hb.Ports)+len(hb.Disks) == 0 && hb.CPU == nil && hb.Memory == nil && hb.Net == nil &&
-		hb.Load5 == nil && hb.Load15 == nil && hb.DiskIO == nil && hb.Thermal == nil {
+		hb.Load5 == nil && hb.Load15 == nil && hb.DiskIO == nil && hb.Thermal == nil && hb.NoSleep == nil {
 		delete(t.m, machineID)
 		return
 	}
@@ -72,6 +74,7 @@ func (t *Tracker) Update(machineID string, hb protocol.Heartbeat) {
 		d := *hb.DiskIO
 		s.DiskIO = &d
 	}
+	s.NoSleep = hb.NoSleep // replaced, never mutated in place
 	s.Thermal = hb.Thermal // replaced, never mutated in place; nil when the machine stopped reporting it
 	if hb.Net != nil {
 		n := protocol.NetCounters{Interfaces: append([]protocol.InterfaceCounters(nil), hb.Net.Interfaces...)}
@@ -103,6 +106,7 @@ func (t *Tracker) Get(machineID string) Snapshot {
 		Load15:   s.Load15,
 		DiskIO:   s.DiskIO,
 		Thermal:  s.Thermal,
+		NoSleep:  s.NoSleep,
 	}
 }
 

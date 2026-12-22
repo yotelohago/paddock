@@ -295,6 +295,8 @@ public struct Heartbeat: Codable, Sendable, Hashable {
     public var diskIO: DiskIO?
     /// Temperatures and fans; nil where none are readable and from older agents.
     public var thermal: Thermal?
+    /// The No Sleep session; nil from older agents.
+    public var noSleep: NoSleepStatus?
     public init(seq: Int64, sampledAt: Date, uptimeSec: Int64, idleSeconds: Int64, consoleUser: String?, load1: Double, memoryPressure: MemoryPressure, diskFreeBytes: Int64, services: [ServiceState]? = nil) {
         self.seq = seq; self.sampledAt = sampledAt; self.uptimeSec = uptimeSec; self.idleSeconds = idleSeconds; self.consoleUser = consoleUser
         self.load1 = load1; self.memoryPressure = memoryPressure; self.diskFreeBytes = diskFreeBytes; self.services = services
@@ -321,6 +323,7 @@ public struct Heartbeat: Codable, Sendable, Hashable {
         try c.encodeIfPresent(disks, forKey: .disks)
         try c.encodeIfPresent(diskIO, forKey: .diskIO)
         try c.encodeIfPresent(thermal, forKey: .thermal)
+        try c.encodeIfPresent(noSleep, forKey: .noSleep)
     }
 }
 

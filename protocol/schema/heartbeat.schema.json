@@ -227,6 +227,9 @@
     },
     "thermal": {
       "$ref": "#/$defs/thermal"
+    },
+    "noSleep": {
+      "$ref": "#/$defs/noSleep"
     }
   },
   "$defs": {
@@ -434,6 +437,69 @@
         "writeOpsPerSec": {
           "type": "number",
           "minimum": 0
+        }
+      }
+    },
+    "noSleep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "supported",
+        "active"
+      ],
+      "description": "the machine's No Sleep session (noSleep command); omitted by older agents",
+      "properties": {
+        "supported": {
+          "type": "boolean",
+          "description": "this agent can keep the machine awake"
+        },
+        "reason": {
+          "type": "string",
+          "description": "why not (read-only agent, no systemd-logind…)"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "the agent holds the stay-awake request now"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "display": {
+          "type": "boolean"
+        },
+        "lid": {
+          "type": "boolean"
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time",
+          "description": "when the session started"
+        },
+        "error": {
+          "type": "string",
+          "description": "the session is on but the OS refused part of it"
+        },
+        "options": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "enum": [
+              "display",
+              "lid"
+            ]
+          },
+          "description": "options this machine can honour"
+        },
+        "sleepAfterMin": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "the OS's own idle-sleep timer in minutes (0: never); absent: unknown"
+        },
+        "idleAction": {
+          "type": "string",
+          "description": "Linux logind IdleAction (suspend, poweroff…) when set"
         }
       }
     }
