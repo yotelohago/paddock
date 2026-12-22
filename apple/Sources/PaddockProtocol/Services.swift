@@ -50,6 +50,8 @@ public struct WatchPort: Codable, Sendable, Hashable { public var port: Int }
 
 /// hub → agent: the services, paths and local ports to report in heartbeats.
 public struct Watch: Codable, Sendable, Hashable {
+    /// Look up the public IP and location (hub setting publicIPLookup).
+    public var publicIP: Bool?
     public var services: [WatchService]
     public var files: [WatchFile]?
     public var ports: [WatchPort]?

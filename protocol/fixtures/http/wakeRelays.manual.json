@@ -1,0 +1,13 @@
+{
+  "targets": [],
+  "relays": [
+    {
+      "machineId": "01JEKY000000000000000MAC01",
+      "name": "mini-01",
+      "interface": "en0",
+      "address": "192.0.2.21/24",
+      "broadcast": "192.0.2.255",
+      "sameSubnet": true
+    }
+  ]
+}

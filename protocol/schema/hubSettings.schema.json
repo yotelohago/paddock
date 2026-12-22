@@ -60,6 +60,12 @@
       "title": "Notify vault access requests",
       "default": true,
       "description": "Send a notification to the hub's notification channels when a device asks for access to the vault. Only the device's name and key id are sent."
+    },
+    "publicIPLookup": {
+      "type": "boolean",
+      "title": "Look up public IP and location",
+      "default": false,
+      "description": "Each agent asks ipapi.co, a third-party service (no account), for its public IP address and approximate location (city, region, country, network provider, time zone), at most every 6 hours. ipapi.co sees each machine's public address. Off: agents contact nothing but this hub."
     }
   }
 }

@@ -36,9 +36,10 @@
         "pendingUpdates",
         "service",
         "fileAge",
-        "port"
+        "port",
+        "temperature"
       ],
-      "description": "offline: 1 while offline/unresponsive; loadPerCore: load1/cores; memoryPressure: 0 normal, 1 warn, 2 critical; diskFreePercent / diskFreeGB: system disk; pendingUpdates: count; service: 1 while the target service is in one of the rule's states; fileAge: seconds since the target path changed; port: 1 while nothing answers on the local TCP port (target)"
+      "description": "offline: 1 while offline/unresponsive; loadPerCore: load1/cores; memoryPressure: 0 normal, 1 warn, 2 critical; diskFreePercent / diskFreeGB: system disk; pendingUpdates: count; service: 1 while the target service is in one of the rule's states; fileAge: seconds since the target path changed; port: 1 while nothing answers on the local TCP port (target); temperature: the hottest CPU sensor in degrees Celsius (heartbeat thermal.cpuTemp)"
     },
     "op": {
       "enum": [

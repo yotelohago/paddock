@@ -38,6 +38,8 @@ public struct MachineSummary: Codable, Sendable, Hashable {
     public var sshHostKeys: [SSHHostKey]?
     /// How the agent is installed and whether it can update itself (absent: older agent).
     public var agentInstall: AgentInstall?
+    /// Public IP and approximate location (from the inventory; only while the hub setting is on).
+    public var publicNetwork: PublicNetwork?
 
     public init(pendingUpdates: Int = 0, limaRunning: Int = 0, limaTotal: Int = 0, screenSharingEnabled: Bool? = nil,
                 remoteLoginEnabled: Bool? = nil, primaryIPv4: String? = nil, chip: String? = nil, modelIdentifier: String? = nil,
@@ -99,6 +101,8 @@ public struct Machine: Codable, Sendable, Hashable, Identifiable {
     public var disks: [DiskUsage]?
     /// Latest heartbeat's disk I/O rates (nil from older agents, Windows, or right after a hub restart).
     public var diskIO: DiskIO?
+    /// Latest heartbeat's temperatures and fans (nil where none are readable, from older agents, or right after a hub restart).
+    public var thermal: Thermal?
     /// Latest heartbeat's cumulative interface counters (two of them make rates).
     public var net: NetCounters?
     public var summary: MachineSummary

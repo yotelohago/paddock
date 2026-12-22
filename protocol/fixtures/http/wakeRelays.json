@@ -1,0 +1,28 @@
+{
+  "targets": [
+    {
+      "interface": "en0",
+      "mac": "a4:fc:14:00:00:02",
+      "ipv4": "192.0.2.31",
+      "primary": true
+    }
+  ],
+  "relays": [
+    {
+      "machineId": "01JEKY000000000000000MAC01",
+      "name": "mini-01",
+      "interface": "en0",
+      "address": "192.0.2.21/24",
+      "broadcast": "192.0.2.255",
+      "sameSubnet": true
+    },
+    {
+      "machineId": "01JEKY000000000000000LNX01",
+      "name": "web-01",
+      "interface": "eth0",
+      "address": "198.51.100.10/24",
+      "broadcast": "198.51.100.255",
+      "sameSubnet": false
+    }
+  ]
+}

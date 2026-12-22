@@ -224,9 +224,82 @@
     },
     "diskIO": {
       "$ref": "#/$defs/diskIO"
+    },
+    "thermal": {
+      "$ref": "#/$defs/thermal"
     }
   },
   "$defs": {
+    "thermal": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "temperatures (degrees Celsius) and fans the OS exposes without extra permissions (macOS: SMC; Linux: hwmon and thermal zones); omitted where none are readable (most VMs and containers, Windows) and by older agents",
+      "properties": {
+        "cpuTemp": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 200,
+          "description": "the hottest CPU sensor"
+        },
+        "gpuTemp": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 200,
+          "description": "the hottest GPU sensor"
+        },
+        "sensors": {
+          "type": "array",
+          "maxItems": 48,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "celsius"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "celsius": {
+                "type": "number",
+                "minimum": -40,
+                "maximum": 200
+              }
+            }
+          }
+        },
+        "fans": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "rpm"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "rpm": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minRpm": {
+                "type": "number",
+                "minimum": 0
+              },
+              "maxRpm": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
     "cpuUsage": {
       "type": "object",
       "additionalProperties": false,

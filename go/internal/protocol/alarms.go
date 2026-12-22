@@ -19,6 +19,7 @@ const (
 	MetricDiskFreeGB      = "diskFreeGB"      // free space on the system disk, GB (10^9 bytes)
 	MetricPendingUpdates  = "pendingUpdates"  // number of pending software updates
 	MetricService         = "service"         // 1 while the rule's service is in one of the rule's states, else 0
+	MetricTemperature     = "temperature"     // the hottest CPU sensor, degrees Celsius (heartbeat thermal.cpuTemp)
 )
 
 // AlarmMetricInfo bounds each metric's threshold and says which comparisons make sense.
@@ -37,6 +38,7 @@ var AlarmMetrics = map[string]AlarmMetricInfo{
 	MetricService:         {Min: 1, Max: 1, Ops: []string{">="}},
 	MetricFileAge:         {Min: 60, Max: 30 * 24 * 3600, Ops: []string{">"}},
 	MetricPort:            {Min: 1, Max: 1, Ops: []string{">="}},
+	MetricTemperature:     {Min: 30, Max: 130, Ops: []string{">", ">="}},
 }
 
 const (

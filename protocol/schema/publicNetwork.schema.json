@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "publicNetwork.schema.json",
+  "title": "Public address and approximate location (opt-in)",
+  "description": "Collected only while the hub setting publicIPLookup is on: the agent asks the geolocation service named in `source` (ipapi.co, no account or key) over HTTPS, once over IPv4 and once over IPv6, at most every 6 hours. Absent while the setting is off. Values are what that service reports: approximate, usually the network provider's location.",
+  "type": "object",
+  "required": [
+    "checkedAt",
+    "source"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "ipv4": {
+      "type": "string",
+      "description": "the public IPv4 address the service saw"
+    },
+    "ipv6": {
+      "type": "string",
+      "description": "the public IPv6 address the service saw (absent without IPv6 connectivity)"
+    },
+    "city": {
+      "type": "string"
+    },
+    "region": {
+      "type": "string"
+    },
+    "country": {
+      "type": "string",
+      "description": "country name"
+    },
+    "countryCode": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$",
+      "description": "ISO 3166-1 alpha-2"
+    },
+    "latitude": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+    },
+    "longitude": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+    },
+    "asn": {
+      "type": "string",
+      "description": "autonomous system, e.g. AS64496"
+    },
+    "org": {
+      "type": "string",
+      "description": "network provider (ISP) name"
+    },
+    "timezone": {
+      "type": "string",
+      "description": "IANA time zone, e.g. Europe/Madrid"
+    },
+    "checkedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "when the last lookup answered"
+    },
+    "source": {
+      "type": "string",
+      "description": "the service asked (host name)"
+    },
+    "error": {
+      "type": "string",
+      "description": "the last lookup failed (the other fields are from the previous answer)"
+    }
+  }
+}

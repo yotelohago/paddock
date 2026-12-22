@@ -87,6 +87,8 @@ final class FixtureTests: XCTestCase {
             case "vaultFile": try assertRoundTrip(try decode(VaultFile.self, data, url), data, url)
             case "updateAgentArgs": try assertRoundTrip(try decode(UpdateAgentArgs.self, data, url), data, url)
             case "agentInstall": try assertRoundTrip(try decode(AgentInstall.self, data, url), data, url)
+            case "wakeOnLanArgs": try assertRoundTrip(try decode(WakeOnLanArgs.self, data, url), data, url)
+            case "wakeRelays": try assertRoundTrip(try decode(WakeRelays.self, data, url), data, url)
             case "proposalRejection": try assertRoundTrip(try decode(ProposalRejection.self, data, url), data, url)
             case let name: XCTFail("no Swift type for http fixture \(name ?? "?")")
             }
@@ -156,5 +158,22 @@ final class FixtureTests: XCTestCase {
         default:
             return path
         }
+    }
+}
+
+final class NetHWTests: XCTestCase {
+    func testMACValidation() {
+        XCTAssertEqual(WakeOnLan.normalizedMAC("A4-FC-14-00-00-02"), "a4:fc:14:00:00:02")
+        XCTAssertEqual(WakeOnLan.normalizedMAC(" 02:00:5e:10:00:01 "), "02:00:5e:10:00:01")
+        for bad in ["", "a4:fc:14:00:00", "a4:fc-14:00:00:02", "zz:fc:14:00:00:02", "00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff", "01:00:5e:00:00:01"] {
+            XCTAssertNil(WakeOnLan.normalizedMAC(bad), bad)
+            XCTAssertNotNil(WakeOnLan.macProblem(bad), bad)
+        }
+    }
+
+    func testPlaceText() {
+        let p = PublicNetwork(city: "Springfield", region: "Springfield", country: "Exampleland", checkedAt: .now)
+        XCTAssertEqual(p.placeText, "Springfield, Exampleland")
+        XCTAssertNil(PublicNetwork(checkedAt: .now).placeText)
     }
 }

@@ -8,6 +8,10 @@
     "services"
   ],
   "properties": {
+    "publicIP": {
+      "type": "boolean",
+      "description": "look up the public IP address and approximate location (hub setting publicIPLookup); absent or false: don't, and drop what an earlier lookup found"
+    },
     "services": {
       "type": "array",
       "maxItems": 200,

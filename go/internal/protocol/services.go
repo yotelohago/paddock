@@ -63,6 +63,9 @@ type WatchService struct {
 
 // Watch is the TypeWatch payload.
 type Watch struct {
+	// PublicIP: look up the public IP and location (hub setting
+	// PublicIPLookup); false: don't, and drop what an earlier lookup found.
+	PublicIP bool           `json:"publicIP,omitempty"`
 	Services []WatchService `json:"services"`
 	Files    []WatchFile    `json:"files,omitempty"`
 	Ports    []WatchPort    `json:"ports,omitempty"`

@@ -99,6 +99,8 @@ type Heartbeat struct {
 	// DiskIO: local disk I/O rates since the previous heartbeat (nil on the
 	// first one, where the OS doesn't report it, and from older agents).
 	DiskIO *DiskIO `json:"diskIO,omitempty"`
+	// Thermal: temperatures and fans (nil where none are readable and from older agents).
+	Thermal *Thermal `json:"thermal,omitempty"`
 }
 
 // DiskIO: bytes and operations per second over whole physical disks.
@@ -213,6 +215,9 @@ type Interface struct {
 	IsTailscale bool     `json:"isTailscale,omitempty"`
 	// Primary: the default route goes out through this interface.
 	Primary bool `json:"primary,omitempty"`
+	// IPv4CIDRs: the IPv4 addresses with their prefix length (192.0.2.21/24),
+	// for subnets and broadcast addresses (Wake-on-LAN); nil from older agents.
+	IPv4CIDRs []string `json:"ipv4Cidrs,omitempty"`
 }
 
 // Virtualization describes how a system runs (SPEC §16.2).
@@ -267,6 +272,7 @@ type Inventory struct {
 	Disks                    []Disk           `json:"disks,omitempty"`
 	NetworkMounts            []NetworkMount   `json:"networkMounts,omitempty"`
 	Interfaces               []Interface      `json:"interfaces,omitempty"`
+	PublicNetwork            *PublicNetwork   `json:"publicNetwork,omitempty"` // only while the hub setting PublicIPLookup is on
 	SoftwareUpdates          []SoftwareUpdate `json:"softwareUpdates,omitempty"`
 	SoftwareUpdatesCheckedAt *time.Time       `json:"softwareUpdatesCheckedAt,omitempty"`
 	FileVault                *bool            `json:"fileVault,omitempty"`
@@ -561,6 +567,10 @@ type HubSettings struct {
 	// VaultRequestNotifications: tell the notification channels when a
 	// device asks for vault access. nil (older apps, older settings files) = on.
 	VaultRequestNotifications *bool `json:"vaultRequestNotifications,omitempty"`
+	// PublicIPLookup: agents look up their public IP and approximate location
+	// with a third-party service (ipapi.co). Off by default: agents then
+	// contact nothing but the hub.
+	PublicIPLookup bool `json:"publicIPLookup,omitempty"`
 }
 
 // NotifiesVaultRequests: the setting with its default (on).
@@ -680,6 +690,7 @@ type Machine struct {
 	Disks  []DiskUsage  `json:"disks,omitempty"`
 	// DiskIO: the latest heartbeat's disk I/O rates (hub memory).
 	DiskIO  *DiskIO        `json:"diskIO,omitempty"`
+	Thermal *Thermal       `json:"thermal,omitempty"` // the latest heartbeat's temperatures and fans (hub memory)
 	Summary MachineSummary `json:"summary"`
 }
 
@@ -708,6 +719,9 @@ type MachineSummary struct {
 	// AgentInstall: how the agent is installed and whether it can update
 	// itself (from its inventory; absent for older agents).
 	AgentInstall *AgentInstall `json:"agentInstall,omitempty"`
+	// PublicNetwork: public IP and approximate location (from its inventory;
+	// only while the hub setting PublicIPLookup is on).
+	PublicNetwork *PublicNetwork `json:"publicNetwork,omitempty"`
 }
 
 type MachineDetail struct {

@@ -61,12 +61,13 @@
         "resetConfig",
         "installSSHKey",
         "killProcess",
-        "updateAgent"
+        "updateAgent",
+        "wakeOnLan"
       ]
     },
     "args": {
       "type": "object",
-      "description": "kind-specific (SPEC \u00a76): shell {script, shell?}; installUpdates {labels?, all?, restart?}; reboot/shutdown {delaySec?}; limaCtl {action, vm}; setConfig {patch}; killProcess {pid, startedAt? (unix seconds: refused if the PID now belongs to another process), signal? term|kill}; updateAgent {version, url, sha256, artifact} (updateAgentArgs.schema.json)"
+      "description": "kind-specific (SPEC \u00a76): shell {script, shell?}; installUpdates {labels?, all?, restart?}; reboot/shutdown {delaySec?}; limaCtl {action, vm}; setConfig {patch}; killProcess {pid, startedAt? (unix seconds: refused if the PID now belongs to another process), signal? term|kill}; updateAgent {version, url, sha256, artifact} (updateAgentArgs.schema.json); wakeOnLan {mac, broadcast, port?} (wakeOnLanArgs.schema.json)"
     },
     "runAs": {
       "type": "string",
@@ -102,6 +103,25 @@
         "properties": {
           "args": {
             "$ref": "updateAgentArgs.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "wakeOnLan"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "wakeOnLanArgs.schema.json"
           }
         }
       }

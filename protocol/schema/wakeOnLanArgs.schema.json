@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wakeOnLanArgs.schema.json",
+  "title": "args of a signed wakeOnLan command",
+  "description": "The agent that receives it (a relay on the sleeping machine's network) sends one Wake-on-LAN magic packet: 6 bytes 0xFF, then the MAC 16 times, as a UDP datagram to the broadcast address. It refuses an invalid MAC, a port other than 7 or 9, and a broadcast address that is neither 255.255.255.255 nor the broadcast of one of its own IPv4 subnets. Read-only agents refuse every command.",
+  "type": "object",
+  "required": [
+    "mac",
+    "broadcast"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "mac": {
+      "type": "string",
+      "pattern": "^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$",
+      "description": "the machine to wake, aa:bb:cc:dd:ee:ff (or with -)"
+    },
+    "broadcast": {
+      "type": "string",
+      "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){3}$",
+      "description": "255.255.255.255 or the directed broadcast of one of the relay's subnets"
+    },
+    "port": {
+      "enum": [
+        7,
+        9
+      ],
+      "default": 9
+    }
+  }
+}

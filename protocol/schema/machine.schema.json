@@ -331,6 +331,10 @@
         "agentInstall": {
           "$ref": "agentInstall.schema.json",
           "description": "how the agent is installed and whether it can update itself (absent: older agent)"
+        },
+        "publicNetwork": {
+          "$ref": "publicNetwork.schema.json",
+          "description": "public IP and approximate location from its inventory (only while the hub setting publicIPLookup is on)"
         }
       }
     },
@@ -458,6 +462,10 @@
     "diskIO": {
       "$ref": "heartbeat.schema.json#/$defs/diskIO",
       "description": "the latest heartbeat's disk I/O rates (hub memory)"
+    },
+    "thermal": {
+      "$ref": "heartbeat.schema.json#/$defs/thermal",
+      "description": "the latest heartbeat's temperatures and fans (hub memory)"
     },
     "net": {
       "$ref": "heartbeat.schema.json#/properties/net",

@@ -278,6 +278,8 @@ public struct Heartbeat: Codable, Sendable, Hashable {
     public var disks: [DiskUsage]?
     /// Disk I/O rates since the previous heartbeat; nil on the first one, on Windows and from older agents.
     public var diskIO: DiskIO?
+    /// Temperatures and fans; nil where none are readable and from older agents.
+    public var thermal: Thermal?
     public init(seq: Int64, sampledAt: Date, uptimeSec: Int64, idleSeconds: Int64, consoleUser: String?, load1: Double, memoryPressure: MemoryPressure, diskFreeBytes: Int64, services: [ServiceState]? = nil) {
         self.seq = seq; self.sampledAt = sampledAt; self.uptimeSec = uptimeSec; self.idleSeconds = idleSeconds; self.consoleUser = consoleUser
         self.load1 = load1; self.memoryPressure = memoryPressure; self.diskFreeBytes = diskFreeBytes; self.services = services
@@ -303,6 +305,7 @@ public struct Heartbeat: Codable, Sendable, Hashable {
         try c.encodeIfPresent(memory, forKey: .memory)
         try c.encodeIfPresent(disks, forKey: .disks)
         try c.encodeIfPresent(diskIO, forKey: .diskIO)
+        try c.encodeIfPresent(thermal, forKey: .thermal)
     }
 }
 
@@ -402,6 +405,8 @@ public struct NetworkInterface: Codable, Sendable, Hashable {
     public var isTailscale: Bool?
     /// The default route goes out through this interface.
     public var primary: Bool?
+    /// The IPv4 addresses with their prefix length (192.0.2.21/24); nil from older agents.
+    public var ipv4Cidrs: [String]?
 }
 
 public struct SoftwareUpdate: Codable, Sendable, Hashable {
@@ -447,6 +452,8 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var disks: [Disk]?
     public var networkMounts: [NetworkMount]?
     public var interfaces: [NetworkInterface]?
+    /// Public IP and approximate location; only while the hub setting publicIPLookup is on.
+    public var publicNetwork: PublicNetwork?
     public var softwareUpdates: [SoftwareUpdate]?
     public var softwareUpdatesCheckedAt: Date?
     public var fileVault: Bool?

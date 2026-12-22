@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "wakeRelays.schema.json",
+  "title": "GET /api/v1/wake-relays?machineId=… | ?ip=… (Wake-on-LAN)",
+  "description": "What the hub knows for waking a machine: its MAC addresses (machineId only, from its inventory) and the agents that can send the magic packet. Relays are online, not read-only, understand wakeOnLan, and are not the machine itself; those with an address in the target's IPv4 subnet come first (sameSubnet), the others follow with their primary subnet's broadcast for the user to pick.",
+  "type": "object",
+  "required": [
+    "targets",
+    "relays"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "interface",
+          "mac"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "interface": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "ipv4": {
+            "type": "string",
+            "description": "an address the interface had (to match relays' subnets)"
+          },
+          "primary": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "relays": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "name",
+          "interface",
+          "address",
+          "broadcast",
+          "sameSubnet"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "description": "the relay's address with prefix, e.g. 192.0.2.20/24"
+          },
+          "broadcast": {
+            "type": "string"
+          },
+          "sameSubnet": {
+            "type": "boolean",
+            "description": "the address's subnet holds one of the target's addresses"
+          }
+        }
+      }
+    }
+  }
+}

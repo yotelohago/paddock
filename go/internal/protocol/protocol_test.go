@@ -190,6 +190,10 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &UpdateAgentArgs{}
 			case "agentInstall":
 				v = &AgentInstall{}
+			case "wakeOnLanArgs":
+				v = &WakeOnLanArgs{}
+			case "wakeRelays":
+				v = &WakeRelays{}
 			default:
 				t.Fatalf("no Go type for http fixture %q", name)
 			}

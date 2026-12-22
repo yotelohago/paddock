@@ -20,7 +20,7 @@ public struct Target: Codable, Sendable, Hashable {
 }
 
 public enum CommandKind: String, Codable, Sendable, CaseIterable {
-    case shell, refreshInventory, checkUpdates, installUpdates, reboot, shutdown, lockScreen, limaCtl, setConfig, resetConfig, installSSHKey, killProcess, updateAgent
+    case shell, refreshInventory, checkUpdates, installUpdates, reboot, shutdown, lockScreen, limaCtl, setConfig, resetConfig, installSSHKey, killProcess, updateAgent, wakeOnLan
 }
 
 public struct BatchPayload: Codable, Sendable, Hashable {
@@ -178,6 +178,9 @@ public struct HubSettings: Codable, Sendable, Hashable {
     /// Notify the hub's channels when a device asks for vault access (nil: on).
     public var vaultRequestNotifications: Bool?
     public var notifiesVaultRequests: Bool { vaultRequestNotifications ?? true }
+    /// Agents look up their public IP and location with ipapi.co (nil: off).
+    public var publicIPLookup: Bool?
+    public var looksUpPublicIP: Bool { publicIPLookup ?? false }
     public init(unresponsiveAfterSec: Int, offlineAfterSec: Int, disconnectGraceSec: Int, commandRetentionDays: Int = 0, auditRetentionDays: Int = 0) {
         self.unresponsiveAfterSec = unresponsiveAfterSec; self.offlineAfterSec = offlineAfterSec; self.disconnectGraceSec = disconnectGraceSec
         self.commandRetentionDays = commandRetentionDays; self.auditRetentionDays = auditRetentionDays
@@ -191,6 +194,7 @@ public struct HubSettings: Codable, Sendable, Hashable {
         commandRetentionDays = try c.decodeIfPresent(Int.self, forKey: .commandRetentionDays) ?? 0
         auditRetentionDays = try c.decodeIfPresent(Int.self, forKey: .auditRetentionDays) ?? 0
         vaultRequestNotifications = try c.decodeIfPresent(Bool.self, forKey: .vaultRequestNotifications)
+        publicIPLookup = try c.decodeIfPresent(Bool.self, forKey: .publicIPLookup)
     }
 }
 

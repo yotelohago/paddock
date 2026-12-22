@@ -12,13 +12,15 @@ public enum AlarmMetric: String, CaseIterable, Sendable {
     case fileAge
     /// Nothing answers on a local TCP port (target = port).
     case port
+    /// The hottest CPU sensor is above the threshold (degrees Celsius).
+    case temperature
 
     /// Comparisons that make sense for the metric (the hub enforces the same list).
     public var ops: [String] {
         switch self {
         case .offline, .memoryPressure, .service, .port: [">="]
         case .fileAge: [">"]
-        case .loadPerCore, .pendingUpdates: [">", ">="]
+        case .loadPerCore, .pendingUpdates, .temperature: [">", ">="]
         case .diskFreePercent, .diskFreeGB: ["<", "<="]
         }
     }
@@ -32,6 +34,7 @@ public enum AlarmMetric: String, CaseIterable, Sendable {
         case .diskFreePercent: 0...100
         case .diskFreeGB: 0...1_000_000
         case .pendingUpdates: 0...10_000
+        case .temperature: 30...130
         }
     }
 }
