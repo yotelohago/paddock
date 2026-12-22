@@ -39,7 +39,7 @@ func TestWakeTargets(t *testing.T) {
 		{Name: "en0", IPv4: []string{"192.0.2.31"}, MAC: ptrS("a4:fc:14:00:00:02"), Primary: true},
 		{Name: "utun4", IPv4: []string{"100.64.0.1"}, IsTailscale: true},
 		{Name: "bridge0", IPv4: []string{}, MAC: ptrS("00:00:00:00:00:00")}, // not a card
-		{Name: "en2", IPv4: []string{}, MAC: ptrS("a4:fc:14:00:00:02")},      // same card twice
+		{Name: "en2", IPv4: []string{}, MAC: ptrS("a4:fc:14:00:00:02")},     // same card twice
 	})
 	if len(ts) != 2 || ts[0].MAC != "a4:fc:14:00:00:02" || ts[0].IPv4 != "192.0.2.31" || ts[1].MAC != "a4:fc:14:00:00:09" {
 		t.Fatalf("%+v", ts)

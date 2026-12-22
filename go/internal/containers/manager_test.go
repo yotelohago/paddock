@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -191,7 +192,9 @@ func TestManagerOverviewLogsAndActions(t *testing.T) {
 		t.Fatalf("run: %v %q", err, out)
 	}
 	// Compose: the project's directory (from its labels) is gone in this test.
-	if _, err := run(`{"engine":"docker","action":"composeUp","project":"shop"}`); err == nil || !strings.Contains(err.Error(), "isn't there anymore") {
+	// (On Windows the label's Unix path isn't absolute: refused before the stat.)
+	if _, err := run(`{"engine":"docker","action":"composeUp","project":"shop"}`); err == nil ||
+		!(strings.Contains(err.Error(), "isn't there anymore") || runtime.GOOS == "windows" && strings.Contains(err.Error(), "doesn't say where it lives")) {
 		t.Fatalf("compose: %v", err)
 	}
 	if !strings.Contains(d.query["filters"], "com.docker.compose.project=shop") {
