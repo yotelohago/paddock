@@ -621,13 +621,17 @@ func (s *SQLite) RollupHours(ctx context.Context, from time.Time) error {
 		ON CONFLICT(machine_id, hour) DO UPDATE SET rx_bytes = excluded.rx_bytes, tx_bytes = excluded.tx_bytes, secs = excluded.secs`, f); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO metric_hours(machine_id, hour, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO metric_hours(machine_id, hour, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk,
+			io_n, io_read, io_write, io_ops_n, io_read_ops, io_write_ops)
 		SELECT machine_id, minute - minute % 3600000, SUM(cpu_n), SUM(cpu), SUM(user), SUM(system), SUM(iowait_n), SUM(iowait), SUM(steal_n), SUM(steal),
-			SUM(mem_n), SUM(mem), SUM(cache_n), SUM(cache), SUM(disk_n), SUM(disk)
+			SUM(mem_n), SUM(mem), SUM(cache_n), SUM(cache), SUM(disk_n), SUM(disk),
+			SUM(io_n), SUM(io_read), SUM(io_write), SUM(io_ops_n), SUM(io_read_ops), SUM(io_write_ops)
 		FROM metric_minutes WHERE minute >= ? GROUP BY machine_id, minute - minute % 3600000
 		ON CONFLICT(machine_id, hour) DO UPDATE SET cpu_n = excluded.cpu_n, cpu = excluded.cpu, user = excluded.user, system = excluded.system,
 			iowait_n = excluded.iowait_n, iowait = excluded.iowait, steal_n = excluded.steal_n, steal = excluded.steal,
-			mem_n = excluded.mem_n, mem = excluded.mem, cache_n = excluded.cache_n, cache = excluded.cache, disk_n = excluded.disk_n, disk = excluded.disk`, f); err != nil {
+			mem_n = excluded.mem_n, mem = excluded.mem, cache_n = excluded.cache_n, cache = excluded.cache, disk_n = excluded.disk_n, disk = excluded.disk,
+			io_n = excluded.io_n, io_read = excluded.io_read, io_write = excluded.io_write,
+			io_ops_n = excluded.io_ops_n, io_read_ops = excluded.io_read_ops, io_write_ops = excluded.io_write_ops`, f); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -666,16 +670,20 @@ func (s *SQLite) PruneHours(ctx context.Context, before time.Time) error {
 }
 
 func (s *SQLite) AddMetricMinute(ctx context.Context, m MetricMinute) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO metric_minutes(machine_id, minute, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO metric_minutes(machine_id, minute, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk,
+			io_n, io_read, io_write, io_ops_n, io_read_ops, io_write_ops)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(machine_id, minute) DO UPDATE SET
 			cpu_n = cpu_n + excluded.cpu_n, cpu = cpu + excluded.cpu, user = user + excluded.user, system = system + excluded.system,
 			iowait_n = iowait_n + excluded.iowait_n, iowait = iowait + excluded.iowait,
 			steal_n = steal_n + excluded.steal_n, steal = steal + excluded.steal,
 			mem_n = mem_n + excluded.mem_n, mem = mem + excluded.mem,
 			cache_n = cache_n + excluded.cache_n, cache = cache + excluded.cache,
-			disk_n = disk_n + excluded.disk_n, disk = disk + excluded.disk`,
-		m.MachineID, ms(m.Minute), m.CPUN, m.CPU, m.User, m.System, m.IOWaitN, m.IOWait, m.StealN, m.Steal, m.MemN, m.Mem, m.CacheN, m.Cache, m.DiskN, m.Disk)
+			disk_n = disk_n + excluded.disk_n, disk = disk + excluded.disk,
+			io_n = io_n + excluded.io_n, io_read = io_read + excluded.io_read, io_write = io_write + excluded.io_write,
+			io_ops_n = io_ops_n + excluded.io_ops_n, io_read_ops = io_read_ops + excluded.io_read_ops, io_write_ops = io_write_ops + excluded.io_write_ops`,
+		m.MachineID, ms(m.Minute), m.CPUN, m.CPU, m.User, m.System, m.IOWaitN, m.IOWait, m.StealN, m.Steal, m.MemN, m.Mem, m.CacheN, m.Cache, m.DiskN, m.Disk,
+		m.ION, m.IORead, m.IOWrite, m.IOOpsN, m.IOReadOps, m.IOWriteOps)
 	return err
 }
 
@@ -685,7 +693,8 @@ func (s *SQLite) ListMetricMinutes(ctx context.Context, machineID string, from, 
 
 // listMetrics reads metric_minutes or metric_hours (fixed names, never input).
 func (s *SQLite) listMetrics(ctx context.Context, table, col, machineID string, from, to time.Time) ([]MetricMinute, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+col+`, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk
+	rows, err := s.db.QueryContext(ctx, `SELECT `+col+`, cpu_n, cpu, user, system, iowait_n, iowait, steal_n, steal, mem_n, mem, cache_n, cache, disk_n, disk,
+			io_n, io_read, io_write, io_ops_n, io_read_ops, io_write_ops
 		FROM `+table+` WHERE machine_id = ? AND `+col+` >= ? AND `+col+` <= ? ORDER BY `+col, machineID, ms(from), ms(to))
 	if err != nil {
 		return nil, err
@@ -696,7 +705,7 @@ func (s *SQLite) listMetrics(ctx context.Context, table, col, machineID string, 
 		r := MetricMinute{MachineID: machineID}
 		var m int64
 		if err := rows.Scan(&m, &r.CPUN, &r.CPU, &r.User, &r.System, &r.IOWaitN, &r.IOWait, &r.StealN, &r.Steal, &r.MemN, &r.Mem,
-			&r.CacheN, &r.Cache, &r.DiskN, &r.Disk); err != nil {
+			&r.CacheN, &r.Cache, &r.DiskN, &r.Disk, &r.ION, &r.IORead, &r.IOWrite, &r.IOOpsN, &r.IOReadOps, &r.IOWriteOps); err != nil {
 			return nil, err
 		}
 		r.Minute = time.UnixMilli(m).UTC()

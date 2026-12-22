@@ -37,7 +37,8 @@ others weren't (`unavailable`: offline, no such machine, no Paddock agent).
 ## History
 
 The hub keeps, per machine and minute, the averages of CPU (with user, system,
-I/O wait and steal), memory, cache and system-disk usage, and the bytes moved,
+I/O wait and steal), memory, cache and system-disk usage, disk I/O (bytes and
+operations per second), and the bytes moved,
 for 30 days like the other samples. Every 5 minutes it rolls them up per hour;
 the hourly rows are kept for a year.
 

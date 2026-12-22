@@ -135,6 +135,12 @@ type MetricMinute struct {
 	Cache             float64
 	DiskN             int
 	Disk              float64
+	// Disk I/O rates (per second): bytes, and operations (counted apart,
+	// as an OS may report bytes without operations).
+	ION                   int
+	IORead, IOWrite       float64
+	IOOpsN                int
+	IOReadOps, IOWriteOps float64
 }
 
 // TrafficMinute: bytes a machine moved during one minute (SPEC §22), over

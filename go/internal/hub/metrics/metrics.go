@@ -1,10 +1,12 @@
-// Package metrics keeps each machine's CPU, memory and system-disk usage
-// per minute (SPEC §29) from its heartbeats, and serves it as history.
+// Package metrics keeps each machine's CPU, memory, system-disk usage and
+// disk I/O per minute (SPEC §29) from its heartbeats, and serves it as
+// history. Live mode's fast heartbeats just add more samples to a minute.
 package metrics
 
 import (
 	"context"
 	"log/slog"
+	"math"
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/hub/store"
@@ -102,8 +104,17 @@ func Row(machineID string, at time.Time, hb protocol.Heartbeat) (store.MetricMin
 		used := max(d.TotalBytes-d.FreeBytes, 0)
 		m.DiskN, m.Disk = 1, float64(used)*100/float64(d.TotalBytes)
 	}
-	return m, m.CPUN+m.MemN+m.DiskN > 0
+	if io := hb.DiskIO; io != nil && finite(io.ReadBytesPerSec) && finite(io.WriteBytesPerSec) {
+		m.ION, m.IORead, m.IOWrite = 1, io.ReadBytesPerSec, io.WriteBytesPerSec
+		if io.ReadOpsPerSec != nil && io.WriteOpsPerSec != nil && finite(*io.ReadOpsPerSec) && finite(*io.WriteOpsPerSec) {
+			m.IOOpsN, m.IOReadOps, m.IOWriteOps = 1, *io.ReadOpsPerSec, *io.WriteOpsPerSec
+		}
+	}
+	return m, m.CPUN+m.MemN+m.DiskN+m.ION > 0
 }
+
+// finite: a usable rate (an agent bug must not poison a minute's sum).
+func finite(v float64) bool { return v >= 0 && !math.IsInf(v, 0) && !math.IsNaN(v) }
 
 func pct(a, b uint64) float64 { return min(100, float64(a)*100/float64(b)) }
 
@@ -170,6 +181,8 @@ func Average(rows []store.MetricMinute, step time.Duration) []protocol.MetricsPo
 		p.CPU, p.User, p.System = avg(acc.CPU, acc.CPUN), avg(acc.User, acc.CPUN), avg(acc.System, acc.CPUN)
 		p.IOWait, p.Steal = avg(acc.IOWait, acc.IOWaitN), avg(acc.Steal, acc.StealN)
 		p.Memory, p.Cache, p.Disk = avg(acc.Mem, acc.MemN), avg(acc.Cache, acc.CacheN), avg(acc.Disk, acc.DiskN)
+		p.DiskRead, p.DiskWrite = avg(acc.IORead, acc.ION), avg(acc.IOWrite, acc.ION)
+		p.DiskReadOps, p.DiskWriteOps = avg(acc.IOReadOps, acc.IOOpsN), avg(acc.IOWriteOps, acc.IOOpsN)
 		out = append(out, p)
 	}
 	for _, r := range rows {
@@ -192,6 +205,12 @@ func Average(rows []store.MetricMinute, step time.Duration) []protocol.MetricsPo
 		acc.Cache += r.Cache
 		acc.DiskN += r.DiskN
 		acc.Disk += r.Disk
+		acc.ION += r.ION
+		acc.IORead += r.IORead
+		acc.IOWrite += r.IOWrite
+		acc.IOOpsN += r.IOOpsN
+		acc.IOReadOps += r.IOReadOps
+		acc.IOWriteOps += r.IOWriteOps
 	}
 	flush()
 	return out

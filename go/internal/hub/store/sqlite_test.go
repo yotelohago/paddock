@@ -200,10 +200,14 @@ func TestMigrationSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pretend the database is one migration behind (undo the newest,
-	// migration 15), then reopen: it's copied first.
+	// migration 16), then reopen: it's copied first.
 	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
-	if _, err := s.db.ExecContext(ctx, `DROP TABLE traffic_hours; DROP TABLE metric_hours`); err != nil {
-		t.Fatal(err)
+	for _, table := range []string{"metric_minutes", "metric_hours"} {
+		for _, col := range []string{"io_n", "io_read", "io_write", "io_ops_n", "io_read_ops", "io_write_ops"} {
+			if _, err := s.db.ExecContext(ctx, `ALTER TABLE `+table+` DROP COLUMN `+col); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	s.Close()
 	s, err = OpenSQLite(ctx, path)
@@ -264,7 +268,8 @@ func TestMetricMinutesAddUpAndPrune(t *testing.T) {
 	t0 := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1", HardwareUUID: "MM-1", Hostname: "m1", AgentToken: TokenRecord{ID: "mm1", Salt: []byte{}, Hash: []byte{}}, Now: t0})
 	for _, cpu := range []float64{10, 30} {
-		if err := s.AddMetricMinute(ctx, MetricMinute{MachineID: "m1", Minute: t0, CPUN: 1, CPU: cpu, MemN: 1, Mem: 50}); err != nil {
+		if err := s.AddMetricMinute(ctx, MetricMinute{MachineID: "m1", Minute: t0, CPUN: 1, CPU: cpu, MemN: 1, Mem: 50,
+			ION: 1, IORead: cpu * 100, IOWrite: 7, IOOpsN: 1, IOReadOps: 2, IOWriteOps: 3}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -272,6 +277,9 @@ func TestMetricMinutesAddUpAndPrune(t *testing.T) {
 	rows, _ := s.ListMetricMinutes(ctx, "m1", t0.Add(-50*24*time.Hour), t0)
 	if len(rows) != 2 || rows[1].CPUN != 2 || rows[1].CPU != 40 || rows[1].MemN != 2 {
 		t.Fatalf("%+v", rows)
+	}
+	if r := rows[1]; r.ION != 2 || r.IORead != 4000 || r.IOWrite != 14 || r.IOOpsN != 2 || r.IOReadOps != 4 || r.IOWriteOps != 6 || rows[0].ION != 0 {
+		t.Fatalf("disk I/O sums: %+v", rows)
 	}
 	if err := s.PruneSamples(ctx, t0.Add(-30*24*time.Hour)); err != nil {
 		t.Fatal(err)
@@ -293,7 +301,7 @@ func TestRollupHours(t *testing.T) {
 	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1", HardwareUUID: "RH-1", Hostname: "m1", AgentToken: TokenRecord{ID: "rh1", Salt: []byte{}, Hash: []byte{}}, Now: t0})
 	for i := 0; i < 3; i++ { // 10:00, 10:20, 10:40 in one hour; 11:00 in the next
 		at := t0.Add(time.Duration(i) * 20 * time.Minute)
-		s.AddMetricMinute(ctx, MetricMinute{MachineID: "m1", Minute: at, CPUN: 1, CPU: float64(10 * (i + 1)), MemN: 1, Mem: 50})
+		s.AddMetricMinute(ctx, MetricMinute{MachineID: "m1", Minute: at, CPUN: 1, CPU: float64(10 * (i + 1)), MemN: 1, Mem: 50, ION: 1, IORead: 100, IOWrite: 200})
 		s.AddTrafficMinutes(ctx, []TrafficMinute{{MachineID: "m1", Minute: at, RxBytes: 600, TxBytes: 60, Secs: 60}})
 	}
 	s.AddMetricMinute(ctx, MetricMinute{MachineID: "m1", Minute: t0.Add(time.Hour), CPUN: 1, CPU: 99})
@@ -305,7 +313,8 @@ func TestRollupHours(t *testing.T) {
 		t.Fatal(err)
 	}
 	mh, _ := s.ListMetricHours(ctx, "m1", t0.Add(-time.Hour), t0.Add(2*time.Hour))
-	if len(mh) != 2 || mh[0].CPUN != 3 || mh[0].CPU != 60 || mh[0].MemN != 3 || mh[1].CPU != 99 || !mh[0].Minute.Equal(t0) {
+	if len(mh) != 2 || mh[0].CPUN != 3 || mh[0].CPU != 60 || mh[0].MemN != 3 || mh[1].CPU != 99 || !mh[0].Minute.Equal(t0) ||
+		mh[0].ION != 3 || mh[0].IORead != 300 || mh[0].IOWrite != 600 || mh[1].ION != 0 {
 		t.Fatalf("%+v", mh)
 	}
 	th, _ := s.ListTrafficHours(ctx, "m1", t0, t0.Add(time.Hour))

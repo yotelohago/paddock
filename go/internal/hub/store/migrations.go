@@ -424,4 +424,23 @@ CREATE TABLE metric_hours (
 	PRIMARY KEY (machine_id, hour)
 );
 `,
+	// 16: disk I/O history (needs approval): the heartbeats' disk I/O rates
+	// (bytes and operations per second, summed over physical disks) kept
+	// with the other per-minute metrics and their hourly rollup, as sums and
+	// counts like the rest (average = sum / count; count 0 = not reported).
+	// Additive: existing rows read as "not reported".
+	`
+ALTER TABLE metric_minutes ADD COLUMN io_n INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE metric_minutes ADD COLUMN io_read REAL NOT NULL DEFAULT 0;
+ALTER TABLE metric_minutes ADD COLUMN io_write REAL NOT NULL DEFAULT 0;
+ALTER TABLE metric_minutes ADD COLUMN io_ops_n INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE metric_minutes ADD COLUMN io_read_ops REAL NOT NULL DEFAULT 0;
+ALTER TABLE metric_minutes ADD COLUMN io_write_ops REAL NOT NULL DEFAULT 0;
+ALTER TABLE metric_hours ADD COLUMN io_n INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE metric_hours ADD COLUMN io_read REAL NOT NULL DEFAULT 0;
+ALTER TABLE metric_hours ADD COLUMN io_write REAL NOT NULL DEFAULT 0;
+ALTER TABLE metric_hours ADD COLUMN io_ops_n INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE metric_hours ADD COLUMN io_read_ops REAL NOT NULL DEFAULT 0;
+ALTER TABLE metric_hours ADD COLUMN io_write_ops REAL NOT NULL DEFAULT 0;
+`,
 }
