@@ -40,6 +40,7 @@ func (l Loader) Decorate(v *protocol.Machine) {
 		s := l.Services.Get(v.ID)
 		v.Services, v.Files, v.Ports = s.Services, s.Files, s.Ports
 		v.CPU, v.Memory, v.Net = s.CPU, s.Memory, s.Net
+		v.Load5, v.Load15, v.DiskIO = s.Load5, s.Load15, s.DiskIO
 		if len(s.Disks) > 0 {
 			v.Disks = s.Disks
 		}

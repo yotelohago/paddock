@@ -29,6 +29,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/config"
 	"github.com/yotelohago/paddock/go/internal/hub/discovery"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
+	"github.com/yotelohago/paddock/go/internal/hub/live"
 	"github.com/yotelohago/paddock/go/internal/hub/loadtest"
 	"github.com/yotelohago/paddock/go/internal/hub/mcp"
 	"github.com/yotelohago/paddock/go/internal/hub/metrics"
@@ -195,6 +196,10 @@ func Run(ctx context.Context, cfg config.Config) error {
 	trafficMgr := &traffic.Manager{Send: agents.Send, Connected: agents.Connected, Bus: bus, Now: clk.Now}
 	srv.Traffic = trafficMgr
 	go trafficMgr.Run(ctx)
+	// Live mode: fast heartbeats while an app shows a machine's detail.
+	liveMgr := &live.Manager{Send: agents.Send, Connected: agents.Connected, Now: clk.Now}
+	srv.Live = liveMgr
+	go liveMgr.Run(ctx)
 	// Load-test recordings (SPEC §23) hold their own watches and keep the samples.
 	recorder := &loadtest.Recorder{Store: st, Traffic: trafficMgr, Bus: bus, Now: clk.Now,
 		NewID: func() string { return protocol.NewULID(clk.Now()) }}

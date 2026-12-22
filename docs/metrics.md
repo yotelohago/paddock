@@ -9,9 +9,30 @@ tools on it (no vnstat, no sysstat).
 | `cpu` | Share of all CPU time since the previous heartbeat, in percent: `usedPercent` plus the states the OS reports | user, system, nice, idle | user, system, nice, iowait, irq (incl. softirq), steal, idle | user, system, idle |
 | `memory` | `totalBytes`, `usedBytes` (as the OS's own monitor counts it), `cachedBytes`, `freeBytes`, swap | app + wired + compressed; cached files | total − MemAvailable; Cached + Buffers + SReclaimable | in use; page file as swap |
 | `disks` | Local filesystems, the system disk first as `/` (never network mounts) | `/` and `/Volumes/*` | real filesystems from /proc/mounts | fixed drives |
+| `load1`, `load5`, `load15` | Load averages over 1, 5 and 15 minutes | getloadavg | /proc/loadavg | `load1` only: an estimate from CPU busy time; no `load5`/`load15` |
+| `diskIO` | Disk I/O since the previous heartbeat: `readBytesPerSec`, `writeBytesPerSec`, `readOpsPerSec`, `writeOpsPerSec`, summed over whole physical disks | IOKit block storage drivers (what iostat reads; disk images skipped) | /proc/diskstats, whole disks only (no partitions, loop, RAM, zram, device-mapper or md devices, which would count I/O twice) | not reported yet |
 
-The first heartbeat after the agent starts has no `cpu` (there's no previous
-reading to compare with). Older agents send none of these fields.
+The first heartbeat after the agent starts has no `cpu` and no `diskIO`
+(they're rates since the previous reading). Older agents send none of these
+fields (and only `load1`).
+
+## Live mode
+
+While an app shows a machine's detail it asks for live mode:
+`POST /api/v1/live/watch` with `{"machineIds": [...], "intervalSec": 2}`
+(admin token; `intervalSec` 2–5, default 2), repeated every 20 seconds while
+the detail is open; an empty list stops. The hub keeps one lease per admin for
+30 seconds and tells each watched agent (`liveHeartbeat`, renewed every
+10 seconds) to send heartbeats at the shortest interval any viewer asked for;
+when the last lease lapses or is dropped, the agent goes back to its configured
+interval. The agent also falls back by itself 30 seconds after the hub's last
+renewal, so a lost connection can't leave it fast.
+
+Live heartbeats are ordinary heartbeats: history averages them into the same
+minute, status only gets fresher, and alarms are evaluated on their own
+schedule. Agents older than this feature ignore the request and keep their
+interval; the response lists the machines that were asked (`watching`) and why
+others weren't (`unavailable`: offline, no such machine, no Paddock agent).
 
 ## History
 

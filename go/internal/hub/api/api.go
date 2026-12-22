@@ -30,6 +30,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/backup"
 	"github.com/yotelohago/paddock/go/internal/hub/commands"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
+	"github.com/yotelohago/paddock/go/internal/hub/live"
 	"github.com/yotelohago/paddock/go/internal/hub/loadtest"
 	"github.com/yotelohago/paddock/go/internal/hub/metrics"
 	"github.com/yotelohago/paddock/go/internal/hub/notify"
@@ -70,6 +71,8 @@ type Server struct {
 	Notify *notify.Service
 	// Traffic: live traffic watches (nil in some tests).
 	Traffic *traffic.Manager
+	// Live: fast heartbeats while an app shows a machine (nil in some tests).
+	Live *live.Manager
 	// TrafficHistory: per-minute traffic from heartbeat counters (nil in some tests).
 	TrafficHistory *traffic.Aggregator
 	// MetricsHistory: per-minute CPU/memory/disk from heartbeats (SPEC §29; nil in some tests).

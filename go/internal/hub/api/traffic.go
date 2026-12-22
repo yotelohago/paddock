@@ -15,6 +15,7 @@ import (
 // Live traffic and traffic history (SPEC §22).
 func (s *Server) trafficRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/traffic/watch", s.admin(s.watchTraffic))
+	mux.Handle("POST /api/v1/live/watch", s.admin(s.watchLive))
 	mux.Handle("GET /api/v1/machines/{id}/traffic", s.admin(s.trafficHistory))
 	mux.Handle("GET /api/v1/machines/{id}/metrics", s.admin(s.metricsHistory))
 }
@@ -67,7 +68,30 @@ func (s *Server) watchTraffic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	admin, _ := s.Admin.Authenticate(r)
-	unknown := func(id string) string {
+	writeJSON(w, http.StatusOK, s.Traffic.Watch(admin, req, s.agentlessReason(r)))
+}
+
+// watchLive: fast heartbeats for the machines whose detail an app shows.
+func (s *Server) watchLive(w http.ResponseWriter, r *http.Request) {
+	if s.Live == nil {
+		writeError(w, http.StatusNotFound, "live mode isn't available on this hub")
+		return
+	}
+	var req protocol.LiveWatchRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := req.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	admin, _ := s.Admin.Authenticate(r)
+	writeJSON(w, http.StatusOK, s.Live.Watch(admin, req, s.agentlessReason(r)))
+}
+
+// agentlessReason says why a machine can't be asked anything live ("" when it can).
+func (s *Server) agentlessReason(r *http.Request) func(id string) string {
+	return func(id string) string {
 		if strings.HasPrefix(id, "aws:") {
 			return "no Paddock agent"
 		}
@@ -76,7 +100,6 @@ func (s *Server) watchTraffic(w http.ResponseWriter, r *http.Request) {
 		}
 		return ""
 	}
-	writeJSON(w, http.StatusOK, s.Traffic.Watch(admin, req, unknown))
 }
 
 func (s *Server) trafficHistory(w http.ResponseWriter, r *http.Request) {

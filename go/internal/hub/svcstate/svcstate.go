@@ -27,6 +27,9 @@ type Snapshot struct {
 	Memory *protocol.MemoryUsage
 	Disks  []protocol.DiskUsage
 	Net    *protocol.NetCounters
+	// Load5, Load15 and DiskIO: the latest heartbeat's (nil from older agents).
+	Load5, Load15 *float64
+	DiskIO        *protocol.DiskIO
 }
 
 // Update replaces a machine's watched states from a heartbeat.
@@ -36,7 +39,8 @@ func (t *Tracker) Update(machineID string, hb protocol.Heartbeat) {
 	if t.m == nil {
 		t.m = map[string]Snapshot{}
 	}
-	if len(hb.Services)+len(hb.Files)+len(hb.Ports)+len(hb.Disks) == 0 && hb.CPU == nil && hb.Memory == nil && hb.Net == nil {
+	if len(hb.Services)+len(hb.Files)+len(hb.Ports)+len(hb.Disks) == 0 && hb.CPU == nil && hb.Memory == nil && hb.Net == nil &&
+		hb.Load5 == nil && hb.Load15 == nil && hb.DiskIO == nil {
 		delete(t.m, machineID)
 		return
 	}
@@ -53,6 +57,18 @@ func (t *Tracker) Update(machineID string, hb protocol.Heartbeat) {
 	if hb.Memory != nil {
 		m := *hb.Memory
 		s.Memory = &m
+	}
+	if hb.Load5 != nil {
+		v := *hb.Load5
+		s.Load5 = &v
+	}
+	if hb.Load15 != nil {
+		v := *hb.Load15
+		s.Load15 = &v
+	}
+	if hb.DiskIO != nil {
+		d := *hb.DiskIO
+		s.DiskIO = &d
 	}
 	if hb.Net != nil {
 		n := protocol.NetCounters{Interfaces: append([]protocol.InterfaceCounters(nil), hb.Net.Interfaces...)}
@@ -80,6 +96,9 @@ func (t *Tracker) Get(machineID string) Snapshot {
 		Memory:   s.Memory,
 		Disks:    append([]protocol.DiskUsage(nil), s.Disks...),
 		Net:      s.Net, // replaced, never mutated in place
+		Load5:    s.Load5,
+		Load15:   s.Load15,
+		DiskIO:   s.DiskIO,
 	}
 }
 
