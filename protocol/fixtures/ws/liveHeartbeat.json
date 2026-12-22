@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "liveHeartbeat",
+  "id": "01JEKZ0000000000000000HW01",
+  "ts": "2026-12-21T20:00:01Z",
+  "payload": {
+    "seconds": 30,
+    "intervalSec": 2
+  }
+}

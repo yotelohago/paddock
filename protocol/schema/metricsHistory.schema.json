@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "metricsHistory.schema.json",
   "title": "GET /api/v1/machines/{id}/metrics?hours=N (1\u20138760): CPU, memory and system-disk usage over time (SPEC \u00a729)",
-  "description": "Averages per step (stepSec: 1 min up to 6 h, 5 min up to 24 h, 15 min up to 3 days, 30 min up to 7 days, 2 h up to 30 days, 1 day up to a year). Percent of the whole machine; a field is absent when the agent didn't report it in that step. Steps with no heartbeat are absent (gaps).",
+  "description": "Averages per step (stepSec: 1 min up to 6 h, 5 min up to 24 h, 15 min up to 3 days, 30 min up to 7 days, 2 h up to 30 days, 1 day up to a year). Percent of the whole machine (disk I/O fields: per-second rates); a field is absent when the agent didn't report it in that step. Steps with no heartbeat are absent (gaps).",
   "type": "object",
   "required": [
     "machineId",
@@ -76,6 +76,26 @@
             "type": "number",
             "minimum": 0,
             "maximum": 100
+          },
+          "diskRead": {
+            "type": "number",
+            "minimum": 0,
+            "description": "local disk I/O, bytes read per second"
+          },
+          "diskWrite": {
+            "type": "number",
+            "minimum": 0,
+            "description": "local disk I/O, bytes written per second"
+          },
+          "diskReadOps": {
+            "type": "number",
+            "minimum": 0,
+            "description": "local disk I/O, read operations per second"
+          },
+          "diskWriteOps": {
+            "type": "number",
+            "minimum": 0,
+            "description": "local disk I/O, write operations per second"
           }
         }
       }

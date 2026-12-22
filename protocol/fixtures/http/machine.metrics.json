@@ -21,6 +21,8 @@
   "agentVersion": "0.1.0",
   "uptimeSec": 567870,
   "load1": 1.37,
+  "load5": 1.12,
+  "load15": 0.94,
   "memoryPressure": "normal",
   "diskFreeBytes": 312456789012,
   "lastPowerEvent": "didWake",
@@ -95,5 +97,11 @@
         "txPackets": 2800000
       }
     ]
+  },
+  "diskIO": {
+    "readBytesPerSec": 1843200.5,
+    "writeBytesPerSec": 524288,
+    "readOpsPerSec": 112.4,
+    "writeOpsPerSec": 38
   }
 }

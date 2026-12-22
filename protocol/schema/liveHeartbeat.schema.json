@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "liveHeartbeat.schema.json",
+  "title": "liveHeartbeat (hub -> agent): send heartbeats every `intervalSec` for `seconds` (0 stops), then go back to the configured interval",
+  "description": "Live mode: an app has the machine's detail open. The hub renews it every 10 s while any app's lease lasts. Agents that don't know this type ignore it.",
+  "type": "object",
+  "required": [
+    "seconds",
+    "intervalSec"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 300
+    },
+    "intervalSec": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 5
+    }
+  }
+}

@@ -12,7 +12,7 @@ public struct MetricsHistory: Codable, Sendable, Hashable {
     }
 }
 
-/// Averages over one step, in percent; nil when not reported.
+/// Averages over one step, in percent (disk I/O: per second); nil when not reported.
 public struct MetricsPoint: Codable, Sendable, Hashable {
     public var at: Date
     public var cpu: Double?
@@ -23,9 +23,16 @@ public struct MetricsPoint: Codable, Sendable, Hashable {
     public var memory: Double?
     public var cache: Double?
     public var disk: Double?
+    /// Local disk I/O per second: bytes and operations.
+    public var diskRead: Double?
+    public var diskWrite: Double?
+    public var diskReadOps: Double?
+    public var diskWriteOps: Double?
     public init(at: Date, cpu: Double? = nil, user: Double? = nil, system: Double? = nil, iowait: Double? = nil, steal: Double? = nil,
-                memory: Double? = nil, cache: Double? = nil, disk: Double? = nil) {
+                memory: Double? = nil, cache: Double? = nil, disk: Double? = nil,
+                diskRead: Double? = nil, diskWrite: Double? = nil, diskReadOps: Double? = nil, diskWriteOps: Double? = nil) {
         self.at = at; self.cpu = cpu; self.user = user; self.system = system; self.iowait = iowait; self.steal = steal
         self.memory = memory; self.cache = cache; self.disk = disk
+        self.diskRead = diskRead; self.diskWrite = diskWrite; self.diskReadOps = diskReadOps; self.diskWriteOps = diskWriteOps
     }
 }

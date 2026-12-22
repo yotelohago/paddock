@@ -42,6 +42,16 @@
       "type": "number",
       "minimum": 0
     },
+    "load5": {
+      "type": "number",
+      "minimum": 0,
+      "description": "5-minute load average; omitted where the OS has none (Windows) and by older agents"
+    },
+    "load15": {
+      "type": "number",
+      "minimum": 0,
+      "description": "15-minute load average; omitted like load5"
+    },
     "memoryPressure": {
       "enum": [
         "normal",
@@ -211,6 +221,9 @@
         "$ref": "#/$defs/diskUsage"
       },
       "description": "local disks (never network mounts), the system disk first"
+    },
+    "diskIO": {
+      "$ref": "#/$defs/diskIO"
     }
   },
   "$defs": {
@@ -320,6 +333,33 @@
         },
         "freeBytes": {
           "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diskIO": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "readBytesPerSec",
+        "writeBytesPerSec"
+      ],
+      "description": "local disk I/O since the previous heartbeat, summed over whole physical disks (no partitions, loop, RAM or device-mapper devices); omitted on the first heartbeat after start, where the OS doesn't report it (Windows) and by older agents",
+      "properties": {
+        "readBytesPerSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "writeBytesPerSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "readOpsPerSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "writeOpsPerSec": {
+          "type": "number",
           "minimum": 0
         }
       }

@@ -71,6 +71,9 @@ public struct Machine: Codable, Sendable, Hashable, Identifiable {
     public var agentVersion: String?
     public var uptimeSec: Int64?
     public var load1: Double?
+    /// 5- and 15-minute load averages (hub memory); nil on Windows and from older agents.
+    public var load5: Double?
+    public var load15: Double?
     public var memoryPressure: MemoryPressure?
     public var diskFreeBytes: Int64?
     public var lastPowerEvent: PowerEvent?
@@ -94,6 +97,8 @@ public struct Machine: Codable, Sendable, Hashable, Identifiable {
     public var cpu: CPUUsage?
     public var memory: MemoryUsage?
     public var disks: [DiskUsage]?
+    /// Latest heartbeat's disk I/O rates (nil from older agents, Windows, or right after a hub restart).
+    public var diskIO: DiskIO?
     /// Latest heartbeat's cumulative interface counters (two of them make rates).
     public var net: NetCounters?
     public var summary: MachineSummary
@@ -136,6 +141,18 @@ public struct CPUUsage: Codable, Sendable, Hashable {
                 irq: Double? = nil, steal: Double? = nil, idle: Double? = nil) {
         self.usedPercent = usedPercent; self.user = user; self.system = system; self.nice = nice
         self.iowait = iowait; self.irq = irq; self.steal = steal; self.idle = idle
+    }
+}
+
+/// Disk I/O per second over whole physical disks.
+public struct DiskIO: Codable, Sendable, Hashable {
+    public var readBytesPerSec: Double
+    public var writeBytesPerSec: Double
+    public var readOpsPerSec: Double?
+    public var writeOpsPerSec: Double?
+    public init(readBytesPerSec: Double, writeBytesPerSec: Double, readOpsPerSec: Double? = nil, writeOpsPerSec: Double? = nil) {
+        self.readBytesPerSec = readBytesPerSec; self.writeBytesPerSec = writeBytesPerSec
+        self.readOpsPerSec = readOpsPerSec; self.writeOpsPerSec = writeOpsPerSec
     }
 }
 

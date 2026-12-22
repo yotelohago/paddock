@@ -74,14 +74,17 @@ type Hello struct {
 }
 
 type Heartbeat struct {
-	Seq            int64     `json:"seq"`
-	SampledAt      time.Time `json:"sampledAt"`
-	UptimeSec      int64     `json:"uptimeSec"`
-	IdleSeconds    int64     `json:"idleSeconds"`
-	ConsoleUser    *string   `json:"consoleUser"`
-	Load1          float64   `json:"load1"`
-	MemoryPressure string    `json:"memoryPressure"`
-	DiskFreeBytes  int64     `json:"diskFreeBytes"`
+	Seq         int64     `json:"seq"`
+	SampledAt   time.Time `json:"sampledAt"`
+	UptimeSec   int64     `json:"uptimeSec"`
+	IdleSeconds int64     `json:"idleSeconds"`
+	ConsoleUser *string   `json:"consoleUser"`
+	Load1       float64   `json:"load1"`
+	// Load5, Load15: nil where the OS has no load average (Windows) and from older agents.
+	Load5          *float64 `json:"load5,omitempty"`
+	Load15         *float64 `json:"load15,omitempty"`
+	MemoryPressure string   `json:"memoryPressure"`
+	DiskFreeBytes  int64    `json:"diskFreeBytes"`
 	// Services the hub asked to watch (TypeWatch); omitted when none.
 	Services []ServiceState `json:"services,omitempty"`
 	Files    []FileState    `json:"files,omitempty"`
@@ -93,6 +96,17 @@ type Heartbeat struct {
 	CPU    *CPUUsage    `json:"cpu,omitempty"`
 	Memory *MemoryUsage `json:"memory,omitempty"`
 	Disks  []DiskUsage  `json:"disks,omitempty"`
+	// DiskIO: local disk I/O rates since the previous heartbeat (nil on the
+	// first one, where the OS doesn't report it, and from older agents).
+	DiskIO *DiskIO `json:"diskIO,omitempty"`
+}
+
+// DiskIO: bytes and operations per second over whole physical disks.
+type DiskIO struct {
+	ReadBytesPerSec  float64  `json:"readBytesPerSec"`
+	WriteBytesPerSec float64  `json:"writeBytesPerSec"`
+	ReadOpsPerSec    *float64 `json:"readOpsPerSec,omitempty"`
+	WriteOpsPerSec   *float64 `json:"writeOpsPerSec,omitempty"`
 }
 
 // CPUUsage: percent of all CPU time (every core). Fields the OS doesn't
@@ -637,6 +651,8 @@ type Machine struct {
 	AgentVersion       *string    `json:"agentVersion,omitempty"`
 	UptimeSec          *int64     `json:"uptimeSec,omitempty"`
 	Load1              *float64   `json:"load1,omitempty"`
+	Load5              *float64   `json:"load5,omitempty"`
+	Load15             *float64   `json:"load15,omitempty"`
 	MemoryPressure     *string    `json:"memoryPressure,omitempty"`
 	DiskFreeBytes      *int64     `json:"diskFreeBytes,omitempty"`
 	LastPowerEvent     *string    `json:"lastPowerEvent,omitempty"`
@@ -659,9 +675,11 @@ type Machine struct {
 	// Net: the latest heartbeat's cumulative interface counters (hub memory).
 	Net *NetCounters `json:"net,omitempty"`
 	// CPU, Memory, Disks: the latest heartbeat's (hub memory, like Services).
-	CPU     *CPUUsage      `json:"cpu,omitempty"`
-	Memory  *MemoryUsage   `json:"memory,omitempty"`
-	Disks   []DiskUsage    `json:"disks,omitempty"`
+	CPU    *CPUUsage    `json:"cpu,omitempty"`
+	Memory *MemoryUsage `json:"memory,omitempty"`
+	Disks  []DiskUsage  `json:"disks,omitempty"`
+	// DiskIO: the latest heartbeat's disk I/O rates (hub memory).
+	DiskIO  *DiskIO        `json:"diskIO,omitempty"`
 	Summary MachineSummary `json:"summary"`
 }
 
@@ -789,6 +807,8 @@ func PayloadFor(typ string) any {
 		return &AdminKeysUpdate{}
 	case TypeWatch:
 		return &Watch{}
+	case TypeLiveHeartbeat:
+		return &LiveHeartbeat{}
 	case TypeTrafficWatch:
 		return &TrafficWatch{}
 	case TypeTrafficSample:

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "liveWatchResponse.schema.json",
+  "title": "POST /api/v1/live/watch response",
+  "description": "watching: connected machines that were asked (an agent too old to know liveHeartbeat keeps its usual interval: apps see that from the heartbeats); unavailable: why the others won't.",
+  "type": "object",
+  "required": [
+    "watching",
+    "unavailable",
+    "seconds",
+    "intervalSec"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "watching": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "unavailable": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "seconds": {
+      "type": "integer"
+    },
+    "intervalSec": {
+      "type": "integer"
+    }
+  }
+}

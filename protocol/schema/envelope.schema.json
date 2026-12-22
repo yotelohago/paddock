@@ -50,7 +50,8 @@
         "machine.traffic",
         "loadtest.changed",
         "processListRequest",
-        "processList"
+        "processList",
+        "liveHeartbeat"
       ]
     },
     "id": {

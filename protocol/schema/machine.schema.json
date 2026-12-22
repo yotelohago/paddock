@@ -130,6 +130,18 @@
         "null"
       ]
     },
+    "load5": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "load15": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
     "memoryPressure": {
       "enum": [
         "normal",
@@ -442,6 +454,10 @@
       "items": {
         "$ref": "heartbeat.schema.json#/$defs/diskUsage"
       }
+    },
+    "diskIO": {
+      "$ref": "heartbeat.schema.json#/$defs/diskIO",
+      "description": "the latest heartbeat's disk I/O rates (hub memory)"
     },
     "net": {
       "$ref": "heartbeat.schema.json#/properties/net",

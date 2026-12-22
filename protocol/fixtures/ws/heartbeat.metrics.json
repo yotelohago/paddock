@@ -10,6 +10,8 @@
     "idleSeconds": 12,
     "consoleUser": "alex",
     "load1": 1.37,
+    "load5": 1.12,
+    "load15": 0.94,
     "memoryPressure": "normal",
     "diskFreeBytes": 312456789012,
     "cpu": {
@@ -43,6 +45,12 @@
         "totalBytes": 1000204886016,
         "freeBytes": 890000000000
       }
-    ]
+    ],
+    "diskIO": {
+      "readBytesPerSec": 1843200.5,
+      "writeBytesPerSec": 524288,
+      "readOpsPerSec": 112.4,
+      "writeOpsPerSec": 38
+    }
   }
 }

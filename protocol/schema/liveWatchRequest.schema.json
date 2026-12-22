@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "liveWatchRequest.schema.json",
+  "title": "POST /api/v1/live/watch: fast heartbeats for these machines for 30 s (the app repeats it every 20 s while their detail is open); an empty list stops this admin's watch",
+  "type": "object",
+  "required": [
+    "machineIds"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "machineIds": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "string"
+      }
+    },
+    "intervalSec": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 5,
+      "description": "heartbeat interval wanted; default 2. With several viewers the shortest wins."
+    }
+  }
+}

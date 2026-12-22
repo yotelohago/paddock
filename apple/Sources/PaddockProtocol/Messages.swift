@@ -38,6 +38,7 @@ public enum MessageType {
     public static let vaultChanged = "vault.changed"
     // live traffic (SPEC §22)
     public static let trafficWatch = "trafficWatch"
+    public static let liveHeartbeat = "liveHeartbeat"
     public static let trafficSample = "trafficSample"
     public static let processListRequest = "processListRequest"
     public static let processList = "processList"
@@ -76,6 +77,7 @@ public enum Message: Sendable, Hashable {
     case adminDevicesChanged(AdminDevices)
     case vaultChanged(VaultChanged)
     case trafficWatch(TrafficWatch)
+    case liveHeartbeat(LiveHeartbeat)
     case trafficSample(TrafficSample)
     case processListRequest(ProcessListRequest)
     case processList(ProcessList)
@@ -130,6 +132,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .adminDevicesChanged: MessageType.adminDevicesChanged
         case .vaultChanged: MessageType.vaultChanged
         case .trafficWatch: MessageType.trafficWatch
+        case .liveHeartbeat: MessageType.liveHeartbeat
         case .trafficSample: MessageType.trafficSample
         case .processListRequest: MessageType.processListRequest
         case .processList: MessageType.processList
@@ -175,6 +178,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.adminDevicesChanged: message = .adminDevicesChanged(try p(AdminDevices.self))
         case MessageType.vaultChanged: message = .vaultChanged(try p(VaultChanged.self))
         case MessageType.trafficWatch: message = .trafficWatch(try p(TrafficWatch.self))
+        case MessageType.liveHeartbeat: message = .liveHeartbeat(try p(LiveHeartbeat.self))
         case MessageType.trafficSample: message = .trafficSample(try p(TrafficSample.self))
         case MessageType.processListRequest: message = .processListRequest(try p(ProcessListRequest.self))
         case MessageType.processList: message = .processList(try p(ProcessList.self))
@@ -218,6 +222,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .adminDevicesChanged(let x): try c.encode(x, forKey: .payload)
         case .vaultChanged(let x): try c.encode(x, forKey: .payload)
         case .trafficWatch(let x): try c.encode(x, forKey: .payload)
+        case .liveHeartbeat(let x): try c.encode(x, forKey: .payload)
         case .trafficSample(let x): try c.encode(x, forKey: .payload)
         case .processListRequest(let x): try c.encode(x, forKey: .payload)
         case .processList(let x): try c.encode(x, forKey: .payload)
@@ -258,6 +263,9 @@ public struct Heartbeat: Codable, Sendable, Hashable {
     public var idleSeconds: Int64
     public var consoleUser: String?
     public var load1: Double
+    /// 5- and 15-minute load averages; nil on Windows and from older agents.
+    public var load5: Double?
+    public var load15: Double?
     public var memoryPressure: MemoryPressure
     public var diskFreeBytes: Int64
     public var services: [ServiceState]?
@@ -268,6 +276,8 @@ public struct Heartbeat: Codable, Sendable, Hashable {
     public var cpu: CPUUsage?
     public var memory: MemoryUsage?
     public var disks: [DiskUsage]?
+    /// Disk I/O rates since the previous heartbeat; nil on the first one, on Windows and from older agents.
+    public var diskIO: DiskIO?
     public init(seq: Int64, sampledAt: Date, uptimeSec: Int64, idleSeconds: Int64, consoleUser: String?, load1: Double, memoryPressure: MemoryPressure, diskFreeBytes: Int64, services: [ServiceState]? = nil) {
         self.seq = seq; self.sampledAt = sampledAt; self.uptimeSec = uptimeSec; self.idleSeconds = idleSeconds; self.consoleUser = consoleUser
         self.load1 = load1; self.memoryPressure = memoryPressure; self.diskFreeBytes = diskFreeBytes; self.services = services
@@ -281,6 +291,8 @@ public struct Heartbeat: Codable, Sendable, Hashable {
         try c.encode(idleSeconds, forKey: .idleSeconds)
         try c.encode(consoleUser, forKey: .consoleUser)
         try c.encode(load1, forKey: .load1)
+        try c.encodeIfPresent(load5, forKey: .load5)
+        try c.encodeIfPresent(load15, forKey: .load15)
         try c.encode(memoryPressure, forKey: .memoryPressure)
         try c.encode(diskFreeBytes, forKey: .diskFreeBytes)
         try c.encodeIfPresent(services, forKey: .services)
@@ -290,6 +302,7 @@ public struct Heartbeat: Codable, Sendable, Hashable {
         try c.encodeIfPresent(cpu, forKey: .cpu)
         try c.encodeIfPresent(memory, forKey: .memory)
         try c.encodeIfPresent(disks, forKey: .disks)
+        try c.encodeIfPresent(diskIO, forKey: .diskIO)
     }
 }
 

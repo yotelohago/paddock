@@ -21,12 +21,18 @@
       "steal": 0.0,
       "memory": 49.3,
       "cache": 12.5,
-      "disk": 10.4
+      "disk": 10.4,
+      "diskRead": 204800.0,
+      "diskWrite": 1048576.5,
+      "diskReadOps": 12.5,
+      "diskWriteOps": 80.0
     },
     {
       "at": "2026-12-20T10:03:00Z",
       "memory": 50.1,
-      "disk": 10.5
+      "disk": 10.5,
+      "diskRead": 0.0,
+      "diskWrite": 4096.0
     }
   ]
 }
