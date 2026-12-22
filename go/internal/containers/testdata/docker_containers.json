@@ -1,0 +1,186 @@
+[
+ {
+  "Id": "f03e53491aa626435e1c7362ec15c58275a2e3989c48b4f66089b2e2eba0f256",
+  "Names": [
+   "/shop-worker-1"
+  ],
+  "Image": "alpine:3.21",
+  "ImageID": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+  "Command": "sleep 100000",
+  "Created": 1797785596,
+  "Ports": [],
+  "Labels": {
+   "com.docker.compose.config-hash": "2cb811e2b05023a9cbf589b993cb8215c426e3dc14c8b109824e55a53d69b603",
+   "com.docker.compose.container-number": "1",
+   "com.docker.compose.depends_on": "",
+   "com.docker.compose.image": "sha256:e77b401c86e6d0651b12ca45dea812bdf6ffca3b6e16662b7c116180e56ec9f7",
+   "com.docker.compose.oneoff": "False",
+   "com.docker.compose.project": "shop",
+   "com.docker.compose.project.config_files": "/tmp/shop/compose.yaml",
+   "com.docker.compose.project.working_dir": "/tmp/shop",
+   "com.docker.compose.service": "worker",
+   "com.docker.compose.version": "5.8.1"
+  },
+  "State": "running",
+  "Status": "Up 18 seconds",
+  "HostConfig": {
+   "NetworkMode": "shop_default"
+  },
+  "NetworkSettings": {
+   "Networks": {
+    "shop_default": {
+     "IPAMConfig": null,
+     "Links": null,
+     "Aliases": null,
+     "DriverOpts": null,
+     "GwPriority": 0,
+     "NetworkID": "99dde76c8dbe4159e98724197f13137b69629fbd2eaecbdcb5500daae48720f5",
+     "EndpointID": "ce3264fb0dcc7f8f93aec3b6c54ad555d2e731debf37ab8d0c4ef3bee4d2b12c",
+     "Gateway": "192.0.2.1",
+     "IPAddress": "192.0.2.2",
+     "MacAddress": "02:42:c0:00:02:02",
+     "IPPrefixLen": 16,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "DNSNames": null
+    }
+   }
+  },
+  "Mounts": []
+ },
+ {
+  "Id": "d0b4a5967e089cd28370bf5feaeb0f3790e5e4367a9b3fe67b2d1d88445f1853",
+  "Names": [
+   "/shop-web-1"
+  ],
+  "Image": "alpine:3.21",
+  "ImageID": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+  "Command": "sh -c 'while true; do echo hello from web; sleep 2; done'",
+  "Created": 1797785596,
+  "Ports": [
+   {
+    "IP": "0.0.0.0",
+    "PrivatePort": 80,
+    "PublicPort": 18080,
+    "Type": "tcp"
+   },
+   {
+    "IP": "::",
+    "PrivatePort": 80,
+    "PublicPort": 18080,
+    "Type": "tcp"
+   }
+  ],
+  "Labels": {
+   "com.docker.compose.config-hash": "59de0e3e749e868ccb73dd1af85c154e76a7330c525484f2f5c7fed794ce8a11",
+   "com.docker.compose.container-number": "1",
+   "com.docker.compose.depends_on": "",
+   "com.docker.compose.image": "sha256:e77b401c86e6d0651b12ca45dea812bdf6ffca3b6e16662b7c116180e56ec9f7",
+   "com.docker.compose.oneoff": "False",
+   "com.docker.compose.project": "shop",
+   "com.docker.compose.project.config_files": "/tmp/shop/compose.yaml",
+   "com.docker.compose.project.working_dir": "/tmp/shop",
+   "com.docker.compose.service": "web",
+   "com.docker.compose.version": "5.8.1"
+  },
+  "State": "running",
+  "Status": "Up 18 seconds",
+  "HostConfig": {
+   "NetworkMode": "shop_default"
+  },
+  "NetworkSettings": {
+   "Networks": {
+    "shop_default": {
+     "IPAMConfig": null,
+     "Links": null,
+     "Aliases": null,
+     "DriverOpts": null,
+     "GwPriority": 0,
+     "NetworkID": "99dde76c8dbe4159e98724197f13137b69629fbd2eaecbdcb5500daae48720f5",
+     "EndpointID": "c4de746bc9dd94b2b42ab05a61d91c63a761fb97cc7cad3ffe0c8f0a6e47a685",
+     "Gateway": "192.0.2.1",
+     "IPAddress": "192.0.2.3",
+     "MacAddress": "02:42:c0:00:02:02",
+     "IPPrefixLen": 16,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "DNSNames": null
+    }
+   }
+  },
+  "Mounts": [
+   {
+    "Type": "volume",
+    "Name": "shop_data",
+    "Source": "/var/lib/docker/volumes/shop_data/_data",
+    "Destination": "/data",
+    "Driver": "local",
+    "Mode": "rw",
+    "RW": true,
+    "Propagation": ""
+   }
+  ]
+ },
+ {
+  "Id": "f6bcf7b52bbfc64d5ba230aaa337eeceec5253626bf6811cb8fe0af24f99d225",
+  "Names": [
+   "/lab-alpine"
+  ],
+  "Image": "docker.io/library/alpine:3.21",
+  "ImageID": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+  "Command": "/usr/bin/paddock agent run",
+  "Created": 1796763492,
+  "Ports": [],
+  "Labels": {},
+  "State": "running",
+  "Status": "Up 29 hours",
+  "HostConfig": {
+   "NetworkMode": "bridge"
+  },
+  "NetworkSettings": {
+   "Networks": {
+    "bridge": {
+     "IPAMConfig": null,
+     "Links": null,
+     "Aliases": null,
+     "DriverOpts": null,
+     "GwPriority": 0,
+     "NetworkID": "081a04b52e480a2089fe2ea4dce1363072262c629d02dccba4355aa0637bd349",
+     "EndpointID": "1719111e095aaf70f5700b946629e75adac10502faca60a9c5a8757d57fc87ec",
+     "Gateway": "203.0.113.1",
+     "IPAddress": "203.0.113.3",
+     "MacAddress": "02:42:c0:00:02:02",
+     "IPPrefixLen": 16,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "DNSNames": null
+    }
+   }
+  },
+  "Mounts": [
+   {
+    "Type": "volume",
+    "Name": "lab-alpine-etc",
+    "Source": "/var/lib/docker/volumes/lab-alpine-etc/_data",
+    "Destination": "/etc/paddock",
+    "Driver": "local",
+    "Mode": "z",
+    "RW": true,
+    "Propagation": ""
+   },
+   {
+    "Type": "volume",
+    "Name": "lab-alpine-state",
+    "Source": "/var/lib/docker/volumes/lab-alpine-state/_data",
+    "Destination": "/var/lib/paddock",
+    "Driver": "local",
+    "Mode": "z",
+    "RW": true,
+    "Propagation": ""
+   }
+  ]
+ }
+]

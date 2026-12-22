@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/agent"
+	"github.com/yotelohago/paddock/go/internal/containers"
 	"github.com/yotelohago/paddock/go/internal/hub/auth"
 	"github.com/yotelohago/paddock/go/internal/hub/config"
 	"github.com/yotelohago/paddock/go/internal/hub/server"
@@ -427,7 +428,8 @@ func agentCollect(ctx context.Context, args []string) error {
 	}
 	cfg, _ := agent.LoadConfig(paths.ConfigFile)
 	p := platform.New()
-	inv := agent.CollectInventory(ctx, p.Collectors(platform.Options{LimaUser: cfg.LimaUser, BrewUser: cfg.BrewUser}))
+	collectors := append(p.Collectors(platform.Options{LimaUser: cfg.LimaUser, BrewUser: cfg.BrewUser}), agent.ContainerCollector(containers.NewManager(nil)))
+	inv := agent.CollectInventory(ctx, collectors)
 	sample, _ := p.Sample(ctx)
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")

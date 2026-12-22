@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yotelohago/paddock/go/internal/containers"
 	"github.com/yotelohago/paddock/go/internal/platform"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 	"github.com/yotelohago/paddock/go/internal/tlspin"
@@ -77,6 +78,9 @@ type Agent struct {
 	procMu    sync.Mutex
 	procPrev  *procReading
 
+	// containers: Docker and Podman engines (nil: unavailable, e.g. tests).
+	containers *containers.Manager
+
 	replay *replayCache
 	run    *runner
 	runCtx context.Context // agent lifetime: commands survive reconnects
@@ -125,6 +129,8 @@ func New(cfg Config, paths Paths, p platform.Platform, log *slog.Logger) (*Agent
 		readProcs:   platform.Processes,
 	}
 	a.run = newRunner(a)
+	a.containers = containers.NewManager(log)
+	a.collectors = append(a.collectors, ContainerCollector(a.containers))
 	return a, nil
 }
 

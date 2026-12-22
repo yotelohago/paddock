@@ -1,0 +1,45 @@
+{
+ "Platform": {
+  "Name": "linux/arm64/fedora-45"
+ },
+ "Components": [
+  {
+   "Name": "Podman Engine",
+   "Version": "6.2.1",
+   "Details": {
+    "APIVersion": "6.2.1",
+    "Arch": "arm64",
+    "BuildTime": "2026-11-24T00:00:00Z",
+    "Experimental": "false",
+    "GitCommit": "0000000",
+    "GoVersion": "go1.27.4-X:nodwarf5",
+    "KernelVersion": "6.12.0",
+    "MinAPIVersion": "4.0.0",
+    "Os": "linux"
+   }
+  },
+  {
+   "Name": "Conmon",
+   "Version": "conmon version 2.2.1, commit: ",
+   "Details": {
+    "Package": "conmon-2.2.1-2.fc45.aarch64"
+   }
+  },
+  {
+   "Name": "OCI Runtime (crun)",
+   "Version": "crun version 1.29.1\ncommit: f0d911de5587342cfeb16473bf32ecdfeaf25957\nrundir: /run/crun\nspec: 1.0.0\n+SYSTEMD +SELINUX +APPARMOR +CAP +SECCOMP +EBPF +CRIU +LIBKRUN +WASM:wasmedge +JSON_C",
+   "Details": {
+    "Package": "crun-1.29.1-1.fc45.aarch64"
+   }
+  }
+ ],
+ "Version": "6.2.1",
+ "ApiVersion": "1.44",
+ "MinAPIVersion": "1.24",
+ "GitCommit": "0000000",
+ "GoVersion": "go1.27.4-X:nodwarf5",
+ "Os": "linux",
+ "Arch": "arm64",
+ "KernelVersion": "6.12.0",
+ "BuildTime": "2026-11-24T00:00:00Z"
+}

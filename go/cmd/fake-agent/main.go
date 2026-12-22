@@ -295,6 +295,7 @@ func (a *agent) buildInventory() {
 	}
 	inv.Homebrew = &protocol.Homebrew{Installed: true, OutdatedCount: r.IntN(15)}
 	inv.Arch, inv.Virtualization = a.virt(r)
+	a.addFakeEngines(&inv)
 	a.inv = inv
 }
 
@@ -590,6 +591,11 @@ func (a *agent) readLoop(ctx context.Context, done func()) {
 			if json.Unmarshal(env.Payload, &r) == nil {
 				a.sendProcesses(ctx, r.RequestID)
 			}
+		case protocol.TypeContainerRequest:
+			var r protocol.ContainerRequest
+			if json.Unmarshal(env.Payload, &r) == nil {
+				go a.sendContainers(ctx, r)
+			}
 		case protocol.TypeCommand:
 			var c protocol.Command
 			if json.Unmarshal(env.Payload, &c) == nil {
@@ -610,6 +616,20 @@ func (a *agent) echoCommand(ctx context.Context, cmd protocol.Command) {
 	id := cmd.CommandID
 	a.send(ctx, protocol.TypeCommandAccepted, protocol.CommandAccepted{CommandID: id, StartedAt: start.UTC()})
 	sleepCtx(ctx, time.Duration(200+a.rng.IntN(1500))*time.Millisecond)
+	if c.Kind == protocol.KindContainer {
+		out, err := a.applyContainer(c.Args)
+		a.addFakeEngines(&a.inv)
+		a.sendInventory(ctx)
+		if err != nil {
+			msg := err.Error()
+			a.send(ctx, protocol.TypeCommandResult, protocol.CommandResult{CommandID: id, DurationMs: time.Since(start).Milliseconds(), Status: "failed", Error: &msg})
+			return
+		}
+		a.send(ctx, protocol.TypeCommandOutput, protocol.CommandOutput{CommandID: id, Stream: "stdout", Seq: 0, Chunk: out})
+		code := 0
+		a.send(ctx, protocol.TypeCommandResult, protocol.CommandResult{CommandID: id, ExitCode: &code, DurationMs: time.Since(start).Milliseconds(), Status: "succeeded"})
+		return
+	}
 	a.send(ctx, protocol.TypeCommandOutput, protocol.CommandOutput{CommandID: id, Stream: "stdout", Seq: 0,
 		Chunk: fmt.Sprintf("[%s] %s %s as %s\n", a.hostname, c.Kind, string(c.Args), c.RunAs)})
 	code := 0

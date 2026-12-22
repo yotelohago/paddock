@@ -1,0 +1,63 @@
+[
+ {
+  "Id": "sha256:10e4e5c703ae64f9436e671f066cbd14bafc78b668f2ccc74d7ca2a24a2aa9f4",
+  "ParentId": "",
+  "RepoTags": [
+   "docker.io/library/ubuntu:24.04"
+  ],
+  "RepoDigests": [
+   "docker.io/library/ubuntu@sha256:0441d7a15b4d567b3e581c598cea45bd2f38cb2834c3b706550c8bebf075064f",
+   "docker.io/library/ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
+  ],
+  "Created": 1795431228,
+  "Size": 103312771,
+  "SharedSize": -1,
+  "VirtualSize": 103312771,
+  "Labels": {
+   "org.opencontainers.image.version": "24.04"
+  },
+  "Containers": 1,
+  "Digest": "sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+  "History": [
+   "docker.io/library/ubuntu:24.04"
+  ],
+  "Names": [
+   "docker.io/library/ubuntu:24.04"
+  ]
+ },
+ {
+  "Id": "sha256:55bcc8c78574cbff25c639b227f231766f7d8c76b2a1792ef6b912459a2c09d7",
+  "ParentId": "",
+  "RepoTags": [
+   "registry.fedoraproject.org/fedora-minimal:41"
+  ],
+  "RepoDigests": [
+   "registry.fedoraproject.org/fedora-minimal@sha256:3c81aed7a0c59e15e17af8560ac23789363d8dcf04305630b7241d8edbeef105",
+   "registry.fedoraproject.org/fedora-minimal@sha256:c8f378f1927145aa7cf5c4c5044ba13fbfc0725aa61b626eb05caa73eea9b86a"
+  ],
+  "Created": 1765784851,
+  "Size": 145895800,
+  "SharedSize": -1,
+  "VirtualSize": 145895800,
+  "Labels": {
+   "io.buildah.version": "1.41.5",
+   "license": "MIT",
+   "name": "fedora-minimal",
+   "org.opencontainers.image.license": "MIT",
+   "org.opencontainers.image.name": "fedora-minimal",
+   "org.opencontainers.image.url": "https://fedoraproject.org/",
+   "org.opencontainers.image.vendor": "Fedora Project",
+   "org.opencontainers.image.version": "41",
+   "vendor": "Fedora Project",
+   "version": "41"
+  },
+  "Containers": 1,
+  "Digest": "sha256:c8f378f1927145aa7cf5c4c5044ba13fbfc0725aa61b626eb05caa73eea9b86a",
+  "History": [
+   "registry.fedoraproject.org/fedora-minimal:41"
+  ],
+  "Names": [
+   "registry.fedoraproject.org/fedora-minimal:41"
+  ]
+ }
+]

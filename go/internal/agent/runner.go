@@ -302,6 +302,9 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 		}
 		return ok()
 
+	case protocol.KindContainer:
+		return r.container(ctx, v)
+
 	case protocol.KindSetConfig, protocol.KindResetConfig:
 		return r.applyConfig(v, args)
 

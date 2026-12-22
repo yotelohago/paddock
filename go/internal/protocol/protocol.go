@@ -301,14 +301,14 @@ type Inventory struct {
 	ReadOnly bool `json:"readOnly,omitempty"`
 	// AgentInstall: how the agent is installed and whether it can update
 	// itself (updateAgent); absent from older agents.
-	AgentInstall *AgentInstall     `json:"agentInstall,omitempty"`
+	AgentInstall *AgentInstall `json:"agentInstall,omitempty"`
 	// ContainerEngines: Docker and Podman engines with their counts.
 	ContainerEngines []ContainerEngine `json:"containerEngines,omitempty"`
-	Homebrew     *Homebrew         `json:"homebrew,omitempty"`
-	AgentConfig  *AgentConfig      `json:"agentConfig,omitempty"`
-	AgentVersion string            `json:"agentVersion"`
-	CollectedAt  time.Time         `json:"collectedAt"`
-	Errors       map[string]string `json:"errors"`
+	Homebrew         *Homebrew         `json:"homebrew,omitempty"`
+	AgentConfig      *AgentConfig      `json:"agentConfig,omitempty"`
+	AgentVersion     string            `json:"agentVersion"`
+	CollectedAt      time.Time         `json:"collectedAt"`
+	Errors           map[string]string `json:"errors"`
 }
 
 type Software struct {

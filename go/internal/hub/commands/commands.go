@@ -118,6 +118,15 @@ func (s *Service) Create(ctx context.Context, req protocol.CommandsRequest) (pro
 		}
 		update = &u
 	}
+	// Agents check container args again; the hub refuses bad ones early.
+	var container *protocol.ContainerArgs
+	if p.Kind == protocol.KindContainer {
+		c, err := protocol.ParseContainerArgs(args)
+		if err != nil {
+			return protocol.CommandsResponse{}, bad("container: %v", err)
+		}
+		container = &c
+	}
 	if req.ProposalID != "" {
 		if _, err := s.checkProposal(ctx, req.ProposalID, p); err != nil {
 			return protocol.CommandsResponse{}, err
@@ -180,6 +189,9 @@ func (s *Service) Create(ctx context.Context, req protocol.CommandsRequest) (pro
 	summary := fmt.Sprintf("%d targets, %d queued", len(cmds), queued)
 	if update != nil {
 		summary = fmt.Sprintf("update agent to %s (%s), %s", update.Version, update.Artifact, summary)
+	}
+	if container != nil {
+		summary = fmt.Sprintf("%s on %s, %s", container.Describe(), container.Engine, summary)
 	}
 	kind := p.Kind
 	if err := s.Store.AddAudit(ctx, store.Audit{At: now, Actor: actor, Action: "commands.create", Targets: keysOf(seenM), Kind: &kind, Args: args, Summary: &summary}); err != nil {

@@ -1,0 +1,185 @@
+[
+ {
+  "Id": "ea9bd59bd3c497ca9c5429cc7bb2f9c94809f6250869892c1d0770abe68fbb42",
+  "Names": [
+   "/lab-ubuntu"
+  ],
+  "Image": "docker.io/library/ubuntu:24.04",
+  "ImageID": "sha256:10e4e5c703ae64f9436e671f066cbd14bafc78b668f2ccc74d7ca2a24a2aa9f4",
+  "Command": "/usr/bin/paddock agent run",
+  "Created": 1796763493,
+  "Ports": [],
+  "Labels": {
+   "org.opencontainers.image.version": "24.04"
+  },
+  "State": "running",
+  "Status": "Up 29 hours",
+  "HostConfig": {
+   "NetworkMode": "bridge",
+   "Annotations": {
+    "io.container.manager": "libpod",
+    "org.opencontainers.image.stopSignal": "15",
+    "org.systemd.property.KillSignal": "15",
+    "org.systemd.property.TimeoutStopUSec": "uint64 10000000"
+   }
+  },
+  "NetworkSettings": {
+   "Networks": {
+    "podman": {
+     "IPAMConfig": null,
+     "Links": null,
+     "Aliases": null,
+     "DriverOpts": null,
+     "GwPriority": 0,
+     "NetworkID": "2f259bab93aaaaa2542ba43ef33eb990d0999ee1b9924b557b7be53c0b7a1bb9",
+     "EndpointID": "",
+     "Gateway": "198.51.100.1",
+     "IPAddress": "198.51.100.53",
+     "MacAddress": "02:42:c0:00:02:02",
+     "IPPrefixLen": 16,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "DNSNames": [
+      "lab-ubuntu",
+      "ea9bd59bd3c4"
+     ]
+    }
+   }
+  },
+  "Mounts": [
+   {
+    "Type": "volume",
+    "Name": "lab-ubuntu-state",
+    "Source": "/var/lib/containers/storage/volumes/lab-ubuntu-state/_data",
+    "Destination": "/var/lib/paddock",
+    "Driver": "local",
+    "Mode": "",
+    "RW": true,
+    "Propagation": "rprivate"
+   },
+   {
+    "Type": "volume",
+    "Name": "lab-ubuntu-etc",
+    "Source": "/var/lib/containers/storage/volumes/lab-ubuntu-etc/_data",
+    "Destination": "/etc/paddock",
+    "Driver": "local",
+    "Mode": "",
+    "RW": true,
+    "Propagation": "rprivate"
+   },
+   {
+    "Type": "bind",
+    "Source": "/home/alex/paddock-lab/lab-ubuntu/machine-id",
+    "Destination": "/etc/machine-id",
+    "Mode": "",
+    "RW": false,
+    "Propagation": "rprivate"
+   },
+   {
+    "Type": "bind",
+    "Source": "/home/alex/paddock-lab/paddock",
+    "Destination": "/usr/bin/paddock",
+    "Mode": "",
+    "RW": false,
+    "Propagation": "rprivate"
+   }
+  ]
+ },
+ {
+  "Id": "b57ef3b541cfd704f812ccb4bc9196d8a18a1293aa28b73d6353509dc38609c3",
+  "Names": [
+   "/lab-fedora"
+  ],
+  "Image": "registry.fedoraproject.org/fedora-minimal:41",
+  "ImageID": "sha256:55bcc8c78574cbff25c639b227f231766f7d8c76b2a1792ef6b912459a2c09d7",
+  "Command": "/usr/bin/paddock agent run",
+  "Created": 1796763493,
+  "Ports": [],
+  "Labels": {
+   "io.buildah.version": "1.41.5",
+   "license": "MIT",
+   "name": "fedora-minimal",
+   "org.opencontainers.image.license": "MIT",
+   "org.opencontainers.image.name": "fedora-minimal",
+   "org.opencontainers.image.url": "https://fedoraproject.org/",
+   "org.opencontainers.image.vendor": "Fedora Project",
+   "org.opencontainers.image.version": "41",
+   "vendor": "Fedora Project",
+   "version": "41"
+  },
+  "State": "running",
+  "Status": "Up 29 hours",
+  "HostConfig": {
+   "NetworkMode": "bridge",
+   "Annotations": {
+    "io.container.manager": "libpod",
+    "org.opencontainers.image.stopSignal": "15",
+    "org.systemd.property.KillSignal": "15",
+    "org.systemd.property.TimeoutStopUSec": "uint64 10000000"
+   }
+  },
+  "NetworkSettings": {
+   "Networks": {
+    "podman": {
+     "IPAMConfig": null,
+     "Links": null,
+     "Aliases": null,
+     "DriverOpts": null,
+     "GwPriority": 0,
+     "NetworkID": "2f259bab93aaaaa2542ba43ef33eb990d0999ee1b9924b557b7be53c0b7a1bb9",
+     "EndpointID": "",
+     "Gateway": "198.51.100.1",
+     "IPAddress": "198.51.100.54",
+     "MacAddress": "02:42:c0:00:02:02",
+     "IPPrefixLen": 16,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "DNSNames": [
+      "lab-fedora",
+      "b57ef3b541cf"
+     ]
+    }
+   }
+  },
+  "Mounts": [
+   {
+    "Type": "volume",
+    "Name": "lab-fedora-etc",
+    "Source": "/var/lib/containers/storage/volumes/lab-fedora-etc/_data",
+    "Destination": "/etc/paddock",
+    "Driver": "local",
+    "Mode": "",
+    "RW": true,
+    "Propagation": "rprivate"
+   },
+   {
+    "Type": "volume",
+    "Name": "lab-fedora-state",
+    "Source": "/var/lib/containers/storage/volumes/lab-fedora-state/_data",
+    "Destination": "/var/lib/paddock",
+    "Driver": "local",
+    "Mode": "",
+    "RW": true,
+    "Propagation": "rprivate"
+   },
+   {
+    "Type": "bind",
+    "Source": "/home/alex/paddock-lab/lab-fedora/machine-id",
+    "Destination": "/etc/machine-id",
+    "Mode": "",
+    "RW": false,
+    "Propagation": "rprivate"
+   },
+   {
+    "Type": "bind",
+    "Source": "/home/alex/paddock-lab/paddock",
+    "Destination": "/usr/bin/paddock",
+    "Mode": "",
+    "RW": false,
+    "Propagation": "rprivate"
+   }
+  ]
+ }
+]

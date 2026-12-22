@@ -219,6 +219,11 @@ func (a *Agent) readLoop(ctx context.Context, s *session) error {
 			if json.Unmarshal(env.Payload, &r) == nil {
 				go a.answerProcessList(r)
 			}
+		case protocol.TypeContainerRequest:
+			var r protocol.ContainerRequest
+			if json.Unmarshal(env.Payload, &r) == nil {
+				go a.answerContainers(r)
+			}
 		case protocol.TypeLiveHeartbeat:
 			var l protocol.LiveHeartbeat
 			if json.Unmarshal(env.Payload, &l) == nil {

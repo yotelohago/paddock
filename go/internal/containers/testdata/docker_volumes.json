@@ -1,0 +1,55 @@
+{
+ "Volumes": [
+  {
+   "CreatedAt": "2026-12-20T16:53:15Z",
+   "Driver": "local",
+   "Labels": {
+    "com.docker.compose.config-hash": "c85fa6e9c73d52139aa40c20d203927870b9580351f91d8900744acb999ba7e6",
+    "com.docker.compose.project": "shop",
+    "com.docker.compose.version": "5.8.1",
+    "com.docker.compose.volume": "data"
+   },
+   "Mountpoint": "/var/lib/docker/volumes/shop_data/_data",
+   "Name": "shop_data",
+   "Options": null,
+   "Scope": "local"
+  },
+  {
+   "CreatedAt": "2026-12-08T20:37:30Z",
+   "Driver": "local",
+   "Labels": null,
+   "Mountpoint": "/var/lib/docker/volumes/lab-debian-state/_data",
+   "Name": "lab-debian-state",
+   "Options": null,
+   "Scope": "local"
+  },
+  {
+   "CreatedAt": "2026-12-08T20:37:30Z",
+   "Driver": "local",
+   "Labels": null,
+   "Mountpoint": "/var/lib/docker/volumes/lab-debian-etc/_data",
+   "Name": "lab-debian-etc",
+   "Options": null,
+   "Scope": "local"
+  },
+  {
+   "CreatedAt": "2026-12-08T20:37:32Z",
+   "Driver": "local",
+   "Labels": null,
+   "Mountpoint": "/var/lib/docker/volumes/lab-alpine-state/_data",
+   "Name": "lab-alpine-state",
+   "Options": null,
+   "Scope": "local"
+  },
+  {
+   "CreatedAt": "2026-12-08T20:37:32Z",
+   "Driver": "local",
+   "Labels": null,
+   "Mountpoint": "/var/lib/docker/volumes/lab-alpine-etc/_data",
+   "Name": "lab-alpine-etc",
+   "Options": null,
+   "Scope": "local"
+  }
+ ],
+ "Warnings": null
+}

@@ -1,0 +1,139 @@
+{
+ "read": "2026-12-20T16:54:23.672430618Z",
+ "preread": "2026-12-20T16:54:23.551052301Z",
+ "pids_stats": {
+  "current": 11
+ },
+ "blkio_stats": {
+  "io_service_bytes_recursive": [
+   {
+    "major": 0,
+    "minor": 253,
+    "op": "read",
+    "value": 62910464
+   },
+   {
+    "major": 0,
+    "minor": 253,
+    "op": "write",
+    "value": 500699136
+   },
+   {
+    "major": 0,
+    "minor": 253,
+    "op": "rios",
+    "value": 914
+   },
+   {
+    "major": 0,
+    "minor": 253,
+    "op": "wios",
+    "value": 54349
+   },
+   {
+    "major": 0,
+    "minor": 253,
+    "op": "dbytes",
+    "value": 0
+   },
+   {
+    "major": 0,
+    "minor": 253,
+    "op": "dios",
+    "value": 0
+   },
+   {
+    "major": 0,
+    "minor": 251,
+    "op": "read",
+    "value": 143360
+   },
+   {
+    "major": 0,
+    "minor": 251,
+    "op": "write",
+    "value": 692224
+   },
+   {
+    "major": 0,
+    "minor": 251,
+    "op": "rios",
+    "value": 35
+   },
+   {
+    "major": 0,
+    "minor": 251,
+    "op": "wios",
+    "value": 169
+   },
+   {
+    "major": 0,
+    "minor": 251,
+    "op": "dbytes",
+    "value": 0
+   },
+   {
+    "major": 0,
+    "minor": 251,
+    "op": "dios",
+    "value": 0
+   }
+  ],
+  "io_serviced_recursive": null,
+  "io_queue_recursive": null,
+  "io_service_time_recursive": null,
+  "io_wait_time_recursive": null,
+  "io_merged_recursive": null,
+  "io_time_recursive": null,
+  "sectors_recursive": null
+ },
+ "num_procs": 0,
+ "storage_stats": {},
+ "cpu_stats": {
+  "cpu_usage": {
+   "total_usage": 60179248000,
+   "usage_in_kernelmode": 37227190000,
+   "usage_in_usermode": 22952058000
+  },
+  "system_cpu_usage": 780620610000000,
+  "online_cpus": 1,
+  "cpu": 0,
+  "throttling_data": {
+   "periods": 0,
+   "throttled_periods": 0,
+   "throttled_time": 0
+  }
+ },
+ "precpu_stats": {
+  "cpu_usage": {
+   "total_usage": 60179248000,
+   "usage_in_kernelmode": 37227190000,
+   "usage_in_usermode": 22952058000
+  },
+  "system_cpu_usage": 780620500000000,
+  "cpu": 0.058560122209459754,
+  "throttling_data": {
+   "periods": 0,
+   "throttled_periods": 0,
+   "throttled_time": 0
+  }
+ },
+ "memory_stats": {
+  "usage": 12779520,
+  "limit": 984563712
+ },
+ "name": "lab-ubuntu",
+ "id": "ea9bd59bd3c497ca9c5429cc7bb2f9c94809f6250869892c1d0770abe68fbb42",
+ "networks": {
+  "eth0": {
+   "rx_bytes": 2461189,
+   "rx_packets": 22512,
+   "rx_errors": 0,
+   "rx_dropped": 0,
+   "tx_bytes": 7579359,
+   "tx_packets": 22445,
+   "tx_errors": 0,
+   "tx_dropped": 0
+  }
+ }
+}

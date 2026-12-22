@@ -1,0 +1,52 @@
+{
+ "Id": "d0b4a5967e089cd28370bf5feaeb0f3790e5e4367a9b3fe67b2d1d88445f1853",
+ "Created": "2026-12-20T16:53:16.343620455Z",
+ "Path": "sh",
+ "Args": [
+  "-c",
+  "while true; do echo hello from web; sleep 2; done"
+ ],
+ "State": {
+  "Status": "running",
+  "Running": true,
+  "Paused": false,
+  "Restarting": false,
+  "OOMKilled": false,
+  "Dead": false,
+  "Pid": 571212,
+  "ExitCode": 0,
+  "Error": "",
+  "StartedAt": "2026-12-20T16:53:17.227645943Z",
+  "FinishedAt": "0001-01-01T00:00:00Z"
+ },
+ "Name": "/shop-web-1",
+ "RestartCount": 0,
+ "Config": {
+  "Tty": false,
+  "Image": "alpine:3.21",
+  "Labels": {
+   "com.docker.compose.config-hash": "59de0e3e749e868ccb73dd1af85c154e76a7330c525484f2f5c7fed794ce8a11",
+   "com.docker.compose.container-number": "1",
+   "com.docker.compose.depends_on": "",
+   "com.docker.compose.image": "sha256:e77b401c86e6d0651b12ca45dea812bdf6ffca3b6e16662b7c116180e56ec9f7",
+   "com.docker.compose.oneoff": "False",
+   "com.docker.compose.project": "shop",
+   "com.docker.compose.project.config_files": "/tmp/shop/compose.yaml",
+   "com.docker.compose.project.working_dir": "/tmp/shop",
+   "com.docker.compose.service": "web",
+   "com.docker.compose.version": "5.8.1"
+  },
+  "Cmd": [
+   "sh",
+   "-c",
+   "while true; do echo hello from web; sleep 2; done"
+  ]
+ },
+ "HostConfig": {
+  "RestartPolicy": {
+   "Name": "no",
+   "MaximumRetryCount": 0
+  },
+  "NetworkMode": "shop_default"
+ }
+}

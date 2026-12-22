@@ -1,0 +1,41 @@
+{
+ "Volumes": [
+  {
+   "CreatedAt": "2026-12-08T20:38:35Z",
+   "Driver": "local",
+   "Labels": {},
+   "Mountpoint": "/var/lib/containers/storage/volumes/lab-ubuntu-etc/_data",
+   "Name": "lab-ubuntu-etc",
+   "Options": {},
+   "Scope": "local"
+  },
+  {
+   "CreatedAt": "2026-12-08T20:38:35Z",
+   "Driver": "local",
+   "Labels": {},
+   "Mountpoint": "/var/lib/containers/storage/volumes/lab-ubuntu-state/_data",
+   "Name": "lab-ubuntu-state",
+   "Options": {},
+   "Scope": "local"
+  },
+  {
+   "CreatedAt": "2026-12-08T20:38:39Z",
+   "Driver": "local",
+   "Labels": {},
+   "Mountpoint": "/var/lib/containers/storage/volumes/lab-fedora-etc/_data",
+   "Name": "lab-fedora-etc",
+   "Options": {},
+   "Scope": "local"
+  },
+  {
+   "CreatedAt": "2026-12-08T20:38:39Z",
+   "Driver": "local",
+   "Labels": {},
+   "Mountpoint": "/var/lib/containers/storage/volumes/lab-fedora-state/_data",
+   "Name": "lab-fedora-state",
+   "Options": {},
+   "Scope": "local"
+  }
+ ],
+ "Warnings": []
+}
