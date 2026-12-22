@@ -433,5 +433,5 @@ func agentCollect(ctx context.Context, args []string) error {
 	sample, _ := p.Sample(ctx)
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
-	return enc.Encode(map[string]any{"inventory": inv, "heartbeat": sample})
+	return enc.Encode(map[string]any{"inventory": inv, "heartbeat": sample, "thermal": platform.ReadThermal()})
 }
