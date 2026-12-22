@@ -424,7 +424,7 @@ CREATE TABLE metric_hours (
 	PRIMARY KEY (machine_id, hour)
 );
 `,
-	// 16: disk I/O history (needs approval): the heartbeats' disk I/O rates
+	// 16: disk I/O history (approved 2026-12-22): the heartbeats' disk I/O rates
 	// (bytes and operations per second, summed over physical disks) kept
 	// with the other per-minute metrics and their hourly rollup, as sums and
 	// counts like the rest (average = sum / count; count 0 = not reported).
