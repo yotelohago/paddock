@@ -34,10 +34,15 @@ type Event struct {
 	At        time.Time
 	Device    string
 	KeyID     string
+	// Message: a script's message from POST /api/v1/notify (KindMessage).
+	Message *protocol.Notification
 }
 
 // KindVaultRequest: a device asked for access to the vault (SPEC §17).
 const KindVaultRequest = "vault.request"
+
+// KindMessage: a message sent through the notification API.
+const KindMessage = "message"
 
 const (
 	perMinute = 20  // messages per channel per minute; the rest are counted and summarized
@@ -198,7 +203,10 @@ func newID() string {
 
 // Enqueue hands an alarm change to the worker; it never blocks.
 func (s *Service) Enqueue(e Event) {
-	if s.offline || (e.Kind != "fired" && e.Kind != "resolved" && e.Kind != KindVaultRequest) {
+	if s.offline || (e.Kind != "fired" && e.Kind != "resolved" && e.Kind != KindVaultRequest && e.Kind != KindMessage) {
+		return
+	}
+	if e.Kind == KindMessage && e.Message == nil {
 		return
 	}
 	select {
@@ -250,10 +258,30 @@ func wants(c protocol.NotifyChannel, e Event) bool {
 	if e.Kind == KindVaultRequest {
 		return true
 	}
+	// Script messages: channels set to critical alarms only get critical ones.
+	if e.Kind == KindMessage {
+		return e.Message != nil && (c.MinSeverity != protocol.SeverityCritical || e.Message.Priority == protocol.PriorityCritical)
+	}
 	if c.MinSeverity == protocol.SeverityCritical && e.Alarm.Severity != protocol.SeverityCritical {
 		return false
 	}
 	return e.Kind == "fired" || (e.Kind == "resolved" && c.Resolved)
+}
+
+// Recipients is how many channels would get e now (enabled and wanting it).
+func (s *Service) Recipients(e Event) int {
+	if s.offline {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, c := range s.channels {
+		if wants(c, e) {
+			n++
+		}
+	}
+	return n
 }
 
 // allow counts a message against the channel's minute; over the limit it is dropped and counted.

@@ -843,6 +843,8 @@ func PayloadFor(typ string) any {
 		return &VaultChanged{}
 	case TypeProposalChanged:
 		return &Proposal{}
+	case TypeNotificationPosted:
+		return &Notification{}
 	}
 	return nil
 }

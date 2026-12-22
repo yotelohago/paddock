@@ -380,7 +380,20 @@ func (s *SQLite) ListAudit(ctx context.Context, limit int) ([]Audit, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 100
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, at, actor, action, targets, kind, args, summary FROM audit_log ORDER BY id DESC LIMIT ?`, limit)
+	return s.queryAudit(ctx, `SELECT id, at, actor, action, targets, kind, args, summary FROM audit_log ORDER BY id DESC LIMIT ?`, limit)
+}
+
+// ListAuditByAction lists the newest entries of one action (e.g. the
+// notification API's "notify.message"), newest first.
+func (s *SQLite) ListAuditByAction(ctx context.Context, action string, limit int) ([]Audit, error) {
+	if limit <= 0 || limit > 1000 {
+		limit = 100
+	}
+	return s.queryAudit(ctx, `SELECT id, at, actor, action, targets, kind, args, summary FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT ?`, action, limit)
+}
+
+func (s *SQLite) queryAudit(ctx context.Context, query string, args ...any) ([]Audit, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

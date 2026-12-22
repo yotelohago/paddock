@@ -46,6 +46,9 @@ func (s *Server) listMCPTokens(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]protocol.MCPToken, 0, len(ts))
 	for _, t := range ts {
+		if isNotifyToken(t) {
+			continue // Settings → Notifications lists those
+		}
 		out = append(out, mcpTokenView(t))
 	}
 	writeJSON(w, http.StatusOK, out)

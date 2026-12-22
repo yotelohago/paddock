@@ -22,6 +22,7 @@ const (
 	PrefixEnrollment = "et_"
 	PrefixAdmin      = "ad_"
 	PrefixMCP        = "mt_" // LLM access (SPEC §20), read-only scopes
+	PrefixNotify     = "nt_" // notification API: POST /api/v1/notify only
 )
 
 // NewToken returns a plaintext token "<prefix><id>.<secret>" (secret = 32 random

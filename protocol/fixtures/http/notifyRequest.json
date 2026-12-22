@@ -1,0 +1,7 @@
+{
+  "title": "Backup finished",
+  "message": "**nightly** backup of `/srv` took 4 min (2.1 GB).",
+  "priority": "normal",
+  "machineId": "01JEKY000000000000000MAC01",
+  "group": "backups"
+}

@@ -51,7 +51,8 @@
         "loadtest.changed",
         "processListRequest",
         "processList",
-        "liveHeartbeat"
+        "liveHeartbeat",
+        "notification.posted"
       ]
     },
     "id": {

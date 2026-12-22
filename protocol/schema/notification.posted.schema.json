@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "notification.posted.schema.json",
+  "title": "notification.posted event (hub -> admin): a message arrived through POST /api/v1/notify",
+  "$ref": "notification.schema.json"
+}

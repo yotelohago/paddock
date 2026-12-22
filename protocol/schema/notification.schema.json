@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "notification.schema.json",
+  "title": "A message sent through the notification API: GET /api/v1/notifications returns an array",
+  "type": "object",
+  "required": [
+    "id",
+    "at",
+    "title",
+    "message",
+    "priority",
+    "tokenName"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^nf_[0-9a-f]{16}$"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "title": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "priority": {
+      "enum": [
+        "low",
+        "normal",
+        "high",
+        "critical"
+      ]
+    },
+    "machineId": {
+      "type": "string"
+    },
+    "machineName": {
+      "type": "string"
+    },
+    "group": {
+      "type": "string"
+    },
+    "tokenId": {
+      "type": "string",
+      "description": "absent for an admin's test message"
+    },
+    "tokenName": {
+      "type": "string"
+    }
+  }
+}

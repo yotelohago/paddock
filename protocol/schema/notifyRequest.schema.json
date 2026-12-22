@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "notifyRequest.schema.json",
+  "title": "POST /api/v1/notify: a script's message, sent through the hub's notification channels (authenticated with a notify-only nt_ token)",
+  "type": "object",
+  "required": [
+    "title",
+    "message"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "one line"
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "description": "plain text or Markdown"
+    },
+    "priority": {
+      "enum": [
+        "low",
+        "normal",
+        "high",
+        "critical"
+      ],
+      "default": "normal",
+      "description": "critical also reaches channels set to critical alarms only"
+    },
+    "machineId": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "the machine the message is about (must exist on this hub)"
+    },
+    "group": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "e.g. backups: an ntfy tag, a [group] prefix elsewhere"
+    }
+  }
+}

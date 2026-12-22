@@ -35,11 +35,18 @@ type message struct {
 	Metric    string
 	Value     *float64
 	Threshold float64
+	// Script messages (KindMessage).
+	Priority string
+	Group    string
+	Markdown bool
 }
 
 func (s *Service) compose(ctx context.Context, e Event) message {
 	if e.Kind == KindVaultRequest {
 		return s.composeVaultRequest(e)
+	}
+	if e.Kind == KindMessage && e.Message != nil {
+		return composeMessage(*e.Message)
 	}
 	a := e.Alarm
 	name := strings.Join(strings.Fields(s.MachineName(ctx, e.MachineID)), " ")
@@ -68,6 +75,21 @@ func (s *Service) compose(ctx context.Context, e Event) message {
 		m.Body = fmt.Sprintf("%s %s since %s UTC. %s.", name, what, since.UTC().Format("Jan 2 15:04"), s.hubLabel())
 	}
 	return m
+}
+
+// composeMessage: a script's own title and text; the machine's name and
+// the group say where it comes from.
+func composeMessage(n protocol.Notification) message {
+	title := n.Title
+	if n.Group != "" {
+		title = "[" + n.Group + "] " + title
+	}
+	body := n.Message
+	if n.MachineName != "" {
+		body += "\n\n— " + n.MachineName
+	}
+	return message{Title: title, Body: body, Critical: n.Priority == protocol.PriorityCritical, At: n.At, Event: KindMessage,
+		Severity: n.Priority, Machine: n.MachineName, MachineID: n.MachineID, Priority: n.Priority, Group: n.Group, Markdown: true}
 }
 
 // composeVaultRequest: the device's name and a short key id, nothing else.
@@ -176,6 +198,11 @@ func hostOf(raw string) string {
 func (s *Service) ntfy(ctx context.Context, c protocol.NotifyChannel, m message) error {
 	prio, tag := 4, "warning"
 	switch {
+	case m.Event == KindMessage:
+		prio, tag = map[string]int{protocol.PriorityLow: 2, protocol.PriorityNormal: 3, protocol.PriorityHigh: 4, protocol.PriorityCritical: 5}[m.Priority], "speech_balloon"
+		if m.Group != "" {
+			tag = m.Group
+		}
 	case m.Resolved:
 		prio, tag = 3, "white_check_mark"
 	case m.Critical:
@@ -183,7 +210,11 @@ func (s *Service) ntfy(ctx context.Context, c protocol.NotifyChannel, m message)
 	case m.Event == KindVaultRequest:
 		tag = "key"
 	}
-	body, _ := json.Marshal(map[string]any{"topic": c.Topic, "title": m.Title, "message": m.Body, "priority": prio, "tags": []string{tag}})
+	payload := map[string]any{"topic": c.Topic, "title": m.Title, "message": m.Body, "priority": prio, "tags": []string{tag}}
+	if m.Markdown {
+		payload["markdown"] = true
+	}
+	body, _ := json.Marshal(payload)
 	h := http.Header{}
 	if c.Token != "" {
 		h.Set("Authorization", "Bearer "+c.Token)
@@ -198,6 +229,8 @@ func (s *Service) ntfy(ctx context.Context, c protocol.NotifyChannel, m message)
 func (s *Service) pushover(ctx context.Context, c protocol.NotifyChannel, m message) error {
 	prio := "0"
 	switch {
+	case m.Event == KindMessage:
+		prio = map[string]string{protocol.PriorityLow: "-1", protocol.PriorityNormal: "0", protocol.PriorityHigh: "1", protocol.PriorityCritical: "1"}[m.Priority]
 	case m.Resolved:
 		prio = "-1"
 	case m.Critical:
@@ -222,6 +255,9 @@ func (s *Service) webhook(ctx context.Context, c protocol.NotifyChannel, m messa
 		if m.Resolved {
 			color = "Good"
 		}
+		if m.Event == KindMessage && !m.Critical {
+			color = "Default"
+		}
 		body = map[string]any{"type": "message", "attachments": []any{map[string]any{
 			"contentType": "application/vnd.microsoft.card.adaptive",
 			"content": map[string]any{
@@ -235,6 +271,10 @@ func (s *Service) webhook(ctx context.Context, c protocol.NotifyChannel, m messa
 	default:
 		body = map[string]any{"source": "paddock", "event": m.Event, "severity": m.Severity, "machine": m.Machine, "machineId": m.MachineID,
 			"metric": m.Metric, "value": m.Value, "threshold": m.Threshold, "title": m.Title, "message": m.Body, "at": m.At.UTC()}
+		if m.Event == KindMessage {
+			body = map[string]any{"source": "paddock", "event": m.Event, "priority": m.Priority, "group": m.Group, "machine": m.Machine,
+				"machineId": m.MachineID, "title": m.Title, "message": m.Body, "at": m.At.UTC()}
+		}
 	}
 	b, _ := json.Marshal(body)
 	return s.post(ctx, c.URL, "application/json", b, nil)

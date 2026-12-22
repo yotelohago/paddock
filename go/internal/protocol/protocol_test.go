@@ -162,6 +162,14 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &NotifyTestRequest{}
 			case "notifyTestResult":
 				v = &NotifyTestResult{}
+			case "notifyRequest":
+				v = &NotifyRequest{}
+			case "notifyResponse":
+				v = &NotifyResponse{}
+			case "notification":
+				v = &Notification{}
+			case "notifyTokenRequest":
+				v = &NotifyTokenRequest{}
 			case "liveWatchRequest":
 				v = &LiveWatchRequest{}
 			case "liveWatchResponse":

@@ -102,7 +102,8 @@ func (s *Server) authenticate(r *http.Request) (caller, int, string) {
 	}
 	t, err := s.Store.GetMCPToken(r.Context(), id)
 	now := s.Clock.Now()
-	if err != nil || !auth.Verify(t.TokenRecord, secret) {
+	// A notification token (scope notify) may only send messages.
+	if err != nil || !auth.Verify(t.TokenRecord, secret) || slices.Contains(t.Scopes, protocol.ScopeNotify) {
 		return caller{}, http.StatusUnauthorized, "invalid token"
 	}
 	if t.RevokedAt != nil {

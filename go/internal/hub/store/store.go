@@ -272,6 +272,7 @@ type Store interface {
 	GetOutput(ctx context.Context, commandID string) (stdout, stderr string, err error)
 	AddAudit(ctx context.Context, a Audit) error
 	ListAudit(ctx context.Context, limit int) ([]Audit, error)
+	ListAuditByAction(ctx context.Context, action string, limit int) ([]Audit, error)
 
 	// Admin key sets (SPEC §10).
 	CurrentKeySet(ctx context.Context) (version int, signed *protocol.Signed, err error)

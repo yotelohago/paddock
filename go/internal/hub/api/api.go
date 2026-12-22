@@ -88,6 +88,8 @@ type Server struct {
 
 	pairMu       sync.Mutex
 	pairFailures []time.Time // for rate limiting POST /pair
+
+	notifyLimit notifyLimiter // POST /api/v1/notify, per token
 }
 
 func (s *Server) Routes() http.Handler {
@@ -128,6 +130,7 @@ func (s *Server) Routes() http.Handler {
 	s.secretRoutes(mux)
 	s.awsRoutes(mux)
 	s.notifyRoutes(mux)
+	s.notifyAPIRoutes(mux)
 	s.trafficRoutes(mux)
 	s.processRoutes(mux)
 	s.loadTestRoutes(mux)
@@ -572,9 +575,11 @@ func writeError(w http.ResponseWriter, code int, msg string) {
 }
 
 func internalError(w http.ResponseWriter, err error) {
-	slog.Error("internal error", "err", err)
+	internalErrorLog(err)
 	writeError(w, http.StatusInternalServerError, "internal error")
 }
+
+func internalErrorLog(err error) { slog.Error("internal error", "err", err) }
 
 type statusRecorder struct {
 	http.ResponseWriter

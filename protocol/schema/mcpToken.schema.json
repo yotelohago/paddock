@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "mcpToken.schema.json",
-  "title": "An MCP token's description (SPEC §20): GET /api/v1/mcp-tokens returns an array. Never the token itself.",
+  "title": "An MCP token's description (SPEC §20): GET /api/v1/mcp-tokens returns an array. Never the token itself. Notification tokens (GET /api/v1/notify-tokens) have the single scope notify.",
   "type": "object",
   "required": [
     "id",
@@ -30,7 +30,8 @@
           "history:read",
           "commands:read",
           "audit:read",
-          "commands:propose"
+          "commands:propose",
+          "notify"
         ]
       }
     },

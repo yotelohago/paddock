@@ -66,3 +66,44 @@ the vault. Turn these off in the hub's settings
 
 API: `GET`/`PUT /api/v1/notify`, `POST /api/v1/notify/test`
 (`protocol/schema/notifySettings.schema.json`).
+
+## Send alerts from your scripts
+
+Cron jobs, backup scripts and CI can send their own messages through the
+same channels with `POST /api/v1/notify`. Create a token in the app
+(Settings → Notifications → Send alerts from your scripts). It is shown
+once, starts with `nt_`, and can do exactly one thing: send a message. It
+can't read machines, reach the admin API or the MCP endpoint, and like
+every hub token only a salted SHA-256 hash of it is stored.
+
+```sh
+curl -fsS https://hub.example.com:7443/api/v1/notify \
+  -H "Authorization: Bearer $PADDOCK_NOTIFY_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Backup finished","message":"**nightly** took 4 min","priority":"normal","group":"backups"}'
+```
+
+| Field | | |
+|---|---|---|
+| `title` | required | one line, up to 200 characters |
+| `message` | required | up to 4000 characters, plain text or Markdown (rendered by ntfy, Slack and Teams) |
+| `priority` | `low`, `normal` (default), `high`, `critical` | `critical` also reaches channels set to critical alarms only |
+| `machineId` | optional | the machine it is about; its name is added to the message |
+| `group` | optional | e.g. `backups`: an ntfy tag, a `[backups]` title prefix elsewhere |
+
+The answer is `202 {"id":"nf_…","channels":2,"at":"…"}`; `channels` is how
+many channels it was queued for (0 still shows it in the apps). Errors:
+`400` with the reason, `401` for a missing, revoked or expired token, `429`
+with `Retry-After` past 20 messages a minute per token (10 at once).
+
+Every message is recorded in the hub's audit log (`notify.message`, with
+the token's name) and shown in the apps' Activity; refusals for the rate
+limit are audited at most once a minute. Tokens are listed and revoked in
+the same settings screen, which also has a **Send test** button and copyable
+curl, shell and Python examples.
+
+API: `POST /api/v1/notify` (notification token), and for admins
+`GET`/`POST /api/v1/notify-tokens`, `DELETE /api/v1/notify-tokens/{id}`,
+`GET /api/v1/notifications?limit=`, `POST /api/v1/notifications/test`
+(`protocol/schema/notifyRequest.schema.json`, `notification.schema.json`).
+Live: the `notification.posted` event.

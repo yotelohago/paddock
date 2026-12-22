@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "notifyTokenRequest.schema.json",
+  "title": "POST /api/v1/notify-tokens: a notify-only token for scripts; the response is an mcpTokenCreated with scopes [notify]",
+  "type": "object",
+  "required": [
+    "name",
+    "expiresInDays"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "expiresInDays": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650
+    }
+  }
+}
