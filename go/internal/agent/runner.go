@@ -313,6 +313,29 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 
 	case protocol.KindWakeOnLan:
 		return r.wakeOnLan(v, p.Args)
+
+	case protocol.KindNoSleep:
+		args, err := protocol.ParseNoSleepArgs(p.Args, time.Now())
+		if err != nil {
+			return failed("%v", err)
+		}
+		if err := r.a.noSleep.set(ctx, args); err != nil {
+			return failed("%v", err)
+		}
+		signal(r.a.hbNow) // the apps see it now, not at the next heartbeat
+		st := r.a.noSleep.status(ctx, false)
+		switch {
+		case !args.Enabled:
+			r.output(v.CommandID, "stdout", 0, "No Sleep is off: the machine sleeps as its settings say\n")
+		case args.Until != nil:
+			r.output(v.CommandID, "stdout", 0, "No Sleep is on until "+args.Until.Format(time.RFC3339)+"\n")
+		default:
+			r.output(v.CommandID, "stdout", 0, "No Sleep is on until turned off\n")
+		}
+		if st.Error != "" {
+			r.output(v.CommandID, "stderr", 1, "partly: "+st.Error+"\n")
+		}
+		return ok()
 	}
 	return cmdResult{status: protocol.CmdFailed, err: protocol.RejectUnsupportedKind + ": " + p.Kind}
 }

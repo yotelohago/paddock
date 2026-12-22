@@ -200,6 +200,9 @@ type agent struct {
 	// Load averages, smoothed like the kernel's (1, 5 and 15 minutes).
 	load [3]float64
 	// Live mode: heartbeats every liveEvery until liveUntil (the hub renews it).
+	// No Sleep: the last noSleep command's session (faked, nothing held).
+	noSleepMu sync.Mutex
+	noSleep   protocol.NoSleepStatus
 	liveMu    sync.Mutex
 	liveUntil time.Time
 	liveEvery time.Duration
@@ -520,7 +523,7 @@ func (a *agent) sendHeartbeat(ctx context.Context) error {
 	return a.send(ctx, protocol.TypeHeartbeat, protocol.Heartbeat{
 		Seq: a.seq, SampledAt: time.Now().UTC(), UptimeSec: int64(time.Since(a.bootTime).Seconds()), IdleSeconds: a.idle, ConsoleUser: a.user,
 		Load1: a.load[0], Load5: &l5, Load15: &l15, MemoryPressure: pressure, DiskFreeBytes: a.inv.Disks[0].FreeBytes,
-		CPU: cpu, Memory: mem, Disks: disks, DiskIO: dio, Thermal: a.fakeThermal(used),
+		CPU: cpu, Memory: mem, Disks: disks, DiskIO: dio, Thermal: a.fakeThermal(used), NoSleep: a.noSleepStatus(),
 	})
 }
 
@@ -625,6 +628,14 @@ func (a *agent) echoCommand(ctx context.Context, cmd protocol.Command) {
 	id := cmd.CommandID
 	a.send(ctx, protocol.TypeCommandAccepted, protocol.CommandAccepted{CommandID: id, StartedAt: start.UTC()})
 	sleepCtx(ctx, time.Duration(200+a.rng.IntN(1500))*time.Millisecond)
+	if c.Kind == protocol.KindNoSleep {
+		args, err := protocol.ParseNoSleepArgs(c.Args, time.Now())
+		if err == nil {
+			a.setNoSleep(args)
+		}
+		a.finishFake(ctx, id, start, "No Sleep updated (fake: nothing held)\n", err)
+		return
+	}
 	if c.Kind == protocol.KindContainer {
 		out, err := a.applyContainer(c.Args)
 		a.addFakeEngines(&a.inv)

@@ -210,6 +210,8 @@ func daemonUninstall(args []string) error {
 			return err
 		}
 	}
+	// A No Sleep session with "lid closed" turned pmset disablesleep on: put it back.
+	agent.RestoreNoSleepLid(context.Background(), agent.DefaultPaths(""))
 	for _, p := range []string{daemonPlist, daemonBin} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err

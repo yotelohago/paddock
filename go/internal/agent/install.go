@@ -64,7 +64,7 @@ func agentInstall() protocol.AgentInstall {
 func classifyInstall(f installFacts) protocol.AgentInstall {
 	in := protocol.AgentInstall{Kind: protocol.InstallUnknown, ArtifactArch: artifactArch(f.GOOS, f.GOARCH), Capabilities: []string{}}
 	if !f.ReadOnly {
-		in.Capabilities = append(in.Capabilities, protocol.KindUpdateAgent, protocol.KindWakeOnLan)
+		in.Capabilities = append(in.Capabilities, protocol.KindUpdateAgent, protocol.KindWakeOnLan, protocol.KindNoSleep)
 	}
 	no := func(kind, reason string) protocol.AgentInstall {
 		in.Kind, in.Reason = kind, reason

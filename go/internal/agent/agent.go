@@ -46,6 +46,7 @@ type Agent struct {
 	newRecord  chan struct{} // a record was added (non-blocking signal)
 	wake       chan struct{} // system woke: reconnect now
 	invReq     chan struct{} // inventory requested
+	hbNow      chan struct{} // record a heartbeat now (No Sleep changed)
 
 	mu       sync.Mutex
 	sentUpTo int64 // highest seq written to the current connection
@@ -56,6 +57,7 @@ type Agent struct {
 
 	services serviceWatch
 	publicIP publicIPLookup // opt-in public IP and location (watch.publicIP)
+	noSleep  *noSleep       // No Sleep session (SPEC §31)
 
 	// Live traffic (SPEC §22): what the hub asked to watch, and where counters come from.
 	traffic    trafficWatch
@@ -119,6 +121,8 @@ func New(cfg Config, paths Paths, p platform.Platform, log *slog.Logger) (*Agent
 		newRecord:   make(chan struct{}, 1),
 		wake:        make(chan struct{}, 1),
 		invReq:      make(chan struct{}, 1),
+		hbNow:       make(chan struct{}, 1),
+		noSleep:     newNoSleep(paths),
 		trust:       trust,
 		tails:       map[string][]byte{},
 		replay:      openReplayCache(paths),
@@ -148,6 +152,10 @@ func (a *Agent) Run(ctx context.Context) error {
 	a.runCtx = ctx
 	a.initSecrets()
 	cleanupUpdates(a.Paths)
+	if !ReadOnly {
+		a.noSleep.restore(ctx)
+		defer a.noSleep.stop()
+	}
 	a.Log.Info("agent starting", "version", Version, "hub", a.Config.HubURL, "agentId", a.Creds.AgentID,
 		"epoch", a.Buffer.Epoch(), "lastSeq", a.Buffer.LastSeq())
 	var wg sync.WaitGroup
@@ -183,6 +191,8 @@ func (a *Agent) sampleLoop(ctx context.Context) {
 			case <-a.live.kick:
 				t.Stop()
 				continue // the interval changed: wait again from the last heartbeat
+			case <-a.hbNow:
+				t.Stop()
 			case <-t.C:
 			}
 			break
@@ -205,10 +215,11 @@ func (a *Agent) recordHeartbeat(ctx context.Context) {
 	net := a.netCounters()
 	cpu, mem, disks, dio := a.metrics(time.Now())
 	thermal := a.thermal()
+	noSleep := a.noSleep.status(ctx, ReadOnly)
 	_, err = a.Buffer.Add(protocol.TypeHeartbeat, func(seq int64, at time.Time) any {
 		return protocol.Heartbeat{Seq: seq, SampledAt: at, UptimeSec: s.UptimeSec, IdleSeconds: s.IdleSeconds, ConsoleUser: s.ConsoleUser,
 			Load1: s.Load1, Load5: s.Load5, Load15: s.Load15, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes,
-			Services: svcs, Files: files, Ports: ports, Net: net, CPU: cpu, Memory: mem, Disks: disks, DiskIO: dio, Thermal: thermal}
+			Services: svcs, Files: files, Ports: ports, Net: net, CPU: cpu, Memory: mem, Disks: disks, DiskIO: dio, Thermal: thermal, NoSleep: noSleep}
 	})
 	if err != nil {
 		a.Log.Error("buffer heartbeat", "err", err)

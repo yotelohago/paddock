@@ -34,7 +34,7 @@ func (a *agent) addFakeNetwork(inv *protocol.Inventory) {
 		}
 	}
 	if inv.AgentInstall == nil {
-		inv.AgentInstall = &protocol.AgentInstall{Kind: protocol.InstallDev, Capabilities: []string{protocol.KindUpdateAgent, protocol.KindWakeOnLan},
+		inv.AgentInstall = &protocol.AgentInstall{Kind: protocol.InstallDev, Capabilities: []string{protocol.KindUpdateAgent, protocol.KindWakeOnLan, protocol.KindNoSleep},
 			Reason: "development build (fake agent)"}
 	}
 	inv.PublicNetwork = nil

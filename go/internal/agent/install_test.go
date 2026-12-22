@@ -45,11 +45,12 @@ func TestClassifyInstall(t *testing.T) {
 		if !got.Updatable && got.Reason == "" {
 			t.Errorf("%s: no reason", c.name)
 		}
-		wantCaps := 2
+		wantCaps := 3
 		if c.f.ReadOnly {
 			wantCaps = 0
 		}
-		if len(got.Capabilities) != wantCaps || (wantCaps == 2 && (got.Capabilities[0] != protocol.KindUpdateAgent || got.Capabilities[1] != protocol.KindWakeOnLan)) {
+		if len(got.Capabilities) != wantCaps || (wantCaps == 3 && (got.Capabilities[0] != protocol.KindUpdateAgent ||
+			got.Capabilities[1] != protocol.KindWakeOnLan || got.Capabilities[2] != protocol.KindNoSleep)) {
 			t.Errorf("%s: capabilities %v", c.name, got.Capabilities)
 		}
 	}
