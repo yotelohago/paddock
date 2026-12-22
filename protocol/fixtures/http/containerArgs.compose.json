@@ -1,0 +1,5 @@
+{
+  "engine": "docker",
+  "action": "composeUp",
+  "project": "shop"
+}

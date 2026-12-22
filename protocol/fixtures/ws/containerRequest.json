@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "containerRequest",
+  "id": "01JEKZ0000000000000000HB01",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "requestId": "ct-01",
+    "op": "overview",
+    "stats": true
+  }
+}

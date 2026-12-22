@@ -1,0 +1,6 @@
+{
+  "engine": "podman@alex",
+  "action": "imageRemove",
+  "image": "docker.io/library/alpine:3.21",
+  "force": true
+}

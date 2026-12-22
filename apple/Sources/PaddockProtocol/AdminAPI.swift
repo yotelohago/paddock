@@ -16,6 +16,8 @@ public struct MachineSummary: Codable, Sendable, Hashable {
     public var pendingUpdates: Int
     public var limaRunning: Int
     public var limaTotal: Int
+    /// Docker and Podman engines and their counts (from the inventory).
+    public var containerEngines: [ContainerEngine]?
     public var screenSharingEnabled: Bool?
     public var remoteLoginEnabled: Bool?
     public var primaryIPv4: String?

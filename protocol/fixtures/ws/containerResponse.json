@@ -1,0 +1,172 @@
+{
+  "v": 1,
+  "type": "containerResponse",
+  "id": "01JEKZ0000000000000000HB01",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "requestId": "ct-01",
+    "sampledAt": "2026-12-20T18:02:44Z",
+    "engines": [
+      {
+        "id": "docker",
+        "kind": "docker",
+        "version": "29.1.0",
+        "apiVersion": "1.52",
+        "running": 2,
+        "stopped": 1,
+        "images": 3,
+        "compose": true
+      },
+      {
+        "id": "podman@alex",
+        "kind": "podman",
+        "version": "5.4.0",
+        "apiVersion": "1.41",
+        "rootless": true,
+        "user": "alex",
+        "running": 0,
+        "stopped": 0,
+        "images": 1
+      }
+    ],
+    "containers": [
+      {
+        "engine": "docker",
+        "id": "d0b4a5967e089cd28370bf5feaeb0f3790e5e4367a9b3fe67b2d1d88445f1853",
+        "name": "shop-web-1",
+        "image": "nginx:1.27-alpine",
+        "imageId": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+        "command": "nginx -g 'daemon off;'",
+        "state": "running",
+        "status": "Up 2 hours",
+        "createdAt": "2026-12-20T16:53:16Z",
+        "startedAt": "2026-12-20T16:53:17.227645943Z",
+        "restartPolicy": "unless-stopped",
+        "ports": [
+          {
+            "ip": "0.0.0.0",
+            "privatePort": 80,
+            "publicPort": 8080,
+            "protocol": "tcp"
+          }
+        ],
+        "volumes": [
+          "shop_data"
+        ],
+        "composeProject": "shop",
+        "composeService": "web",
+        "stats": {
+          "cpuPercent": 1.4,
+          "memBytes": 7340032,
+          "memLimitBytes": 993353728,
+          "netRxBytes": 960,
+          "netTxBytes": 126,
+          "pids": 3
+        }
+      },
+      {
+        "engine": "docker",
+        "id": "f03e53491aa626435e1c7362ec15c58275a2e3989c48b4f66089b2e2eba0f256",
+        "name": "shop-db-1",
+        "image": "postgres:17",
+        "state": "running",
+        "status": "Up 2 hours",
+        "createdAt": "2026-12-20T16:53:16Z",
+        "startedAt": "2026-12-20T16:53:17Z",
+        "restartPolicy": "unless-stopped",
+        "ports": [
+          {
+            "privatePort": 5432,
+            "protocol": "tcp"
+          }
+        ],
+        "composeProject": "shop",
+        "composeService": "db",
+        "stats": {
+          "cpuPercent": 0.2,
+          "memBytes": 41943040,
+          "netRxBytes": 1200,
+          "netTxBytes": 800
+        }
+      },
+      {
+        "engine": "docker",
+        "id": "8a1f0c2b9d3e4f5061728394a5b6c7d8e9f00112233445566778899aabbccddee",
+        "name": "backup-job",
+        "image": "alpine:3.21",
+        "command": "sh /backup.sh",
+        "state": "exited",
+        "status": "Exited (0) 3 hours ago",
+        "createdAt": "2026-12-19T03:00:00Z",
+        "startedAt": "2026-12-19T03:00:01Z",
+        "finishedAt": "2026-12-19T03:00:09Z",
+        "exitCode": 0,
+        "restartPolicy": "no"
+      }
+    ],
+    "images": [
+      {
+        "engine": "docker",
+        "id": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+        "tags": [
+          "nginx:1.27-alpine"
+        ],
+        "sizeBytes": 48000000,
+        "createdAt": "2026-11-08T12:00:48Z",
+        "containers": 1
+      },
+      {
+        "engine": "docker",
+        "id": "sha256:a64d9dbf633e2a2503afac76be521dc25d9b5765150b30d31a3914d4ae969cab",
+        "tags": [
+          "postgres:17"
+        ],
+        "sizeBytes": 438000000,
+        "createdAt": "2026-11-26T00:00:00Z",
+        "containers": 1
+      },
+      {
+        "engine": "docker",
+        "id": "sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
+        "sizeBytes": 6139464,
+        "createdAt": "2026-05-18T22:34:17Z",
+        "containers": 0,
+        "dangling": true
+      }
+    ],
+    "volumes": [
+      {
+        "engine": "docker",
+        "name": "shop_data",
+        "driver": "local",
+        "mountpoint": "/var/lib/docker/volumes/shop_data/_data",
+        "createdAt": "2026-12-20T16:53:15Z",
+        "composeProject": "shop",
+        "containers": 1
+      },
+      {
+        "engine": "docker",
+        "name": "old-cache",
+        "driver": "local",
+        "containers": 0
+      }
+    ],
+    "composeProjects": [
+      {
+        "engine": "docker",
+        "name": "shop",
+        "workingDir": "/srv/shop",
+        "configFiles": [
+          "/srv/shop/compose.yaml"
+        ],
+        "services": [
+          "db",
+          "web"
+        ],
+        "running": 2,
+        "total": 2,
+        "status": "running"
+      }
+    ]
+  }
+}

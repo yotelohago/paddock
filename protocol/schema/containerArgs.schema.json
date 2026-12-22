@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "containerArgs.schema.json",
+  "title": "containerArgs (args of a `container` command)",
+  "description": "One action on one engine. Container start/stop/restart/kill/remove and image remove/pull go through the Engine API; compose actions and run use the engine's CLI with an argv list. The compose project's directory and files come from its containers' labels on the machine, never from the command.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "engine",
+    "action"
+  ],
+  "properties": {
+    "engine": {
+      "type": "string",
+      "pattern": "^(docker|podman)(@[A-Za-z0-9_][A-Za-z0-9_.-]{0,63})?$"
+    },
+    "action": {
+      "enum": [
+        "start",
+        "stop",
+        "restart",
+        "kill",
+        "remove",
+        "imageRemove",
+        "imagePull",
+        "composeUp",
+        "composeDown",
+        "composeRestart",
+        "composePull",
+        "run"
+      ]
+    },
+    "container": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+    },
+    "image": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._/:@+-]{0,254}$"
+    },
+    "project": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+    },
+    "force": {
+      "type": "boolean"
+    },
+    "run": {
+      "$ref": "#/$defs/runSpec"
+    }
+  },
+  "$defs": {
+    "runSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image"
+      ],
+      "properties": {
+        "image": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "[ip:]host:container[/proto]"
+        },
+        "env": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "KEY=value"
+        },
+        "volumes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "source:target[:options]"
+        },
+        "restart": {
+          "type": "string",
+          "pattern": "^(no|always|unless-stopped|on-failure(:[0-9]{1,4})?)$"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "extra run options, one argument each (never a shell string)"
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "after the image"
+        }
+      }
+    }
+  }
+}

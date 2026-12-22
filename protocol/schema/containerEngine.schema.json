@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "containerEngine.schema.json",
+  "title": "containerEngine",
+  "description": "A Docker or Podman engine on a machine, with its counts (inventory containerEngines, machine summary containerEngines, containerResponse engines).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "kind",
+    "running",
+    "stopped"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(docker|podman)(@[A-Za-z0-9_][A-Za-z0-9_.-]{0,63})?$",
+      "description": "docker, podman, or <kind>@<user> for a user's own engine (rootless, Docker Desktop)"
+    },
+    "kind": {
+      "enum": [
+        "docker",
+        "podman"
+      ]
+    },
+    "version": {
+      "type": "string"
+    },
+    "apiVersion": {
+      "type": "string"
+    },
+    "rootless": {
+      "type": "boolean"
+    },
+    "user": {
+      "type": "string"
+    },
+    "running": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stopped": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "created, exited and dead"
+    },
+    "paused": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "images": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "compose": {
+      "type": "boolean",
+      "description": "a compose tool is installed (compose actions work)"
+    },
+    "error": {
+      "type": "string",
+      "description": "found but didn't answer"
+    }
+  }
+}

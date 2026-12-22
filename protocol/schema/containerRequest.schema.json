@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "containerRequest.schema.json",
+  "title": "containerRequest (hub -> agent)",
+  "description": "Asks for containerResponse with the same requestId. Agents that predate it ignore it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "requestId",
+    "op"
+  ],
+  "properties": {
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "op": {
+      "enum": [
+        "overview",
+        "logs"
+      ]
+    },
+    "engine": {
+      "type": "string",
+      "pattern": "^(docker|podman)(@[A-Za-z0-9_][A-Za-z0-9_.-]{0,63})?$"
+    },
+    "container": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+    },
+    "tail": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5000
+    },
+    "since": {
+      "type": "string",
+      "format": "date-time",
+      "description": "logs: only lines after this (follow)"
+    },
+    "stats": {
+      "type": "boolean",
+      "description": "overview: CPU, memory and network of running containers"
+    }
+  }
+}

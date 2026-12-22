@@ -1,0 +1,27 @@
+{
+  "engine": "docker",
+  "action": "run",
+  "run": {
+    "image": "nginx:1.27-alpine",
+    "name": "web",
+    "ports": [
+      "8080:80"
+    ],
+    "env": [
+      "TZ=UTC"
+    ],
+    "volumes": [
+      "web-data:/usr/share/nginx/html:ro"
+    ],
+    "restart": "unless-stopped",
+    "args": [
+      "--memory",
+      "256m"
+    ],
+    "command": [
+      "nginx",
+      "-g",
+      "daemon off;"
+    ]
+  }
+}

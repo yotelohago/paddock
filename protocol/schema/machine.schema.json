@@ -332,6 +332,13 @@
           "$ref": "agentInstall.schema.json",
           "description": "how the agent is installed and whether it can update itself (absent: older agent)"
         },
+        "containerEngines": {
+          "type": "array",
+          "items": {
+            "$ref": "containerEngine.schema.json"
+          },
+          "description": "Docker and Podman engines and their counts (from its inventory)"
+        },
         "publicNetwork": {
           "$ref": "publicNetwork.schema.json",
           "description": "public IP and approximate location from its inventory (only while the hub setting publicIPLookup is on)"

@@ -302,6 +302,8 @@ type Inventory struct {
 	// AgentInstall: how the agent is installed and whether it can update
 	// itself (updateAgent); absent from older agents.
 	AgentInstall *AgentInstall     `json:"agentInstall,omitempty"`
+	// ContainerEngines: Docker and Podman engines with their counts.
+	ContainerEngines []ContainerEngine `json:"containerEngines,omitempty"`
 	Homebrew     *Homebrew         `json:"homebrew,omitempty"`
 	AgentConfig  *AgentConfig      `json:"agentConfig,omitempty"`
 	AgentVersion string            `json:"agentVersion"`
@@ -712,6 +714,9 @@ type MachineSummary struct {
 	CPUCores        *int            `json:"cpuCores,omitempty"`
 	// ReadOnly: the agent can't run commands (built without a runner).
 	ReadOnly bool `json:"readOnly,omitempty"`
+	// ContainerEngines: the machine's Docker and Podman engines and their
+	// counts (from its inventory).
+	ContainerEngines []ContainerEngine `json:"containerEngines,omitempty"`
 	// RemoteDesktop: the machine's desktop servers (from its inventory).
 	RemoteDesktop []RemoteDesktop `json:"remoteDesktop,omitempty"`
 	// SSHHostKeys: the machine's SSH host keys (from its inventory), for pinning.
@@ -831,6 +836,10 @@ func PayloadFor(typ string) any {
 		return &ProcessListRequest{}
 	case TypeProcessList:
 		return &ProcessList{}
+	case TypeContainerRequest:
+		return &ContainerRequest{}
+	case TypeContainerResponse:
+		return &ContainerResponse{}
 	case TypeMachineTraffic:
 		return &MachineTraffic{}
 	case TypeLoadTestChanged:

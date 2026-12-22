@@ -43,6 +43,8 @@ public enum MessageType {
     public static let trafficSample = "trafficSample"
     public static let processListRequest = "processListRequest"
     public static let processList = "processList"
+    public static let containerRequest = "containerRequest"
+    public static let containerResponse = "containerResponse"
     public static let machineTraffic = "machine.traffic"
     // load-test recordings (SPEC §23)
     public static let loadTestChanged = "loadtest.changed"
@@ -83,6 +85,8 @@ public enum Message: Sendable, Hashable {
     case trafficSample(TrafficSample)
     case processListRequest(ProcessListRequest)
     case processList(ProcessList)
+    case containerRequest(ContainerRequest)
+    case containerResponse(ContainerResponse)
     case machineTraffic(MachineTraffic)
     case loadTestChanged(LoadTestChanged)
     /// A type this build does not know; ignored by clients.
@@ -139,6 +143,8 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .trafficSample: MessageType.trafficSample
         case .processListRequest: MessageType.processListRequest
         case .processList: MessageType.processList
+        case .containerRequest: MessageType.containerRequest
+        case .containerResponse: MessageType.containerResponse
         case .machineTraffic: MessageType.machineTraffic
         case .loadTestChanged: MessageType.loadTestChanged
         case .unknown(let t): t
@@ -186,6 +192,8 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.trafficSample: message = .trafficSample(try p(TrafficSample.self))
         case MessageType.processListRequest: message = .processListRequest(try p(ProcessListRequest.self))
         case MessageType.processList: message = .processList(try p(ProcessList.self))
+        case MessageType.containerRequest: message = .containerRequest(try p(ContainerRequest.self))
+        case MessageType.containerResponse: message = .containerResponse(try p(ContainerResponse.self))
         case MessageType.machineTraffic: message = .machineTraffic(try p(MachineTraffic.self))
         case MessageType.loadTestChanged: message = .loadTestChanged(try p(LoadTestChanged.self))
         default: message = .unknown(type: type)
@@ -231,6 +239,8 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .trafficSample(let x): try c.encode(x, forKey: .payload)
         case .processListRequest(let x): try c.encode(x, forKey: .payload)
         case .processList(let x): try c.encode(x, forKey: .payload)
+        case .containerRequest(let x): try c.encode(x, forKey: .payload)
+        case .containerResponse(let x): try c.encode(x, forKey: .payload)
         case .machineTraffic(let x): try c.encode(x, forKey: .payload)
         case .loadTestChanged(let x): try c.encode(x, forKey: .payload)
         case .requestInventory, .unknown: try c.encode([String: String](), forKey: .payload)
@@ -467,6 +477,8 @@ public struct Inventory: Codable, Sendable, Hashable {
     public var remoteLoginEnabled: Bool?
     public var autoLoginUser: String?
     public var limaVMs: [LimaVM]?
+    /// Docker and Podman engines with their counts.
+    public var containerEngines: [ContainerEngine]?
     public var services: [ServiceInfo]?
     public var localUsers: [LocalUser]?
     public var software: [Software]?

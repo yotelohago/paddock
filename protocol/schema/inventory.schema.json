@@ -517,6 +517,13 @@
     "agentInstall": {
       "$ref": "agentInstall.schema.json",
       "description": "how the agent is installed and whether it can update itself (absent: older agent)"
+    },
+    "containerEngines": {
+      "type": "array",
+      "items": {
+        "$ref": "containerEngine.schema.json"
+      },
+      "description": "Docker and Podman engines on the machine with their counts (absent: none, or an older agent)"
     }
   }
 }

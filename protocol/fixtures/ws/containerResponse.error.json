@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "type": "containerResponse",
+  "id": "01JEKZ0000000000000000HB01",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "requestId": "ct-03",
+    "sampledAt": "2026-12-20T18:02:44Z",
+    "error": "no such container: shop-old-1",
+    "engines": [
+      {
+        "id": "docker",
+        "kind": "docker",
+        "version": "29.1.0",
+        "apiVersion": "1.52",
+        "running": 2,
+        "stopped": 1,
+        "images": 3,
+        "compose": true
+      }
+    ]
+  }
+}

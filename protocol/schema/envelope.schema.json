@@ -51,6 +51,8 @@
         "loadtest.changed",
         "processListRequest",
         "processList",
+        "containerRequest",
+        "containerResponse",
         "liveHeartbeat",
         "notification.posted"
       ]

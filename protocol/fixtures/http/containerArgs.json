@@ -1,0 +1,5 @@
+{
+  "engine": "docker",
+  "action": "restart",
+  "container": "shop-web-1"
+}

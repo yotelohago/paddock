@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "type": "containerRequest",
+  "id": "01JEKZ0000000000000000HB01",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "requestId": "ct-02",
+    "op": "logs",
+    "engine": "docker",
+    "container": "shop-web-1",
+    "tail": 200,
+    "since": "2026-12-20T16:53:44.312488135Z"
+  }
+}

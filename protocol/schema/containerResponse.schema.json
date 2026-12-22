@@ -1,0 +1,380 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "containerResponse.schema.json",
+  "title": "containerResponse (agent -> hub, and GET /api/v1/machines/{id}/containers[/{container}/logs])",
+  "description": "A machine's containers, images, volumes and compose projects right now, or one container's latest log lines. Not stored by the hub.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "requestId",
+    "sampledAt",
+    "engines"
+  ],
+  "properties": {
+    "requestId": {
+      "type": "string"
+    },
+    "machineId": {
+      "type": "string",
+      "description": "set by the hub in the API response"
+    },
+    "sampledAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "error": {
+      "type": "string",
+      "description": "why the request couldn't be answered (no such engine or container, engine error)"
+    },
+    "engines": {
+      "type": "array",
+      "items": {
+        "$ref": "containerEngine.schema.json"
+      }
+    },
+    "containers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/container"
+      }
+    },
+    "images": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/image"
+      }
+    },
+    "volumes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/volume"
+      }
+    },
+    "composeProjects": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/composeProject"
+      }
+    },
+    "logs": {
+      "$ref": "#/$defs/logs"
+    },
+    "truncated": {
+      "type": "boolean"
+    }
+  },
+  "$defs": {
+    "port": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "privatePort",
+        "protocol"
+      ],
+      "properties": {
+        "ip": {
+          "type": "string"
+        },
+        "privatePort": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "publicPort": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "protocol": {
+          "type": "string"
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cpuPercent",
+        "memBytes",
+        "netRxBytes",
+        "netTxBytes"
+      ],
+      "properties": {
+        "cpuPercent": {
+          "type": "number",
+          "minimum": 0,
+          "description": "of one core"
+        },
+        "memBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "memLimitBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "netRxBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "netTxBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pids": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "container": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "id",
+        "name",
+        "image",
+        "state",
+        "createdAt"
+      ],
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string"
+        },
+        "imageId": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "description": "running | paused | restarting | created | exited | removing | dead"
+        },
+        "status": {
+          "type": "string",
+          "description": "the engine's text, e.g. Up 2 hours"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "exitCode": {
+          "type": "integer"
+        },
+        "restartPolicy": {
+          "type": "string"
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/port"
+          }
+        },
+        "volumes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "named volumes it uses"
+        },
+        "composeProject": {
+          "type": "string"
+        },
+        "composeService": {
+          "type": "string"
+        },
+        "stats": {
+          "$ref": "#/$defs/stats"
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "id",
+        "sizeBytes",
+        "createdAt",
+        "containers"
+      ],
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "repo:tag"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "containers": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "containers using it, any state"
+        },
+        "dangling": {
+          "type": "boolean"
+        }
+      }
+    },
+    "volume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "name",
+        "containers"
+      ],
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "mountpoint": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "composeProject": {
+          "type": "string"
+        },
+        "containers": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "composeProject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "name",
+        "services",
+        "running",
+        "total",
+        "status"
+      ],
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "workingDir": {
+          "type": "string"
+        },
+        "configFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "running": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "enum": [
+            "running",
+            "partial",
+            "stopped"
+          ]
+        }
+      }
+    },
+    "logLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stream",
+        "text"
+      ],
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "stream": {
+          "enum": [
+            "stdout",
+            "stderr"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "logs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "container",
+        "lines"
+      ],
+      "properties": {
+        "container": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/logLine"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

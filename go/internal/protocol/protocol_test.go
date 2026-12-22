@@ -184,6 +184,12 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &MetricsHistory{}
 			case "processList":
 				v = &ProcessList{}
+			case "containerResponse":
+				v = &ContainerResponse{}
+			case "containerArgs":
+				v = &ContainerArgs{}
+			case "containerEngine":
+				v = &ContainerEngine{}
 			case "loadTestStartRequest":
 				v = &LoadTestStartRequest{}
 			case "loadTest":
