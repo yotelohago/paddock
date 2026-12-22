@@ -1,6 +1,9 @@
 package platform
 
-import "os/exec"
+import (
+	"context"
+	"os/exec"
+)
 
 // Start starts argv (never through a shell) in the background with Run's
 // clean environment plus env, as asUser when set. The caller must Wait.
@@ -9,7 +12,8 @@ func Start(asUser string, env []string, name string, args ...string) (*exec.Cmd,
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(path, args...)
+	// A context that never ends: prepare sets Cancel, which needs one.
+	cmd := exec.CommandContext(context.Background(), path, args...)
 	if err := prepare(cmd, asUser); err != nil {
 		return nil, err
 	}

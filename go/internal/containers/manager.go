@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -174,6 +175,8 @@ func (m *Manager) discoverLocked(ctx context.Context) []Engine {
 			}
 		}
 	}
+	// The machine's own engines first, then users' own.
+	sort.SliceStable(out, func(i, j int) bool { return (out[i].User == "") && (out[j].User != "") })
 	return out
 }
 
