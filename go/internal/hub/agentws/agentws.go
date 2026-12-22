@@ -56,6 +56,8 @@ type Handler struct {
 	// OnMetrics receives each new heartbeat (live or backfilled) for the
 	// CPU/memory/disk history (SPEC §29).
 	OnMetrics func(ctx context.Context, machineID string, at time.Time, hb protocol.Heartbeat)
+	// PublicIP reports the hub setting publicIPLookup, sent to agents in watch (optional: off).
+	PublicIP func() bool
 
 	mu       sync.Mutex
 	sessions map[string]*session // machineID -> current session
@@ -610,6 +612,8 @@ func (h *Handler) SendWatch(ctx context.Context, machineID string) {
 		slog.Error("service watch list", "machine", machineID, "err", err)
 		return
 	}
+	// Opt-in public IP and location (hub setting publicIPLookup).
+	w.PublicIP = h.PublicIP != nil && h.PublicIP()
 	// Sent even when empty, so an agent whose last rule was deleted stops reporting.
 	h.Send(machineID, protocol.TypeWatch, w)
 }

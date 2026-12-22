@@ -134,6 +134,7 @@ func (s *Server) Routes() http.Handler {
 	s.trafficRoutes(mux)
 	s.processRoutes(mux)
 	s.containerRoutes(mux)
+	s.wakeRoutes(mux)
 	s.loadTestRoutes(mux)
 	s.mcpRoutes(mux)
 	s.adminDeviceRoutes(mux)
@@ -792,9 +793,13 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &h) {
 		return
 	}
+	before := s.Settings.Get()
 	if err := s.Settings.Put(h); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if before.PublicIPLookup != h.PublicIPLookup {
+		go s.Agents.ResendWatches(context.Background()) // agents start or stop the lookup now
 	}
 	actor, _ := s.Admin.Authenticate(r)
 	b, _ := json.Marshal(h)

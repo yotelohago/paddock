@@ -110,6 +110,10 @@ func ValueFor(r protocol.AlarmRule, m protocol.Machine, now time.Time) *float64 
 		if m.DiskFreeBytes != nil {
 			return f(float64(*m.DiskFreeBytes) / 1e9)
 		}
+	case protocol.MetricTemperature:
+		if m.Thermal != nil && m.Thermal.CPUTemp != nil {
+			return f(*m.Thermal.CPUTemp)
+		}
 	}
 	return nil
 }

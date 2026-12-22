@@ -101,6 +101,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	cmds := &commands.Service{Store: st, Clock: clk, Bus: bus, HubID: hubID}
 	agents := &agentws.Handler{Store: st, Clock: clk, Engine: engine, Bus: bus, Views: vl, Commands: cmds, Dups: dups, Services: svcs}
 	cmds.Deliver = agents.Send
+	agents.PublicIP = func() bool { return hubSettings.Get().PublicIPLookup }
 	admin := &auth.Tokens{Store: st}
 	if cfg.AdminToken != "" {
 		admin.Static = auth.NewStaticAdmin(cfg.AdminToken)

@@ -144,6 +144,8 @@ func describe(a protocol.Alarm) string {
 		return fmt.Sprintf("isn't answering on %s", target)
 	case protocol.MetricFileAge:
 		return fmt.Sprintf("has a stale file %s", target)
+	case protocol.MetricTemperature:
+		return fmt.Sprintf("is running hot (CPU %.0f °C, limit %g °C)", v, a.Threshold)
 	}
 	return fmt.Sprintf("crossed %s %s %g", a.Metric, a.Op, a.Threshold)
 }

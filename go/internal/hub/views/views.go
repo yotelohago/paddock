@@ -41,6 +41,7 @@ func (l Loader) Decorate(v *protocol.Machine) {
 		v.Services, v.Files, v.Ports = s.Services, s.Files, s.Ports
 		v.CPU, v.Memory, v.Net = s.CPU, s.Memory, s.Net
 		v.Load5, v.Load15, v.DiskIO = s.Load5, s.Load15, s.DiskIO
+		v.Thermal = s.Thermal
 		if len(s.Disks) > 0 {
 			v.Disks = s.Disks
 		}
@@ -127,6 +128,7 @@ func Summary(inv *protocol.Inventory) protocol.MachineSummary {
 	s.PendingUpdates = len(inv.SoftwareUpdates)
 	s.ReadOnly = inv.ReadOnly
 	s.AgentInstall = inv.AgentInstall
+	s.PublicNetwork = inv.PublicNetwork
 	s.ContainerEngines = inv.ContainerEngines
 	s.RemoteDesktop = inv.RemoteDesktop
 	s.SSHHostKeys = inv.SSHHostKeys
