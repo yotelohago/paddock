@@ -53,7 +53,7 @@ func TestPairingCodesAndRoleHints(t *testing.T) {
 			if x.Status != protocol.DevicePending || x.RoleHint != protocol.RoleOperator || x.Role != "" {
 				t.Errorf("pending device %+v", x)
 			}
-			if want := signing.VerificationCode(testHubID, newcomer.pub); x.VerificationCode != want || len(want) != 6 {
+			if want := signing.VerificationCode(testHubID, newcomer.pub); x.VerificationCode != want || len(want) != 16 {
 				t.Errorf("verification code %q, want %q", x.VerificationCode, want)
 			}
 		default:

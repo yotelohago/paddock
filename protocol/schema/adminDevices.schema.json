@@ -66,8 +66,8 @@
           },
           "verificationCode": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
-            "description": "pending devices: the 6-digit verification code of publicKey and this hub (fixture roles/verification-codes.json). Informational: apps compute it from publicKey themselves"
+            "pattern": "^[0-9A-F]{16}$",
+            "description": "pending devices: the verification code of publicKey and this hub (64 bits as 16 uppercase hex characters (fixture roles/verification-codes.json). Informational: apps compute it from publicKey themselves"
           },
           "roleHint": {
             "enum": [

@@ -18,6 +18,7 @@ func TestVerificationCodeFixture(t *testing.T) {
 			HubID     string `json:"hubId"`
 			PublicKey string `json:"publicKey"`
 			Code      string `json:"code"`
+			Display   string `json:"display"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
@@ -29,6 +30,9 @@ func TestVerificationCodeFixture(t *testing.T) {
 	for _, c := range f.Cases {
 		if got := VerificationCode(c.HubID, c.PublicKey); got != c.Code {
 			t.Errorf("%s %.12s: got %q, want %q", c.HubID, c.PublicKey, got, c.Code)
+		}
+		if got := VerificationCodeDisplay(c.Code); got != c.Display {
+			t.Errorf("display %q: got %q, want %q", c.Code, got, c.Display)
 		}
 	}
 }

@@ -44,7 +44,7 @@ type AdminDevice struct {
 	// Role in the latest signed key set (approved devices only; absent
 	// otherwise). An approved device of a hub without a signed set is owner.
 	Role string `json:"role,omitempty"`
-	// Pending devices: the 6-digit verification code of the key and this
+	// Pending devices: the verification code (16 hex characters) of the key and this
 	// hub (signing.VerificationCode), for clients that can't compute it.
 	// Apps compute it themselves from PublicKey instead of trusting this.
 	VerificationCode string `json:"verificationCode,omitempty"`

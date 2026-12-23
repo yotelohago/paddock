@@ -1,12 +1,13 @@
 {
-  "description": "Verification codes (SPEC §34.2, 'Adding a device'): SHA-256 over 'paddock.verify.v1\\n' + hubId + '\\n' + the 65-byte X9.63 public key; the first 8 bytes as a big-endian unsigned integer mod 1000000, as 6 digits with leading zeros. Shown to people as '073 315'. Invalid keys have no code ('').",
+  "description": "Verification codes (SPEC §34.2, 'Adding a device'): SHA-256 over 'paddock.verify.v1\\n' + hubId + '\\n' + the public key in DER (SubjectPublicKeyInfo, 91 bytes for P-256: the fixed prefix 3059301306072a8648ce3d020106082a8648ce3d030107034200 then the 65-byte X9.63 point); the first 8 bytes as 16 uppercase hex characters. 64 bits so a hub can't grind a matching key. Shown to people in four groups, '375C-40B3-D229-D026'; owners check all four groups match. Keys that aren't base64 of a 65-byte P-256 point have no code ('').",
   "type": "paddock.verify.v1",
   "cases": [
-    { "hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=", "code": "156246", "display": "156 246" },
-    { "hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=", "code": "073315", "display": "073 315" },
-    { "hubId": "hub_0a1b2c3d4e5f6a7b", "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=", "code": "081325", "display": "081 325" },
-    { "hubId": "", "publicKey": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=", "code": "152513", "display": "152 513" },
-    { "hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "not base64!", "code": "", "display": "" },
-    { "hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "AAEC", "code": "", "display": "" }
+    {"hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=", "code": "7ABBB5217BCE3A1D", "display": "7ABB-B521-7BCE-3A1D"},
+    {"hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=", "code": "375C40B3D229D026", "display": "375C-40B3-D229-D026"},
+    {"hubId": "hub_0a1b2c3d4e5f6a7b", "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=", "code": "5177969B2B489598", "display": "5177-969B-2B48-9598"},
+    {"hubId": "", "publicKey": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=", "code": "D404BFE3498F121C", "display": "D404-BFE3-498F-121C"},
+    {"hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "not base64!", "code": "", "display": ""},
+    {"hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "AAEC", "code": "", "display": ""},
+    {"hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "BAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=", "code": "", "display": ""}
   ]
 }
