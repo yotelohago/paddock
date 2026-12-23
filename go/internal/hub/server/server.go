@@ -103,8 +103,10 @@ func Run(ctx context.Context, cfg config.Config) error {
 	cmds.Deliver = agents.Send
 	agents.PublicIP = func() bool { return hubSettings.Get().PublicIPLookup }
 	admin := &auth.Tokens{Store: st}
-	if cfg.AdminToken != "" {
-		admin.Static = auth.NewStaticAdmin(cfg.AdminToken)
+	if tok, ignored := cfg.StaticAdminToken(); tok != "" {
+		admin.Static = auth.NewStaticAdmin(tok)
+	} else if ignored {
+		slog.Warn("PADDOCK_ADMIN_TOKEN is ignored: with PADDOCK_PUBLIC_URL and no public mode (a reverse proxy in front) the hub can't tell internet requests from local ones; pair an admin device instead")
 	}
 	srv := &api.Server{Store: st, Clock: clk, Admin: admin, Bus: bus, Engine: engine, Agents: agents, Views: vl, Commands: cmds, Settings: hubSettings}
 	engine.OnTransition = srv.OnTransition
@@ -322,7 +324,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}()
 	hs := hubSettings.Get()
 	slog.Info("paddock hub listening", "addr", cfg.Listen, "tls", cfg.TLS, "fingerprint", fingerprint, "db", cfg.DBPath, "hubId", hubID,
-		"unresponsiveAfterSec", hs.UnresponsiveAfterSec, "offlineAfterSec", hs.OfflineAfterSec, "staticAdminToken", cfg.AdminToken != "")
+		"unresponsiveAfterSec", hs.UnresponsiveAfterSec, "offlineAfterSec", hs.OfflineAfterSec, "staticAdminToken", admin.Static != nil)
 	if keys := cmds.ApprovedKeys(ctx); len(keys) == 0 {
 		slog.Info("no admin Mac is paired yet: run `paddock hub pairing-code` and pair from the admin app")
 	}

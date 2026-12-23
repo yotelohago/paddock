@@ -166,6 +166,22 @@ func FromEnv() (Config, error) {
 	return c, nil
 }
 
+// StaticAdminToken is the static admin token the hub accepts ("" none).
+// With PADDOCK_PUBLIC_URL set but not public mode (a reverse proxy of the
+// user's own in front), every request arrives from the proxy, so the hub
+// can't tell internet requests from local ones: it has none of public
+// mode's protections (per-IP limits, the static token refused from the
+// internet) and refuses the static token altogether. ignored says so.
+func (c Config) StaticAdminToken() (token string, ignored bool) {
+	if c.AdminToken == "" {
+		return "", false
+	}
+	if c.PublicURL != "" && c.PublicDomain == "" {
+		return "", true
+	}
+	return c.AdminToken, false
+}
+
 // BonjourEnabled reads PADDOCK_BONJOUR (default on): announce the hub on the LAN.
 func BonjourEnabled() bool {
 	switch strings.ToLower(Getenv("PADDOCK_BONJOUR")) {

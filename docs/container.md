@@ -103,7 +103,7 @@ why (usually: the file isn't readable by uid 65532).
 | `PADDOCK_DB_PATH` | `/data/paddock.db` | the data directory is its folder |
 | `PADDOCK_OFFLINE` | off | `on`: the hub never goes online. Tailscale and public mode (Let's Encrypt) are off and can't be turned on, not even from an admin app |
 | `PADDOCK_TLS` | on | `off` behind a TLS-terminating proxy |
-| `PADDOCK_ADMIN_TOKEN` | — | optional static admin token (≥ 16 characters); pairing codes don't need it |
+| `PADDOCK_ADMIN_TOKEN` | — | optional static admin token (≥ 16 characters); pairing codes don't need it. Refused from the internet in public mode, and ignored altogether when `PADDOCK_PUBLIC_URL` is set without public mode (behind your own reverse proxy the hub can't tell internet requests from local ones) |
 | `PADDOCK_BONJOUR` | off in the image | LAN announcement; not useful in a container network |
 | `PADDOCK_LOG_LEVEL` | `info` | logs are JSON on stdout |
 | `PADDOCK_UNRESPONSIVE_AFTER`, `PADDOCK_OFFLINE_AFTER` | `45s`, `120s` | when a silent machine turns unresponsive / offline |

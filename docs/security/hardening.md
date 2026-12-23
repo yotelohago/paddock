@@ -32,7 +32,10 @@ A checklist for a locked-down deployment. Each item names the setting.
       internet: no Tailscale, no Let's Encrypt, not even from an admin app.
 - [ ] **Leave `PADDOCK_ADMIN_TOKEN` unset**: pairing codes don't need it,
       and it can't sign commands anyway. If you need it for automation,
-      provide it as a file (`PADDOCK_ADMIN_TOKEN_FILE`).
+      provide it as a file (`PADDOCK_ADMIN_TOKEN_FILE`). The hub ignores it
+      when `PADDOCK_PUBLIC_URL` is set without public mode: behind your own
+      reverse proxy every request comes from the proxy, so the hub can't
+      refuse it from the internet the way public mode does.
 - [ ] **Run the container image** (distroless, non-root, no shell) with a
       read-only root filesystem, dropped capabilities and `/data` on a
       volume. See [containers](../container.md).

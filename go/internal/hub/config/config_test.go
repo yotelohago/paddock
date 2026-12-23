@@ -92,3 +92,27 @@ func TestLogFileIsNotASecretFile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Behind the user's own reverse proxy (PADDOCK_PUBLIC_URL without public
+// mode) the hub can't tell internet requests from local ones: the static
+// admin token is refused. Public mode tells them apart and refuses it only
+// from the internet (auth.Tokens).
+func TestStaticAdminTokenRefusedBehindAPublicURL(t *testing.T) {
+	for _, tc := range []struct {
+		url, domain string
+		want        string
+		ignored     bool
+	}{
+		{want: "s3cret-s3cret-16"},
+		{domain: "hub.example.com", want: "s3cret-s3cret-16"},
+		{url: "https://hub.example.com", ignored: true},
+	} {
+		c := Config{AdminToken: "s3cret-s3cret-16", PublicURL: tc.url, PublicDomain: tc.domain}
+		if tok, ignored := c.StaticAdminToken(); tok != tc.want || ignored != tc.ignored {
+			t.Errorf("url %q domain %q: %q %v", tc.url, tc.domain, tok, ignored)
+		}
+	}
+	if tok, ignored := (Config{PublicURL: "https://hub.example.com"}).StaticAdminToken(); tok != "" || ignored {
+		t.Errorf("no token: %q %v", tok, ignored)
+	}
+}
