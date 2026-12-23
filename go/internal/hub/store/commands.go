@@ -43,6 +43,9 @@ type AdminToken struct {
 }
 
 type PairParams struct {
+	// Proven: the request proved it holds the key (a signature over the
+	// pairing code). Needed to pair a key that is already paired again.
+	Proven     bool
 	Now        time.Time
 	VerifyCode func(TokenRecord) bool
 	Key        AdminKey
@@ -106,8 +109,14 @@ func (s *SQLite) Pair(ctx context.Context, p PairParams) (approved bool, roleHin
 	approved = n == 0
 	var exists int
 	tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM admin_keys WHERE key_id = ?`, p.Key.KeyID).Scan(&exists)
+	if exists > 0 && !p.Proven {
+		// Anyone with a pairing code knows every admin's public key: without
+		// proof, pairing it again would hand them a token for that key id
+		// (and its scopes, and clear its removal). Nothing changes.
+		return false, "", ErrKeyPaired
+	}
 	if exists > 0 {
-		// Re-pairing the same device keeps its approval state; it just gets a new token.
+		// Re-pairing the same device (proven) keeps its approval state; it just gets a new token.
 		var a int
 		tx.QueryRowContext(ctx, `SELECT approved FROM admin_keys WHERE key_id = ?`, p.Key.KeyID).Scan(&a)
 		approved = a == 1

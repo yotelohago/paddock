@@ -508,7 +508,16 @@ type PairRequest struct {
 	Code           string `json:"code"`
 	AdminPublicKey string `json:"adminPublicKey"`
 	DeviceName     string `json:"deviceName"`
+	// Proof that the device holds the key: base64 DER ECDSA P-256 / SHA-256
+	// signature by it over PairProofMessage(Code). Optional for a new key;
+	// required to pair a key the hub already has again (SPEC §4.1), so a
+	// pairing code and someone else's public key aren't enough to take over
+	// that key's id.
+	Proof string `json:"proof,omitempty"`
 }
+
+// PairProofMessage is what PairRequest.Proof signs: the code exactly as sent.
+func PairProofMessage(code string) []byte { return []byte("paddock.pair.v1\n" + code) }
 
 type PairResponse struct {
 	AdminToken string `json:"adminToken"`

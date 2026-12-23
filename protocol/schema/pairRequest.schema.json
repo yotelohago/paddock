@@ -23,6 +23,12 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 100
+    },
+    "proof": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "minLength": 1,
+      "description": "SPEC §4.1: proof that the device holds the key: DER ECDSA P-256 / SHA-256 signature by it over \"paddock.pair.v1\\n\" + code (fixtures/signing/pair-proof.json). Optional for a new key; the hub refuses (409) to pair a key it already has without it."
     }
   }
 }

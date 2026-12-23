@@ -1,0 +1,8 @@
+{
+  "_comment": "SPEC \u00a74.1: pairRequest.proof = base64 DER ECDSA P-256 / SHA-256 signature by the admin key over the UTF-8 bytes of message = \"paddock.pair.v1\\n\" + code (the code exactly as sent). Optional for a new key; required to pair an already paired key again. The private key was discarded.",
+  "publicKey": "BP5aI108WmsUjdn2mWqp0vqdtbMlJj9rCyy1nUJ0/8qGuIjP4Kcxra/9+MWRLuqCTjipb8OFfqnsE5w7o+uvUaw=",
+  "keyId": "d376aae7a7427f1dd5936b2fed986def",
+  "code": "7KQ2-M9XD-A1B2-C3D4",
+  "message": "paddock.pair.v1\n7KQ2-M9XD-A1B2-C3D4",
+  "proof": "MEUCIFA9Pi/Zau1ksEGbWzY3Hjcny3lmEulPe7gvUwO36xqwAiEAkhdY5JLLk4BzdhRW+so42yk3C7K/ZBeE+JoQ2tMTVJA="
+}

@@ -14,6 +14,9 @@ var (
 	ErrTokenInvalid  = errors.New("token invalid, expired or used up")
 	ErrIdentityInUse = errors.New("this machine's identity already belongs to another machine record")
 	ErrConflict      = errors.New("conflict: state changed, reload and try again")
+	// ErrKeyPaired: pairing a key the hub already has, without proof of
+	// holding it (PairParams.Proven).
+	ErrKeyPaired = errors.New("this admin key is already paired with this hub")
 )
 
 // Machine is the persisted machine row.

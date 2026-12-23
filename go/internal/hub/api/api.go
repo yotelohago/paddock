@@ -4,6 +4,9 @@ package api
 import (
 	"bufio"
 	"context"
+	"crypto/ecdsa"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -727,10 +730,21 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	_, raw, err := signing.ParsePublicKey(req.AdminPublicKey)
+	pub, raw, err := signing.ParsePublicKey(req.AdminPublicKey)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "adminPublicKey must be a base64 X9.63 P-256 public key")
 		return
+	}
+	// Proof of holding the key (needed to pair an already paired key again).
+	proven := false
+	if req.Proof != "" {
+		sig, err := base64.StdEncoding.DecodeString(req.Proof)
+		sum := sha256.Sum256(protocol.PairProofMessage(req.Code))
+		if err != nil || !ecdsa.VerifyASN1(pub, sum[:], sig) {
+			writeError(w, http.StatusBadRequest, "proof doesn't verify: it must be this key's signature over the pairing code")
+			return
+		}
+		proven = true
 	}
 	name := strings.TrimSpace(req.DeviceName)
 	if name == "" || len(name) > 100 {
@@ -745,12 +759,15 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	token, rec := auth.NewToken(auth.PrefixAdmin)
 	now := s.Clock.Now()
 	approved, roleHint, err := s.Store.Pair(r.Context(), store.PairParams{
-		Now: now, VerifyCode: func(c store.TokenRecord) bool { return auth.VerifyCode(c, req.Code) },
+		Proven: proven, Now: now, VerifyCode: func(c store.TokenRecord) bool { return auth.VerifyCode(c, req.Code) },
 		Key: store.AdminKey{KeyID: keyID, PublicKey: req.AdminPublicKey, DeviceName: name}, Token: rec,
 	})
 	if errors.Is(err, store.ErrTokenInvalid) {
 		s.pairFailed()
 		writeError(w, http.StatusUnauthorized, "invalid or expired pairing code")
+		return
+	} else if errors.Is(err, store.ErrKeyPaired) {
+		writeError(w, http.StatusConflict, "this key is already paired with this hub: pairing it again needs proof that this device holds it (update the app)")
 		return
 	} else if err != nil {
 		internalError(w, err)

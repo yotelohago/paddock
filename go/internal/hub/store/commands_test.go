@@ -32,6 +32,15 @@ func TestPairing(t *testing.T) {
 	if err != nil || approved {
 		t.Fatalf("second pair: %v %v", approved, err)
 	}
+	// Pairing an existing key again needs proof of holding it.
+	s.CreatePairingCode(ctx, TokenRecord{ID: "p4", Salt: []byte{}, Hash: []byte{}, CreatedAt: t0}, t0.Add(time.Minute), "")
+	if _, _, err := s.Pair(ctx, PairParams{Now: t0, VerifyCode: func(r TokenRecord) bool { return r.ID == "p4" },
+		Key: AdminKey{KeyID: "k1", PublicKey: "pk1", DeviceName: "Evil"}, Token: TokenRecord{ID: "t4", Salt: []byte{}, Hash: []byte{}}}); !errors.Is(err, ErrKeyPaired) {
+		t.Fatalf("existing key, unproven: %v", err)
+	}
+	if _, err := s.GetAdminToken(ctx, "t4"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unproven pair issued a token: %v", err)
+	}
 	// Expired codes don't work.
 	s.CreatePairingCode(ctx, TokenRecord{ID: "p3", Salt: []byte{}, Hash: []byte{}, CreatedAt: t0}, t0.Add(time.Minute), "")
 	if _, _, err := s.Pair(ctx, PairParams{Now: t0.Add(2 * time.Minute), VerifyCode: func(r TokenRecord) bool { return true }, Key: AdminKey{KeyID: "k3"},

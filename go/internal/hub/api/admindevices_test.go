@@ -2,6 +2,10 @@ package api
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"strings"
@@ -11,13 +15,26 @@ import (
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
+// pair pairs s with a fresh code, proving it holds the key (as apps do).
 func (h *harness) pair(t *testing.T, s *testSigner, name string) protocol.PairResponse {
 	t.Helper()
+	code := h.pairingCode(t)
 	var pr protocol.PairResponse
-	if c := h.do("POST", "/api/v1/pair", "", protocol.PairRequest{Code: h.pairingCode(t), AdminPublicKey: s.pub, DeviceName: name}, &pr); c != 201 {
+	if c := h.do("POST", "/api/v1/pair", "", protocol.PairRequest{Code: code, AdminPublicKey: s.pub, DeviceName: name,
+		Proof: s.signRaw(t, protocol.PairProofMessage(code))}, &pr); c != 201 {
 		t.Fatalf("pair %s: %d", name, c)
 	}
 	return pr
+}
+
+// signRaw: base64 DER signature over exactly b.
+func (s *testSigner) signRaw(t *testing.T, b []byte) string {
+	sum := sha256.Sum256(b)
+	sig, err := ecdsa.SignASN1(rand.Reader, s.key, sum[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base64.StdEncoding.EncodeToString(sig)
 }
 
 func keySet(version int, issued time.Time, keys ...*testSigner) protocol.KeySetPayload {
@@ -351,5 +368,50 @@ func TestAgentsGetTheLatestSignedSet(t *testing.T) {
 	var got protocol.AgentAdminKeys
 	if c := h.do("GET", "/agent/v1/admin-keys", enr.AgentToken, nil, &got); c != 200 || got.KeySet == nil || *got.KeySet != *latest || len(got.AdminKeys) != 2 {
 		t.Fatalf("admin-keys: %d %+v", c, got)
+	}
+}
+
+// Pairing a key the hub already has needs proof that the device holds it:
+// with only a pairing code and an approved Mac's public key (which every
+// admin device sees), nobody gets a token for that key id, renames it or
+// brings a removed key back. A new key may still pair without proof (older
+// apps).
+func TestPairExistingKeyNeedsProof(t *testing.T) {
+	h := newHarness(t)
+	a, b, attacker := newSigner(t), newSigner(t), newSigner(t)
+	prA := h.pair(t, a, "Air")
+	h.pair(t, b, "Mini")
+	h.approve(t, a, prA.AdminToken, member{a, ""}, member{b, protocol.RoleViewer})
+	h.approve(t, a, prA.AdminToken, member{a, ""}) // b removed
+
+	try := func(pub, name, proof string) int {
+		return h.do("POST", "/api/v1/pair", "", protocol.PairRequest{Code: h.pairingCode(t), AdminPublicKey: pub, DeviceName: name, Proof: proof}, nil)
+	}
+	if c := try(a.pub, "Evil", ""); c != 409 {
+		t.Fatalf("approved key without proof: %d", c)
+	}
+	if c := try(b.pub, "Evil", ""); c != 409 {
+		t.Fatalf("removed key without proof: %d", c)
+	}
+	code := h.pairingCode(t)
+	if c := h.do("POST", "/api/v1/pair", "", protocol.PairRequest{Code: code, AdminPublicKey: a.pub, DeviceName: "Evil",
+		Proof: attacker.signRaw(t, protocol.PairProofMessage(code))}, nil); c != 400 {
+		t.Fatalf("someone else's proof: %d", c)
+	}
+	rows, _ := h.st.ListAdminKeys(context.Background())
+	for _, k := range rows {
+		if k.DeviceName == "Evil" || (k.KeyID == b.keyID && k.RevokedAt == nil) {
+			t.Fatalf("an unproven pair changed %+v", k)
+		}
+	}
+	// The real devices may pair again (b comes back pending).
+	if pr := h.pair(t, a, "Air"); !pr.Approved {
+		t.Fatal("a proven re-pair of an approved key")
+	}
+	if pr := h.pair(t, b, "Mini"); pr.Approved {
+		t.Fatal("a removed key pairs again as pending")
+	}
+	if c := try(newSigner(t).pub, "Old app", ""); c != 201 {
+		t.Fatalf("a new key without proof: %d", c)
 	}
 }

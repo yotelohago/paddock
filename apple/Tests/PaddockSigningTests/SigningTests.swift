@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import PaddockProtocol
 import PaddockSigning
@@ -12,6 +13,21 @@ final class SigningTests: XCTestCase {
 
     func vector(_ name: String) throws -> Vector {
         try JSONDecoder().decode(Vector.self, from: Data(contentsOf: Self.fixtures.appendingPathComponent(name)))
+    }
+
+    /// The pairing proof: the same message as Go, and the fixture's proof verifies.
+    func testPairProof() async throws {
+        struct F: Decodable { var publicKey: String; var code: String; var message: String; var proof: String }
+        let f = try JSONDecoder().decode(F.self, from: Data(contentsOf: Self.fixtures.appendingPathComponent("pair-proof.json")))
+        XCTAssertEqual(PairRequest.proofMessage(code: f.code), Data(f.message.utf8))
+        let key = try P256.Signing.PublicKey(x963Representation: Data(base64Encoded: f.publicKey)!)
+        let sig = try P256.Signing.ECDSASignature(derRepresentation: Data(base64Encoded: f.proof)!)
+        XCTAssertTrue(key.isValidSignature(sig, for: PairRequest.proofMessage(code: f.code)))
+        XCTAssertFalse(key.isValidSignature(sig, for: PairRequest.proofMessage(code: f.code + "X")))
+        let signer = try SoftwareSigner()
+        let mine = try await CommandSigning.pairProof(code: f.code, with: signer, reason: "test")
+        let s2 = try P256.Signing.ECDSASignature(derRepresentation: Data(base64Encoded: mine)!)
+        XCTAssertTrue(try P256.Signing.PublicKey(x963Representation: signer.publicKeyX963).isValidSignature(s2, for: PairRequest.proofMessage(code: f.code)))
     }
 
     /// The same vectors the Go agent verifies: Swift and Go agree on key ids and signatures.

@@ -138,6 +138,16 @@ approver's role picker can start from it. It grants nothing: the role is
 whatever the approver signs into the key set. A pending device has no scopes
 and sees nothing but its own status (see Hub scopes).
 
+Pairing proves the key: `pairRequest.proof` is the key's signature (base64
+DER ECDSA P-256 / SHA-256) over `"paddock.pair.v1\n" + code`, the code exactly
+as sent (fixture `protocol/fixtures/signing/pair-proof.json`; Go
+`protocol.PairProofMessage`, Swift `CommandSigning.pairProof`). It is
+optional for a new key, but the hub refuses (`409`) to pair a key it already
+has without it: every admin device sees the others' public keys, so a
+pairing code plus someone else's key would otherwise get a token for that
+key id, rename it, or bring a removed key back as pending. A proven re-pair
+keeps the key's approval state and revokes its old tokens.
+
 Every pending device has a **verification code**: SHA-256 over
 `"paddock.verify.v1\n" + hubId + "\n" + the public key in DER`
 (SubjectPublicKeyInfo, 91 bytes for P-256), the first 8 bytes as 16

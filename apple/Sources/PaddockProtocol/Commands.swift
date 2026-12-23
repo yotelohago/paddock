@@ -128,9 +128,17 @@ public struct PairRequest: Codable, Sendable, Hashable {
     public var code: String
     public var adminPublicKey: String
     public var deviceName: String
-    public init(code: String, adminPublicKey: String, deviceName: String) {
-        self.code = code; self.adminPublicKey = adminPublicKey; self.deviceName = deviceName
+    /// Proof that this device holds the key (SPEC §4.1): base64 DER ECDSA
+    /// P-256 / SHA-256 signature over `PairRequest.proofMessage(code:)`
+    /// (`CommandSigning.pairProof`). Optional for a new key; the hub refuses
+    /// (409) to pair a key it already has again without it.
+    public var proof: String?
+    public init(code: String, adminPublicKey: String, deviceName: String, proof: String? = nil) {
+        self.code = code; self.adminPublicKey = adminPublicKey; self.deviceName = deviceName; self.proof = proof
     }
+
+    /// What `proof` signs: "paddock.pair.v1\n" + the code exactly as sent.
+    public static func proofMessage(code: String) -> Data { Data("paddock.pair.v1\n\(code)".utf8) }
 }
 
 public struct PairResponse: Codable, Sendable, Hashable {

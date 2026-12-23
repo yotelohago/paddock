@@ -156,6 +156,12 @@ public enum CommandSigning {
         try await signPayload(keySet, signer: signer, reason: reason)
     }
 
+    /// The pairing proof for `PairRequest.proof` (SPEC §4.1): this key's
+    /// signature over the code exactly as it will be sent, base64.
+    public static func pairProof(code: String, with signer: AdminSigner, reason: String) async throws -> String {
+        try await signer.sign(PairRequest.proofMessage(code: code), reason: reason).base64EncodedString()
+    }
+
     /// Signs several batches (one per hub) with a single prompt.
     public static func signAll(_ batches: [BatchPayload], with signer: AdminSigner, reason: String) async throws -> [Signed] {
         try await signAllPayloads(batches, signer: signer, reason: reason)
