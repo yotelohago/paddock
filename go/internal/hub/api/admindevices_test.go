@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -413,5 +414,46 @@ func TestPairExistingKeyNeedsProof(t *testing.T) {
 	}
 	if c := try(newSigner(t).pub, "Old app", ""); c != 201 {
 		t.Fatalf("a new key without proof: %d", c)
+	}
+}
+
+// Clients build key sets only from a chain they verify: the hub keeps every
+// accepted set, GET /api/v1/admin-devices returns the latest one exactly as
+// signed, and /keysets?after=N the chain after N (from version 1 for 0).
+func TestKeySetChainServed(t *testing.T) {
+	h := newHarness(t)
+	a, b, c := newSigner(t), newSigner(t), newSigner(t)
+	prA := h.pair(t, a, "Air")
+	h.pair(t, b, "Mini")
+	h.pair(t, c, "iPad")
+	var posted []protocol.Signed
+	for i, keys := range [][]*testSigner{{a, b}, {a, b, c}, {a, c}} {
+		s := a.sign(t, keySet(i+1, h.clock.Now(), keys...))
+		if code := h.do("POST", "/api/v1/admin-devices/keyset", prA.AdminToken, s, nil); code != 200 {
+			t.Fatalf("v%d: %d", i+1, code)
+		}
+		posted = append(posted, s)
+	}
+	var d protocol.AdminDevices
+	if code := h.do("GET", "/api/v1/admin-devices", prA.AdminToken, nil, &d); code != 200 || d.KeySetVersion != 3 || d.KeySet == nil || *d.KeySet != posted[2] {
+		t.Fatalf("admin devices: %d v%d %+v", code, d.KeySetVersion, d.KeySet)
+	}
+	for _, after := range []int{0, 1, 2, 3} {
+		var ks protocol.KeySets
+		if code := h.do("GET", fmt.Sprintf("/api/v1/admin-devices/keysets?after=%d", after), prA.AdminToken, nil, &ks); code != 200 {
+			t.Fatalf("after=%d: %d", after, code)
+		}
+		if len(ks.KeySets) != 3-after {
+			t.Fatalf("after=%d: %d sets", after, len(ks.KeySets))
+		}
+		for i, s := range ks.KeySets {
+			if s != posted[after+i] {
+				t.Fatalf("after=%d: set %d isn't the one signed", after, i)
+			}
+		}
+	}
+	var ks protocol.KeySets
+	if code := h.do("GET", "/api/v1/admin-devices/keysets", prA.AdminToken, nil, &ks); code != 200 || len(ks.KeySets) != 3 {
+		t.Fatalf("default after=0: %d %d", code, len(ks.KeySets))
 	}
 }
