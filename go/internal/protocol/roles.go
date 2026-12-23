@@ -112,10 +112,6 @@ func (r Rights) AllowsCommand(class string) bool { return slices.Contains(r.Comm
 // HasScope: the hub serves this scope to the role's tokens.
 func (r Rights) HasScope(scope string) bool { return slices.Contains(r.HubScopes, scope) }
 
-// kindPowerSettings (macOS pmset autorestart, args {autoRestart}) is being
-// added on main; classified here so it is an action when it lands.
-const kindPowerSettings = "powerSettings"
-
 // CommandClass classifies a command by kind and args. Anything unknown (a
 // kind or action from a newer app, or args that don't parse) is shell, the
 // most powerful class, so a new kind is never allowed by accident.
@@ -132,7 +128,7 @@ func CommandClass(kind string, args json.RawMessage) string {
 	switch kind {
 	case KindRefreshInventory:
 		return ClassRead
-	case KindCheckUpdates, KindLockScreen, KindNoSleep, KindWakeOnLan, kindPowerSettings:
+	case KindCheckUpdates, KindLockScreen, KindNoSleep, KindWakeOnLan, KindPowerSettings:
 		return ClassActions
 	case KindInstallUpdates, KindReboot, KindShutdown, KindKillProcess, KindSetConfig, KindResetConfig, KindUpdateAgent:
 		return ClassDestructive
