@@ -186,8 +186,9 @@ type AdminKey struct {
 	DeviceName string `json:"deviceName,omitempty"`
 	// Role (SPEC §34.2): owner | admin | operator | viewer | vaultReader.
 	// Absent means owner, so key sets from before roles mean what they meant.
-	// Only a signed key set gives a role power; lists the hub sends unsigned
-	// (welcome, enroll) can only restrict.
+	// Only a signed key set gives a role power: agents ignore the roles in
+	// lists the hub sends unsigned (welcome, enroll, admin-keys) and take
+	// them only from a signed set they verify (agent.PinTrust).
 	Role string `json:"role,omitempty"`
 }
 
@@ -488,6 +489,19 @@ type EnrollResponse struct {
 	AgentToken string     `json:"agentToken"`
 	HubID      string     `json:"hubId"`
 	AdminKeys  []AdminKey `json:"adminKeys"`
+	// KeySet is the hub's latest signed admin key set (absent before any,
+	// and from older hubs). The agent takes roles only from it, after
+	// verifying it against the keys it pins (SPEC §34.2).
+	KeySet *Signed `json:"keySet,omitempty"`
+}
+
+// AgentAdminKeys is GET /agent/v1/admin-keys (for `paddock agent trust
+// reset`): the approved keys, unsigned, and the latest signed key set,
+// which the agent verifies before taking any role from it (SPEC §34.2).
+type AgentAdminKeys struct {
+	HubID     string     `json:"hubId"`
+	AdminKeys []AdminKey `json:"adminKeys"`
+	KeySet    *Signed    `json:"keySet,omitempty"`
 }
 
 type PairRequest struct {

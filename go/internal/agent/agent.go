@@ -518,7 +518,8 @@ func Enroll(ctx context.Context, paths Paths, cfg Config, hubURL, token string, 
 	if err := json.NewDecoder(resp.Body).Decode(&er); err != nil {
 		return Credentials{}, err
 	}
-	keys, err := PinKeys(er.AdminKeys, fingerprints)
+	// Roles only from a signed set these keys verify (SPEC §34.2).
+	trust, err := PinTrust(er.HubID, er.AdminKeys, fingerprints, er.KeySet, 0)
 	if err != nil {
 		return Credentials{}, err
 	}
@@ -526,7 +527,7 @@ func Enroll(ctx context.Context, paths Paths, cfg Config, hubURL, token string, 
 	if err := SaveCredentials(paths, creds); err != nil {
 		return Credentials{}, err
 	}
-	if err := SaveTrust(paths, Trust{HubID: er.HubID, AdminKeys: keys}); err != nil {
+	if err := SaveTrust(paths, trust); err != nil {
 		return Credentials{}, err
 	}
 	cfg.HubURL = hubURL

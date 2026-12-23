@@ -153,17 +153,17 @@ func agentTrust(ctx context.Context, args []string) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("hub answered %s (is the hub updated?)", resp.Status)
 	}
-	var offered struct {
-		HubID     string              `json:"hubId"`
-		AdminKeys []protocol.AdminKey `json:"adminKeys"`
-	}
+	var offered protocol.AgentAdminKeys
 	if err := json.NewDecoder(resp.Body).Decode(&offered); err != nil {
 		return err
 	}
 	if trust.HubID != "" && offered.HubID != trust.HubID {
 		return fmt.Errorf("the hub's id is %s but this machine belongs to %s: refusing", offered.HubID, trust.HubID)
 	}
-	pinned, err := agent.PinKeys(offered.AdminKeys, ids)
+	// Roles only from a signed key set these keys verify; until one, they
+	// have no rights (see agent.PinTrust). The key-set version is kept: the
+	// next signed key set must still be newer.
+	next, err := agent.PinTrust(offered.HubID, offered.AdminKeys, ids, offered.KeySet, trust.KeySetVersion)
 	if err != nil {
 		return err
 	}
@@ -173,13 +173,13 @@ func agentTrust(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	// Keep the key-set version: the next signed key set must still be newer.
-	trust.HubID = offered.HubID
-	trust.AdminKeys, trust.KeySet = pinned, nil
-	if err := agent.SaveTrust(paths, trust); err != nil {
+	if err := agent.SaveTrust(paths, next); err != nil {
 		return err
 	}
 	fmt.Println("Saved. Restart the agent to apply (it keeps the trusted keys in memory).")
+	if agent.RolesUnverified(next.AdminKeys) {
+		fmt.Println("These keys can run nothing until one of them signs the next admin key set (approve or change a device in the app): their roles come only from a signed set.")
+	}
 	return nil
 }
 

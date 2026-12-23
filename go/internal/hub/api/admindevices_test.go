@@ -331,3 +331,25 @@ func TestKeySetAfterResetAccepted(t *testing.T) {
 		t.Fatalf("a set signed by a key the reset removed: %d", code)
 	}
 }
+
+// Enrollment and /agent/v1/admin-keys carry the latest signed key set with
+// the unsigned keys: agents take roles only from it (SPEC §34.2).
+func TestAgentsGetTheLatestSignedSet(t *testing.T) {
+	h := newHarness(t)
+	a, b := newSigner(t), newSigner(t)
+	prA := h.pair(t, a, "Air")
+	h.pair(t, b, "Mini")
+	if enr := enrollMachine(t, h, "HW-0"); enr.KeySet != nil {
+		t.Fatalf("a key set before any: %+v", enr.KeySet)
+	}
+	h.approve(t, a, prA.AdminToken, member{a, ""}, member{b, protocol.RoleViewer})
+	_, latest, _ := h.st.CurrentKeySet(context.Background())
+	enr := enrollMachine(t, h, "HW-1")
+	if enr.KeySet == nil || *enr.KeySet != *latest {
+		t.Fatalf("enroll: %+v", enr.KeySet)
+	}
+	var got protocol.AgentAdminKeys
+	if c := h.do("GET", "/agent/v1/admin-keys", enr.AgentToken, nil, &got); c != 200 || got.KeySet == nil || *got.KeySet != *latest || len(got.AdminKeys) != 2 {
+		t.Fatalf("admin-keys: %d %+v", c, got)
+	}
+}

@@ -86,6 +86,31 @@ fields. Agents that enforce roles report the capability `roles` in
 `agentInstall.capabilities`; older agents treat every approved key as an
 owner.
 
+## Agents pin keys, not roles
+
+The keys an agent pins at enrollment (`--admin-keys`, or every offered key
+on first use) and at `paddock agent trust reset` come from the hub's
+unsigned list, whose roles agents ignore. Roles come only from a signed key
+set the agent verifies against the keys it pins: the enroll response and
+`GET /agent/v1/admin-keys` carry the hub's latest signed set as `keySet`
+(as `welcome` does). `agent.PinTrust`:
+
+- the set is signed by a pinned key, for this hub, and not older than the
+  version the machine had: it is trusted as a whole (keys and roles);
+- there is no signed set at all (a hub at version 0, and a machine that
+  never had one): the pinned keys are owners, as before roles;
+- otherwise (a set the pinned keys can't verify, e.g. after `paddock hub
+  admins reset`, or a hub that hides the set from a machine that had one):
+  every pinned key has role `unverified` and no rights until one of them
+  signs the next set, which then sets the roles (the keys were chosen
+  locally or on first use).
+
+Limits: the hub relays key sets, so it can **withhold** a newer one: a
+demotion or removal takes effect only on agents that receive it. For the
+same reason, at enrollment a hub can hand a new agent an older genuine set,
+or claim there is none (then the pinned keys are owners): pin only keys
+you would trust as owners, or enroll against a hub you trust.
+
 ## Adding a device
 
 Only a device whose role manages access (an owner) can let another device

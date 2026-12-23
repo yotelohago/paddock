@@ -75,7 +75,8 @@ func (s *Service) ApprovedKeys(ctx context.Context) []protocol.AdminKey {
 
 // roleOf: a key's role as the hub stores it from the latest signed set; an
 // approved key without one (no signed set yet) is owner. This list goes out
-// unsigned (welcome, enroll), where a role can only restrict.
+// unsigned (welcome, enroll), for display: agents ignore its roles and take
+// them only from a signed key set.
 func roleOf(k store.AdminKey) string {
 	if k.Role == "" || k.Role == protocol.RoleOwner {
 		return ""

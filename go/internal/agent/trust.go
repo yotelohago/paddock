@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -71,6 +72,69 @@ func PinKeys(offered []protocol.AdminKey, fingerprints []string) ([]protocol.Adm
 		out = append(out, k)
 	}
 	return out, nil
+}
+
+// RoleUnverified marks a pinned key whose role this agent hasn't verified
+// (SPEC §34.2): no role in the table, so it has no rights at all. Keys are
+// pinned from the hub's unsigned list (enrollment, trust reset, trust on
+// first key); their roles come only from a signed key set the agent
+// verifies against them.
+const RoleUnverified = "unverified"
+
+// PinTrust is the trust pinned at enrollment, at `trust reset` and on trust
+// on first key: the keys PinKeys selects from the hub's unsigned list, with
+// roles only from a signed key set this agent can verify (SPEC §34.2):
+//   - latest (the hub's newest signed set) is signed by a pinned key, is
+//     for this hub and isn't older than prevVersion (the version this
+//     machine had applied): it is trusted as a whole, keys and roles, as if
+//     it had arrived after enrollment;
+//   - there is no signed set at all (latest nil and prevVersion 0: a hub
+//     at version 0): the pinned keys are owners, as before roles;
+//   - otherwise (a set exists that these keys can't verify, e.g. after
+//     `paddock hub admins reset`): every pinned key is RoleUnverified, with
+//     no rights, until the next signed set (see applyKeySet).
+//
+// The unsigned roles the hub sends are never used: a compromised hub could
+// otherwise make a pinned viewer an owner by sending role "".
+func PinTrust(hubID string, offered []protocol.AdminKey, fingerprints []string, latest *protocol.Signed, prevVersion int) (Trust, error) {
+	pinned, err := PinKeys(offered, fingerprints)
+	if err != nil {
+		return Trust{}, err
+	}
+	keys := make([]protocol.AdminKey, len(pinned))
+	for i, k := range pinned {
+		keys[i] = protocol.AdminKey{KeyID: k.KeyID, PublicKey: k.PublicKey, DeviceName: k.DeviceName}
+	}
+	t := Trust{HubID: hubID, KeySetVersion: prevVersion}
+	if latest == nil && prevVersion == 0 {
+		t.AdminKeys = keys // no signed set yet: owners (absent role)
+		return t, nil
+	}
+	if latest != nil {
+		if kr, err := signing.NewKeyring(keys); err == nil {
+			if p, err := kr.VerifyKeySet(*latest); err == nil && p.HubID == hubID && p.Version >= prevVersion {
+				// Signed by a pinned key: trust it as a whole, exactly as
+				// if it had arrived after enrollment (applyKeySet).
+				t.AdminKeys, t.KeySetVersion, t.KeySet = p.Keys, p.Version, latest
+				return t, nil
+			}
+		}
+	}
+	for i := range keys {
+		keys[i].Role = RoleUnverified
+	}
+	t.AdminKeys = keys
+	return t, nil
+}
+
+// rolesUnverified: the pinned keys' roles wait for a signed set (PinTrust).
+func RolesUnverified(keys []protocol.AdminKey) bool {
+	for _, k := range keys {
+		if k.Role == RoleUnverified {
+			return true
+		}
+	}
+	return false
 }
 
 // replayCache remembers executed command ids until their batch expires.
@@ -215,15 +279,13 @@ func (a *Agent) applyWelcomeTrust(w protocol.Welcome) {
 		a.Log.Error("hub id changed: commands from this hub will be rejected (re-enroll if this is intended)", "pinned", a.trust.HubID, "hub", w.HubID)
 	}
 	if len(a.trust.AdminKeys) == 0 && len(w.AdminKeys) > 0 {
-		if _, err := signing.NewKeyring(w.AdminKeys); err != nil {
+		// Roles only from a signed set these keys verify (PinTrust).
+		if t, err := PinTrust(a.trust.HubID, w.AdminKeys, nil, w.KeySet, a.trust.KeySetVersion); err != nil {
 			a.Log.Error("hub announced invalid admin keys", "err", err)
 		} else {
-			a.trust.AdminKeys, changed = w.AdminKeys, true
-			ids := make([]string, len(w.AdminKeys))
-			for i, k := range w.AdminKeys {
-				ids[i] = k.KeyID
-			}
-			a.Log.Warn("no admin keys were pinned at enrollment; trusting the hub's current keys (trust on first key)", "keys", ids)
+			a.trust.AdminKeys, a.trust.KeySetVersion, a.trust.KeySet, changed = t.AdminKeys, t.KeySetVersion, t.KeySet, true
+			a.Log.Warn("no admin keys were pinned at enrollment; trusting the hub's current keys (trust on first key)", "keys", keyIDs(t.AdminKeys),
+				"rolesVerified", !RolesUnverified(t.AdminKeys))
 		}
 	}
 	if changed {
@@ -264,7 +326,17 @@ func (a *Agent) applyKeySet(s protocol.Signed) bool {
 	}
 	// Roles (SPEC §34.2): only a key that may manage access signs a set,
 	// except one that only removes its own key; an owner always remains.
-	if err := protocol.CheckKeySetRoles(a.trust.AdminKeys, p.Keys, s.KeyID); err != nil {
+	// While the pinned keys' roles are unverified (PinTrust: pinned after a
+	// hub reset, say), the first set one of them signs sets the roles: the
+	// keys were chosen locally (--admin-keys, trust reset) or on first use.
+	current := a.trust.AdminKeys
+	if RolesUnverified(current) {
+		current = slices.Clone(current)
+		for i := range current {
+			current[i].Role = ""
+		}
+	}
+	if err := protocol.CheckKeySetRoles(current, p.Keys, s.KeyID); err != nil {
 		a.Log.Error("rejected admin key set", "err", err, "signedBy", s.KeyID, "version", p.Version)
 		return false
 	}

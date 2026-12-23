@@ -25,6 +25,10 @@
       "items": {
         "$ref": "adminKey.schema.json"
       }
+    },
+    "keySet": {
+      "$ref": "signed.schema.json",
+      "description": "SPEC §34.2: the hub's latest signed admin key set (absent before any, and from older hubs). Agents take roles only from it, after verifying it against the keys they pin; adminKeys is unsigned and its roles are ignored."
     }
   }
 }

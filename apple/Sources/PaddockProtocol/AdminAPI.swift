@@ -286,6 +286,9 @@ public struct EnrollResponse: Codable, Sendable, Hashable {
     public var agentToken: String
     public var hubId: String
     public var adminKeys: [AdminKey]
+    /// The hub's latest signed admin key set (nil before any, and from older
+    /// hubs): agents take roles only from it, never from `adminKeys`.
+    public var keySet: Signed?
 }
 
 public struct EnrollmentTokenRequest: Codable, Sendable, Hashable {

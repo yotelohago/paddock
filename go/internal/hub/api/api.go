@@ -193,6 +193,14 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid enrollment token")
 		return
 	}
+	// The latest signed key set goes with the (unsigned) keys: the agent
+	// takes roles only from it (SPEC §34.2). Read before enrolling, so a
+	// failure here leaves nothing half done.
+	_, keySet, err := s.Store.CurrentKeySet(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	now := s.Clock.Now()
 	tok, err := s.Store.ConsumeEnrollmentToken(r.Context(), id, now, func(rec store.TokenRecord) bool { return auth.Verify(rec, secret) })
 	if errors.Is(err, store.ErrTokenInvalid) {
@@ -240,7 +248,7 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		s.publishMachine(r.Context(), m)
 	}
 	writeJSON(w, http.StatusCreated, protocol.EnrollResponse{AgentID: machineID, AgentToken: agentToken,
-		HubID: s.Commands.HubID, AdminKeys: s.Commands.ApprovedKeys(r.Context())})
+		HubID: s.Commands.HubID, AdminKeys: s.Commands.ApprovedKeys(r.Context()), KeySet: keySet})
 }
 
 func (s *Server) createEnrollmentToken(w http.ResponseWriter, r *http.Request) {
@@ -930,7 +938,12 @@ func (s *Server) agentAdminKeys(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"hubId": s.Commands.HubID, "adminKeys": s.Commands.ApprovedKeys(r.Context())})
+	_, keySet, err := s.Store.CurrentKeySet(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, protocol.AgentAdminKeys{HubID: s.Commands.HubID, AdminKeys: s.Commands.ApprovedKeys(r.Context()), KeySet: keySet})
 }
 
 func (s *Server) hubInfo(w http.ResponseWriter, r *http.Request) {
