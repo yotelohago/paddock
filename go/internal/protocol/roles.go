@@ -1,7 +1,9 @@
 package protocol
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"slices"
 	"strings"
 )
@@ -112,18 +114,64 @@ func (r Rights) AllowsCommand(class string) bool { return slices.Contains(r.Comm
 // HasScope: the hub serves this scope to the role's tokens.
 func (r Rights) HasScope(scope string) bool { return slices.Contains(r.HubScopes, scope) }
 
+// CommandAction reads args.action for classification and dispatch, so both
+// always see the same value. Go's JSON decoding matches struct fields case-
+// insensitively (the last match wins) while a map lookup is exact, so args
+// like {"action":"stop","Action":"start"} could classify as one action and
+// run as another. ok is false (the caller treats it as shell, or refuses to
+// run it) when args isn't a JSON object, has a key other than "action" that
+// equals it case-insensitively, has "action" twice, or action isn't a
+// string. Absent args or an absent action give "", true.
+func CommandAction(args json.RawMessage) (action string, ok bool) {
+	if len(bytes.TrimSpace(args)) == 0 {
+		return "", true
+	}
+	dec := json.NewDecoder(bytes.NewReader(args))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return "", false
+	}
+	seen := false
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return "", false
+		}
+		key, _ := t.(string)
+		var v json.RawMessage
+		if err := dec.Decode(&v); err != nil {
+			return "", false
+		}
+		if !strings.EqualFold(key, "action") { // the same folding encoding/json uses
+			continue
+		}
+		if key != "action" || seen {
+			return "", false
+		}
+		seen = true
+		if json.Unmarshal(v, &action) != nil {
+			return "", false
+		}
+	}
+	if t, err := dec.Token(); err != nil || t != json.Delim('}') {
+		return "", false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return "", false // trailing data
+	}
+	return action, true
+}
+
 // CommandClass classifies a command by kind and args. Anything unknown (a
 // kind or action from a newer app, or args that don't parse) is shell, the
-// most powerful class, so a new kind is never allowed by accident.
+// most powerful class, so a new kind is never allowed by accident. The
+// action comes from CommandAction, which the agent dispatches from too.
 func CommandClass(kind string, args json.RawMessage) string {
 	action := func() string {
-		var a struct {
-			Action string `json:"action"`
+		a, ok := CommandAction(args)
+		if !ok {
+			return "\x00" // ambiguous or unparseable
 		}
-		if len(args) > 0 && json.Unmarshal(args, &a) != nil {
-			return "\x00" // unparseable
-		}
-		return a.Action
+		return a
 	}
 	switch kind {
 	case KindRefreshInventory:

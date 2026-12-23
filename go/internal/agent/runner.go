@@ -276,7 +276,13 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 		return ok()
 
 	case protocol.KindLimaCtl:
-		action, vm := str("action"), str("vm")
+		// The action the command was classified by (protocol.CommandAction),
+		// never a second reading of args that could disagree with it.
+		action, okAction := protocol.CommandAction(p.Args)
+		if !okAction {
+			return failed("args.action must be given once, as \"action\"")
+		}
+		vm := str("vm")
 		if !vmName.MatchString(vm) {
 			return failed("args.vm must be a Lima instance name")
 		}

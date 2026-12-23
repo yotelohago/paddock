@@ -5,6 +5,7 @@ package agent
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,5 +133,37 @@ func TestCancelNeedsTheCommandsClass(t *testing.T) {
 	}
 	if found, ok := r.cancel("C1", protocol.RightsOf(protocol.RoleAdmin).AllowsCommand); !found || !ok {
 		t.Fatal("an admin couldn't cancel a reboot")
+	}
+}
+
+// Args whose "action" Go could read two ways (a case variant, or the key
+// twice) classify as shell, so an operator can't sign them, and the runner
+// refuses them even from a key allowed to run shell: classification and
+// dispatch never disagree about what runs.
+func TestAmbiguousActionRefused(t *testing.T) {
+	op, admin := newTestKey(t), newTestKey(t)
+	a := roleAgent(t, withRole(op, protocol.RoleOperator), withRole(admin, protocol.RoleAdmin))
+	ambiguous := map[string]any{"vm": "default", "action": "stop", "Action": "start"}
+	_, err := a.verifyCommand(roleBatch(t, op, "CA", protocol.KindLimaCtl, ambiguous), time.Now().UTC())
+	var rj *rejection
+	if !errors.As(err, &rj) || rj.reason != protocol.RejectRole {
+		t.Fatalf("operator, ambiguous limaCtl: %v", err)
+	}
+	r := newRunner(a)
+	for i, c := range []struct {
+		kind string
+		args string
+	}{
+		{protocol.KindLimaCtl, `{"vm":"default","action":"stop","Action":"start"}`},
+		{protocol.KindLimaCtl, `{"vm":"default","action":"start","action":"stop"}`},
+		{protocol.KindContainer, `{"engine":"docker","action":"kill","ACTION":"start","container":"web"}`},
+	} {
+		v, err := a.verifyCommand(roleBatch(t, admin, "CB"+string(rune('A'+i)), c.kind, json.RawMessage(c.args)), time.Now().UTC())
+		if err != nil {
+			t.Fatalf("%d: admin may sign shell-class commands: %v", i, err)
+		}
+		if res := r.exec(t.Context(), v); res.status != protocol.CmdFailed || !strings.Contains(res.err, "args.action") {
+			t.Errorf("%d %s: ran or failed differently: %+v", i, c.args, res)
+		}
 	}
 }

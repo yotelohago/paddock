@@ -117,3 +117,34 @@ func TestKeySetRulesFixture(t *testing.T) {
 		}
 	}
 }
+
+// Classification and dispatch read args.action from one parser, which
+// refuses anything Go's case-insensitive struct decoding could read
+// differently from an exact map lookup.
+func TestCommandAction(t *testing.T) {
+	for _, c := range []struct {
+		args string
+		want string
+		ok   bool
+	}{
+		{``, "", true},
+		{`{}`, "", true},
+		{`{"vm":"default","action":"stop"}`, "stop", true},
+		{`{"vm":"default","action":"stop","Action":"start"}`, "", false},
+		{`{"Action":"start"}`, "", false},
+		{`{"action":"stop","action":"start"}`, "", false},
+		{`{"action":1}`, "", false},
+		{`[]`, "", false},
+		{`null`, "", false},
+		{`{"action":"stop"} {}`, "", false},
+		{`{"action":"stop","run":{"Action":"x"}}`, "stop", true}, // nested keys don't matter
+	} {
+		got, ok := CommandAction(json.RawMessage(c.args))
+		if got != c.want || ok != c.ok {
+			t.Errorf("%s: %q %v, want %q %v", c.args, got, ok, c.want, c.ok)
+		}
+	}
+	if got := CommandClass(KindLimaCtl, json.RawMessage(`{"vm":"default","action":"stop","action":"start"}`)); got != ClassShell {
+		t.Errorf("duplicate action: %s", got)
+	}
+}

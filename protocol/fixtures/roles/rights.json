@@ -298,6 +298,42 @@
       }
     },
     {
+      "_comment": "a key that equals \"action\" case-insensitively is ambiguous (Go decodes structs case-insensitively): shell, and agents refuse to run it",
+      "kind": "limaCtl",
+      "class": "shell",
+      "args": {
+        "vm": "default",
+        "action": "stop",
+        "Action": "start"
+      }
+    },
+    {
+      "kind": "limaCtl",
+      "class": "shell",
+      "args": {
+        "vm": "default",
+        "ACTION": "start"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "shell",
+      "args": {
+        "engine": "docker",
+        "action": "kill",
+        "aCtIoN": "start",
+        "container": "web"
+      }
+    },
+    {
+      "kind": "limaCtl",
+      "class": "shell",
+      "args": {
+        "vm": "default",
+        "action": 1
+      }
+    },
+    {
       "kind": "installUpdates",
       "class": "destructive",
       "args": {

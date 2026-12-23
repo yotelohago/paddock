@@ -34,9 +34,13 @@ public enum CommandClass {
     public static let all = [read, actions, destructive, shell]
 
     /// The class of a command (kind and args). Anything unknown is shell,
-    /// so a new kind or action is never allowed by accident.
+    /// so a new kind or action is never allowed by accident. Args with a key
+    /// other than "action" that equals it case-insensitively are ambiguous
+    /// (Go decodes struct fields case-insensitively): shell, like Go's
+    /// `CommandAction`, and agents refuse to run them.
     public static func of(kind: String, args: [String: JSONValue]?) -> String {
         var action: String? {
+            if let args, args.keys.contains(where: { $0 != "action" && $0.lowercased() == "action" }) { return nil }
             guard case .string(let a)? = args?["action"] else { return nil }
             return a
         }

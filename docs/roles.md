@@ -34,6 +34,13 @@ verifiers refuse it.
 | destructive | `installUpdates`, `reboot`, `shutdown`, `killProcess`, `setConfig`, `resetConfig`, `updateAgent`, `limaCtl` stop, `container` stop, kill, remove, imageRemove, composeDown |
 | shell | `shell`, `installSSHKey`, `container` run; and any kind or action a verifier doesn't know |
 
+`limaCtl` and `container` are classified by `args.action`, read exactly
+once by `protocol.CommandAction` (Go) / `CommandClass.of` (Swift): args with
+another key that equals `action` case-insensitively (`"Action"`, `"ACTION"`),
+`action` twice, or a non-string action are shell, and agents refuse to run
+them at all, so the class a command was checked against is always the
+action that runs.
+
 A cancel needs the class of the command it cancels. Machine secrets need
 vault read and the destructive class. An agent refuses a command its
 signer's role doesn't allow with `commandRejected` reason `role`; the hub
