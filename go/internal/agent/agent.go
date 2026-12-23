@@ -527,6 +527,7 @@ func Enroll(ctx context.Context, paths Paths, cfg Config, hubURL, token string, 
 	if err := SaveCredentials(paths, creds); err != nil {
 		return Credentials{}, err
 	}
+	trust.EnrolledAt = time.Now().UTC()
 	if err := SaveTrust(paths, trust); err != nil {
 		return Credentials{}, err
 	}

@@ -119,6 +119,13 @@ set the agent verifies against the keys it pins: the enroll response and
   signs the next set, which then sets the roles (the keys were chosen
   locally or on first use).
 
+Trust on first use (enrolling without `--admin-keys`, or against a hub with
+no admin device yet, then taking the keys the next `welcome` announces) is
+allowed only within an hour of enrollment (`agent.TOFUWindow`, from
+`trust.json`'s `enrolledAt`). Later, an agent that pinned no keys ignores
+announced keys and logs that `paddock agent trust reset --admin-keys KEYID`
+is needed, so a hub compromised later can't hand it keys of its own.
+
 Limits: the hub relays key sets, so it can **withhold** a newer one: a
 demotion or removal takes effect only on agents that receive it. For the
 same reason, at enrollment a hub can hand a new agent an older genuine set,
@@ -170,5 +177,10 @@ given paired keys the only approved ones, as owners, and marks them
 then the hub checks a new set against those keys rather than the last
 signed set, which may not contain any of them, so the kept device can sign
 the next version. Nothing else makes the hub check against anything but the
-signed sets. Each machine still needs `paddock agent trust reset
+signed sets. The hub keeps every accepted set: `GET /api/v1/admin-devices`
+returns the latest exactly as signed (`keySet`, `keySetVersion`) and
+`GET /api/v1/admin-devices/keysets?after=N` the chain after N, from version
+1 for `after=0`. A reset breaks that chain on purpose (the next set is
+signed by a key the previous one doesn't have): a client that verifies the
+chain has to re-anchor there, as agents do with `trust reset`. Each machine still needs `paddock agent trust reset
 --admin-keys KEYID` (as root): the hub can't make an agent trust a key.

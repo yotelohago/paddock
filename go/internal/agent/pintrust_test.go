@@ -107,3 +107,26 @@ func TestTrustResetThenFirstSignedSet(t *testing.T) {
 		t.Fatal("the viewer promoted itself")
 	}
 }
+
+// Trust on first key only right after enrollment: later, an agent that
+// pinned no keys ignores the keys a hub announces (trust reset instead).
+func TestTOFUOnlyRightAfterEnrollment(t *testing.T) {
+	k := newTestKey(t)
+	w := protocol.Welcome{HubID: rolesHub, AdminKeys: []protocol.AdminKey{k.admin}}
+	for _, c := range []struct {
+		name     string
+		enrolled time.Time
+		trusts   bool
+	}{
+		{"just enrolled", time.Now().Add(-time.Minute), true},
+		{"enrolled long ago", time.Now().Add(-2 * TOFUWindow), false},
+		{"no enrollment time (older trust file)", time.Time{}, false},
+	} {
+		a := agentTrusting(t, rolesHub)
+		a.trust.EnrolledAt = c.enrolled
+		a.applyWelcomeTrust(w)
+		if got := len(a.trust.AdminKeys) == 1; got != c.trusts {
+			t.Errorf("%s: trusted the announced key: %v", c.name, got)
+		}
+	}
+}

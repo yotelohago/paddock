@@ -27,7 +27,16 @@ type Trust struct {
 	// (0: only the keys pinned at enrollment). KeySet is that signed statement.
 	KeySetVersion int              `json:"keySetVersion,omitempty"`
 	KeySet        *protocol.Signed `json:"keySet,omitempty"`
+	// EnrolledAt: when this machine enrolled. Trust on first key (no keys
+	// pinned at enrollment) is allowed only within TOFUWindow of it.
+	EnrolledAt time.Time `json:"enrolledAt,omitzero"`
 }
+
+// TOFUWindow: how long after enrollment an agent that pinned no admin keys
+// (the hub had none yet) takes the keys the hub announces. After that only
+// `paddock agent trust reset` pins keys, so a hub compromised later can't
+// hand an agent its own keys.
+const TOFUWindow = time.Hour
 
 func trustPath(p Paths) string { return filepath.Join(p.StateDir, "trust.json") }
 
@@ -267,6 +276,13 @@ func (a *Agent) verifyCancel(c protocol.Cancel, now time.Time) (string, error) {
 	return role, nil
 }
 
+// tofuOpen: trust on first key is still allowed (within TOFUWindow of
+// enrollment; never for a trust file without an enrollment time).
+func (a *Agent) tofuOpen(now time.Time) bool {
+	t := a.trust.EnrolledAt
+	return !t.IsZero() && !now.Before(t.Add(-signing.ClockSkew)) && now.Before(t.Add(TOFUWindow))
+}
+
 // applyWelcomeTrust pins the hub id and, only when nothing is pinned yet, the
 // announced admin keys (trust on first key, logged loudly).
 func (a *Agent) applyWelcomeTrust(w protocol.Welcome) {
@@ -278,7 +294,10 @@ func (a *Agent) applyWelcomeTrust(w protocol.Welcome) {
 	} else if w.HubID != "" && w.HubID != a.trust.HubID {
 		a.Log.Error("hub id changed: commands from this hub will be rejected (re-enroll if this is intended)", "pinned", a.trust.HubID, "hub", w.HubID)
 	}
-	if len(a.trust.AdminKeys) == 0 && len(w.AdminKeys) > 0 {
+	if len(a.trust.AdminKeys) == 0 && len(w.AdminKeys) > 0 && !a.tofuOpen(time.Now()) {
+		a.Log.Error("no admin keys are pinned and enrollment was too long ago to trust the hub's keys on first use: run `paddock agent trust reset --admin-keys KEYID` as root",
+			"enrolledAt", a.trust.EnrolledAt, "window", TOFUWindow)
+	} else if len(a.trust.AdminKeys) == 0 && len(w.AdminKeys) > 0 {
 		// Roles only from a signed set these keys verify (PinTrust).
 		if t, err := PinTrust(a.trust.HubID, w.AdminKeys, nil, w.KeySet, a.trust.KeySetVersion); err != nil {
 			a.Log.Error("hub announced invalid admin keys", "err", err)
