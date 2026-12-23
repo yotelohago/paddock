@@ -50,6 +50,20 @@ extension VaultDocument {
         updatedAt = .now
     }
 
+    /// Withdraws this device's own pending request; doesn't need the vault
+    /// open. Save the result with the revision it was fetched at: a device
+    /// without access may send the (restricted) document it got with only
+    /// its own request removed, and the hub refuses anything else.
+    /// false: there was no request with this key id.
+    @discardableResult
+    public mutating func withdrawRequest(keyId: String) -> Bool {
+        guard var list = requests, list.contains(where: { $0.keyId == keyId }) else { return false }
+        list.removeAll { $0.keyId == keyId }
+        requests = list.isEmpty ? nil : list
+        updatedAt = .now
+        return true
+    }
+
     /// Requests from Macs that don't have access yet.
     public var openRequests: [WrapRequest] {
         (requests ?? []).filter { r in !wraps.contains { $0.kind == .secureEnclave && $0.keyId == r.keyId } }

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -261,6 +262,95 @@ func applyOwnAccessChanges(stored, body []byte, keyID string, mayAddWrap bool) (
 	return b, err == nil, err
 }
 
+// withdrawOwnRequest: a device without access takes back its own pending
+// access request (it leaves the hub, or no longer wants access). The body
+// must be the document it was given with only its own request removed:
+//   - the stored document has a request with the caller's key id;
+//   - the body has no request and no wrap with the caller's key id;
+//   - the body's wraps are the stored ones (by kind and key id), its other
+//     requests are the stored ones (by key id);
+//   - its items are empty (the restricted document's) or the stored ones;
+//   - its keyGeneration, if any, is the stored one.
+//
+// What is written is the stored document minus that request; nothing else
+// of the body is applied. false: the body isn't such a withdrawal.
+func withdrawOwnRequest(stored, body []byte, keyID string) ([]byte, bool, error) {
+	var cur map[string]json.RawMessage
+	if err := json.Unmarshal(stored, &cur); err != nil {
+		return nil, false, err
+	}
+	type entry struct {
+		Kind  string `json:"kind"`
+		KeyID string `json:"keyId"`
+	}
+	type doc struct {
+		Items         json.RawMessage   `json:"items"`
+		Wraps         []json.RawMessage `json:"wraps"`
+		Requests      []json.RawMessage `json:"requests"`
+		KeyGeneration json.RawMessage   `json:"keyGeneration"`
+	}
+	var old, sent doc
+	if json.Unmarshal(stored, &old) != nil || json.Unmarshal(body, &sent) != nil {
+		return nil, false, nil
+	}
+	ids := func(l []json.RawMessage, wrap bool) ([]string, bool) {
+		out := make([]string, 0, len(l))
+		for _, raw := range l {
+			var e entry
+			if json.Unmarshal(raw, &e) != nil {
+				return nil, false
+			}
+			id := e.KeyID
+			if wrap {
+				id = e.Kind + "|" + e.KeyID
+			}
+			out = append(out, id)
+		}
+		slices.Sort(out)
+		return out, true
+	}
+	same := func(a, b json.RawMessage) bool {
+		var x, y any
+		return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
+	}
+	oldReqs, ok1 := ids(old.Requests, false)
+	sentReqs, ok2 := ids(sent.Requests, false)
+	oldWraps, ok3 := ids(old.Wraps, true)
+	sentWraps, ok4 := ids(sent.Wraps, true)
+	if !ok1 || !ok2 || !ok3 || !ok4 || !slices.Contains(oldReqs, keyID) || slices.Contains(sentReqs, keyID) ||
+		!slices.Equal(oldWraps, sentWraps) {
+		return nil, false, nil
+	}
+	if want := slices.DeleteFunc(slices.Clone(oldReqs), func(k string) bool { return k == keyID }); !slices.Equal(want, sentReqs) {
+		return nil, false, nil
+	}
+	if !same(sent.Items, json.RawMessage("[]")) && !same(sent.Items, old.Items) {
+		return nil, false, nil
+	}
+	if sent.KeyGeneration != nil && !same(sent.KeyGeneration, old.KeyGeneration) {
+		return nil, false, nil
+	}
+	kept := make([]json.RawMessage, 0, len(old.Requests))
+	for _, raw := range old.Requests {
+		var e entry
+		json.Unmarshal(raw, &e)
+		if e.KeyID != keyID {
+			kept = append(kept, raw)
+		}
+	}
+	if len(kept) == 0 {
+		delete(cur, "requests")
+	} else {
+		b, err := json.Marshal(kept)
+		if err != nil {
+			return nil, false, err
+		}
+		cur["requests"] = b
+	}
+	b, err := json.Marshal(cur)
+	return b, err == nil, err
+}
+
 // removedKeys carries the list of removed devices forward: a save that
 // drops a device's wrap adds it, one that adds a wrap for it takes it out.
 func removedKeys(cur vaultFileJSON, next []byte) []string {
@@ -359,17 +449,24 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusPreconditionFailed, "the vault changed on the hub: fetch, merge and try again")
 		return
 	}
+	withdrawn := "" // the key id whose request was withdrawn
 	if cur.Revision > 0 {
 		var old vaultShape
 		if json.Unmarshal(cur.Document, &old) == nil && old.VaultID != shape.VaultID {
 			writeError(w, http.StatusConflict, "this hub already has a different vault")
 			return
 		}
-		// A device without access can only ask for access, or add its own
-		// wrap (after opening the vault with the recovery key): those changes
-		// are applied to the stored document; nothing else of its copy is.
+		// A device without access can only ask for access, add its own
+		// wrap (after opening the vault with the recovery key), or withdraw
+		// its own pending request: those changes are applied to the stored
+		// document; nothing else of its copy is.
 		if k := s.adminKeyID(r); k != "" && !hasVaultAccess(cur.Document, k) {
 			merged, ok, err := applyOwnAccessChanges(cur.Document, body, k, !slices.Contains(cur.RemovedKeys, k))
+			if err == nil && !ok {
+				if merged, ok, err = withdrawOwnRequest(cur.Document, body, k); ok {
+					withdrawn = k
+				}
+			}
 			if err != nil {
 				internalError(w, err)
 				return
@@ -395,8 +492,11 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor, _ := s.Admin.Authenticate(r)
-	summary := fmt.Sprintf("vault saved (revision %d, %d items)", next.Revision, len(shape.Items))
-	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "vault.update", Targets: []string{}, Summary: &summary})
+	action, summary := "vault.update", fmt.Sprintf("vault saved (revision %d, %d items)", next.Revision, len(shape.Items))
+	if withdrawn != "" {
+		action, summary = "vault.request.withdraw", fmt.Sprintf("vault access request withdrawn (device admin key %s, revision %d)", short(withdrawn), next.Revision)
+	}
+	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: action, Targets: []string{}, Summary: &summary})
 	s.vaultSaved(r, cur.Document, body, next.Revision)
 	w.Header().Set("ETag", strconv.Itoa(next.Revision))
 	writeJSON(w, http.StatusOK, map[string]int{"revision": next.Revision})

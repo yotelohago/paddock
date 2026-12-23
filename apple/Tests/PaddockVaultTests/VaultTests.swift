@@ -220,4 +220,20 @@ final class WrapRequestTests: XCTestCase {
         let b = try UnlockedVault.unlock(v.document, keyId: keyIdB) { try agreeB.sharedSecretFromKeyAgreement(with: $0) }
         XCTAssertEqual(try b.revealSecret(id: b.items()[0].id), "pw")
     }
+
+    func testWithdrawOwnRequest() {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        func req(_ id: String) -> WrapRequest {
+            WrapRequest(keyId: id, deviceName: id, agreementKey: "A", signingKey: "S", signature: "G", requestedAt: at)
+        }
+        var doc = VaultDocument(vaultId: "v1", updatedAt: at)
+        doc.addRequest(req("kB"))
+        doc.addRequest(req("kC"))
+        XCTAssertFalse(doc.withdrawRequest(keyId: "kX"))
+        XCTAssertTrue(doc.withdrawRequest(keyId: "kB"))
+        XCTAssertEqual(doc.requests?.map(\.keyId), ["kC"])
+        XCTAssertTrue(doc.withdrawRequest(keyId: "kC"))
+        XCTAssertNil(doc.requests)
+        XCTAssertFalse(doc.withdrawRequest(keyId: "kC"))
+    }
 }

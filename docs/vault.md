@@ -86,7 +86,15 @@ generation, the wraps and the requests: enough to ask for access, or to open
 the vault with the recovery key on a new device. Its saves can only add or
 replace its own access request and add its own `secureEnclave` wrap. The hub
 applies those to the stored document and ignores the rest of the device's
-copy. A save with neither is refused (`403`). A device whose wrap a save
+copy. It may also withdraw its own pending request (for example when it
+leaves the hub): it sends the document it was given, with only its own
+request removed. The hub checks that nothing else changed (same wraps, the
+other requests, items empty or as stored, same key generation) and stores
+its own document minus that request, audited as `vault.request.withdraw`.
+The request it may withdraw is the one with the key id behind its admin
+token, never one named in the body. A save that is none of these is
+refused (`403`). Withdraw before removing the device from the hub: its
+token stops working then. A device whose wrap a save
 removed can't put its own wrap back: it may have kept the vault key, so it
 must ask, and a device with access must allow it. The hub remembers those
 removals next to the vault. Reads and refused writes from devices without

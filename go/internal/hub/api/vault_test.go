@@ -411,3 +411,187 @@ func TestVaultRemovedDeviceCantReAddItsWrap(t *testing.T) {
 		t.Fatal("removedKeys sent")
 	}
 }
+
+// A device without access may withdraw its own pending request (it leaves
+// the hub): it sends the restricted document it got, minus its request.
+// Nothing else may change, and only its own request: the key id comes from
+// its token.
+func TestVaultWithdrawOwnRequest(t *testing.T) {
+	h := newHarness(t)
+	h.api.Vault = &VaultStore{Dir: t.TempDir()}
+	mac, phone, tablet := newSigner(t), newSigner(t), newSigner(t)
+	prMac := h.pair(t, mac, "Alex's Mac")
+	prPhone := h.pair(t, phone, "Alex's iPhone")
+	prTablet := h.pair(t, tablet, "Alex's iPad")
+	request := func(keyID, name string) map[string]any {
+		return map[string]any{"keyId": keyID, "deviceName": name, "agreementKey": "A", "signingKey": "S", "signature": "G", "requestedAt": "2026-12-21T11:00:00Z"}
+	}
+	phoneReq, tabletReq := request(phone.keyID, "Alex's iPhone"), request(tablet.keyID, "Alex's iPad")
+	if c, _, _ := h.vaultReq("PUT", prMac.AdminToken, 0, fullVault(mac.keyID, map[string]any{"requests": []any{phoneReq, tabletReq}})); c != 200 {
+		t.Fatalf("create: %d", c)
+	}
+	evs := h.dial("/api/v1/events", prMac.AdminToken)
+	defer evs.CloseNow()
+
+	// What the phone is given, decoded and re-encoded as a client would.
+	_, f, _ := h.vaultReq("GET", prPhone.AdminToken, 0, nil)
+	if !f.Restricted {
+		t.Fatal("the phone has access")
+	}
+	restricted := func(edit func(m map[string]any)) []byte {
+		var m map[string]any
+		json.Unmarshal(f.Document, &m)
+		m["updatedAt"] = "2026-12-22T09:00:00Z" // clients stamp their saves
+		edit(m)
+		b, _ := json.Marshal(m)
+		return b
+	}
+	withoutPhone := func(m map[string]any) {
+		var keep []any
+		for _, q := range m["requests"].([]any) {
+			if q.(map[string]any)["keyId"] != phone.keyID {
+				keep = append(keep, q)
+			}
+		}
+		m["requests"] = keep
+	}
+	refused := map[string][]byte{
+		// Both requests.
+		"both requests": restricted(func(m map[string]any) { delete(m, "requests") }),
+		// Its own request plus anything else.
+		"and a wrap": restricted(func(m map[string]any) { withoutPhone(m); m["wraps"] = m["wraps"].([]any)[:1] }),
+		"and an item": restricted(func(m map[string]any) {
+			withoutPhone(m)
+			m["items"] = []any{map[string]any{"id": "pw", "revision": 9, "deleted": true}}
+		}),
+		"and the key generation": restricted(func(m map[string]any) { withoutPhone(m); m["keyGeneration"] = 2 }),
+		"and a new request": restricted(func(m map[string]any) {
+			withoutPhone(m)
+			m["requests"] = append(m["requests"].([]any), request("someone-else", "Fake"))
+		}),
+	}
+	// Its own wrap with it isn't a withdrawal (a recovery-key restore adds
+	// the wrap only, as before).
+	ownWrap := restricted(func(m map[string]any) {
+		withoutPhone(m)
+		m["wraps"] = append(m["wraps"].([]any), map[string]any{"kind": "secureEnclave", "keyId": phone.keyID, "sealed": map[string]string{"box": "W9"}})
+	})
+	// Dropping someone else's request while keeping its own is a repeated
+	// ask (only its own request is applied, as before), not a withdrawal.
+	tabletDropped := restricted(func(m map[string]any) { m["requests"] = []any{phoneReq} })
+	stored := fullVault(mac.keyID, map[string]any{"requests": []any{phoneReq, tabletReq}})
+	for name, body := range map[string][]byte{"its own wrap": ownWrap, "the tablet's request dropped": tabletDropped} {
+		if _, ok, _ := withdrawOwnRequest(stored, body, phone.keyID); ok {
+			t.Fatalf("a withdrawal with %s", name)
+		}
+	}
+	for name, body := range refused {
+		if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 1, body); c != http.StatusForbidden {
+			t.Fatalf("%s: %d", name, c)
+		}
+	}
+	// The tablet can't withdraw the phone's request with its own token:
+	// with its own request kept it's only a repeated ask, without it it's
+	// two requests gone.
+	if _, ok, _ := withdrawOwnRequest(stored, restricted(withoutPhone), tablet.keyID); ok {
+		t.Fatal("the tablet withdrew the phone's request")
+	}
+	if c, _, _ := h.vaultReq("PUT", prTablet.AdminToken, 1, restricted(func(m map[string]any) { delete(m, "requests") })); c != http.StatusForbidden {
+		t.Fatalf("the tablet withdrawing both requests: %d", c)
+	}
+
+	// Its own, and only that: a stale revision is still 412.
+	withdraw := restricted(withoutPhone)
+	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 0, withdraw); c != http.StatusPreconditionFailed {
+		t.Fatalf("stale: %d", c)
+	}
+	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 1, withdraw); c != 200 {
+		t.Fatalf("withdraw: %d", c)
+	}
+	var ev protocol.VaultChanged
+	nextEvent(t, evs, protocol.TypeVaultChanged, &ev)
+	if ev.Revision != 2 || ev.Requests != 1 || ev.UpdatedBy == nil || *ev.UpdatedBy != phone.keyID {
+		t.Fatalf("event %+v", ev)
+	}
+	_, f, _ = h.vaultReq("GET", prMac.AdminToken, 0, nil)
+	doc := string(f.Document)
+	if f.Revision != 2 || strings.Contains(doc, phone.keyID) || !strings.Contains(doc, tablet.keyID) ||
+		!strings.Contains(doc, "CIPHERTEXT-SECRET") || !strings.Contains(doc, "CIPHERTEXT-FUTURE") || !strings.Contains(doc, `"2026-12-21T10:00:00Z"`) {
+		t.Fatalf("after the withdrawal: %s", doc)
+	}
+	au, _ := h.st.ListAudit(context.Background(), 100)
+	found := false
+	for _, a := range au {
+		if a.Action == "vault.request.withdraw" {
+			found = a.Summary != nil && strings.Contains(*a.Summary, phone.keyID[:8]) && strings.Contains(*a.Summary, "revision 2")
+		}
+	}
+	if !found {
+		t.Fatalf("audit %+v", au)
+	}
+	// Nothing left to withdraw: refused.
+	_, f, _ = h.vaultReq("GET", prPhone.AdminToken, 0, nil)
+	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 2, f.Document); c != http.StatusForbidden {
+		t.Fatalf("withdrawing again: %d", c)
+	}
+
+	// The last request withdrawn: the requests field goes away.
+	_, f, _ = h.vaultReq("GET", prTablet.AdminToken, 0, nil)
+	last := restricted(func(m map[string]any) { m["requests"] = []any{} })
+	if c, _, _ := h.vaultReq("PUT", prTablet.AdminToken, 2, last); c != 200 {
+		t.Fatalf("withdraw the last: %d", c)
+	}
+	nextEvent(t, evs, protocol.TypeVaultChanged, &ev)
+	if ev.Revision != 3 || ev.Requests != 0 {
+		t.Fatalf("event %+v", ev)
+	}
+	if _, f, _ = h.vaultReq("GET", prMac.AdminToken, 0, nil); strings.Contains(string(f.Document), `"requests"`) {
+		t.Fatalf("requests left: %s", f.Document)
+	}
+}
+
+// A device with access saves the whole document as before (dropping a
+// request included, audited as an ordinary save); a removed device's token
+// can't withdraw anything.
+func TestVaultWithdrawWithAccessAndRevokedTokens(t *testing.T) {
+	h := newHarness(t)
+	h.api.Vault = &VaultStore{Dir: t.TempDir()}
+	mac, phone, tablet := newSigner(t), newSigner(t), newSigner(t)
+	prMac := h.pair(t, mac, "Alex's Mac")
+	h.pair(t, phone, "Alex's iPhone")
+	prTablet := h.pair(t, tablet, "Alex's iPad")
+	phoneReq := map[string]any{"keyId": phone.keyID, "deviceName": "Alex's iPhone", "agreementKey": "A", "signingKey": "S", "signature": "G", "requestedAt": "2026-12-21T11:00:00Z"}
+	tabletReq := map[string]any{"keyId": tablet.keyID, "deviceName": "Alex's iPad", "agreementKey": "A", "signingKey": "S", "signature": "G", "requestedAt": "2026-12-21T11:00:00Z"}
+	h.vaultReq("PUT", prMac.AdminToken, 0, fullVault(mac.keyID, map[string]any{"requests": []any{phoneReq, tabletReq}}))
+
+	// With access: a full save, which may also change items.
+	if c, _, _ := h.vaultReq("PUT", prMac.AdminToken, 1, fullVault(mac.keyID, map[string]any{"requests": []any{tabletReq}, "items": []any{}})); c != 200 {
+		t.Fatalf("mac save: %d", c)
+	}
+	_, f, _ := h.vaultReq("GET", prMac.AdminToken, 0, nil)
+	if strings.Contains(string(f.Document), phone.keyID) || strings.Contains(string(f.Document), "CIPHERTEXT-SECRET") {
+		t.Fatalf("mac save not applied: %s", f.Document)
+	}
+	au, _ := h.st.ListAudit(context.Background(), 100)
+	for _, a := range au {
+		if a.Action == "vault.request.withdraw" {
+			t.Fatal("a full save audited as a withdrawal")
+		}
+	}
+
+	// The tablet declines itself: its token is gone, so is withdrawing.
+	_, f, _ = h.vaultReq("GET", prTablet.AdminToken, 0, nil)
+	var m map[string]any
+	json.Unmarshal(f.Document, &m)
+	delete(m, "requests")
+	withdraw, _ := json.Marshal(m)
+	if c := h.do("POST", "/api/v1/admin-devices/"+tablet.keyID+"/decline", prTablet.AdminToken, nil, nil); c != 200 {
+		t.Fatalf("decline: %d", c)
+	}
+	if c, _, _ := h.vaultReq("PUT", prTablet.AdminToken, 2, withdraw); c != http.StatusUnauthorized {
+		t.Fatalf("withdraw with a revoked token: %d", c)
+	}
+	if _, f, _ = h.vaultReq("GET", prMac.AdminToken, 0, nil); f.Revision != 2 || !strings.Contains(string(f.Document), tablet.keyID) {
+		t.Fatalf("after the refused withdrawal: %d %s", f.Revision, f.Document)
+	}
+}
