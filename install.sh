@@ -20,6 +20,13 @@
 #   --proxy URL        reach GitHub and the hub through this proxy
 #                      (http://host:port or socks5://host:port, e.g. Tailscale's
 #                      userspace proxy in a container); the agent keeps using it
+#   --values-file PATH read the enrollment values from a file instead of the
+#                      command line, so the token isn't in this script's argv
+#                      (a GUI running it through pkexec or sudo). KEY=VALUE
+#                      lines, as in /etc/paddock/enroll.env: HUB_URL,
+#                      ENROLL_TOKEN, HUB_FINGERPRINT, HUB_CA, ADMIN_KEYS, PROXY.
+#                      Must be a regular file, mode 0600, owned by root or the
+#                      user running sudo/pkexec. Not deleted: the caller does.
 #
 # Without systemd or OpenRC running (a container), the agent is started in the
 # background and restarts itself after updates; start it again with
@@ -27,7 +34,7 @@
 set -eu
 
 REPO="yotelohago/paddock"
-HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE="" NAME="paddock" CA="" REPLACE="" PROXY=""
+HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE="" NAME="paddock" CA="" REPLACE="" PROXY="" VALUES="" VALUES_SET=""
 
 die() { echo "paddock install: $*" >&2; exit 1; }
 say() { echo "==> $*" >&2; }
@@ -44,10 +51,54 @@ while [ $# -gt 0 ]; do
 		--read-only) NAME="paddock-readonly"; shift ;;
 		--replace) REPLACE=1; shift ;;
 		--proxy) PROXY="${2:-}"; shift 2 ;;
-		-h|--help) sed -n '2,26p' "$0" 2>/dev/null || true; exit 0 ;;
+		--values-file) VALUES="${2:-}" VALUES_SET=1; shift 2 ;;
+		-h|--help) sed -n '2,33p' "$0" 2>/dev/null || true; exit 0 ;;
 		*) die "unknown option $1 (see --help)" ;;
 	esac
 done
+
+# --values-file: the same values as the flags, read from a file that only its
+# owner can read. Parsed line by line, never sourced or evaluated; the values
+# are checked below exactly like the flags' values.
+read_values() { # path
+	vf="$1"
+	[ -n "$vf" ] || die "--values-file needs a path"
+	[ ! -L "$vf" ] || die "--values-file: $vf is a symbolic link"
+	[ -f "$vf" ] || die "--values-file: $vf is not a regular file"
+	before=$(ls -lni "$vf") || die "--values-file: can't read $vf"
+	# -rw------- exactly; a trailing @ (macOS extended attributes) or . (SELinux
+	# context) is fine, a + (an ACL granting someone else access) is not.
+	set -f
+	# shellcheck disable=SC2086
+	set -- $before # inode, mode, links, owner uid, …
+	set +f
+	case "$2" in -rw-------|-rw-------@|-rw-------.) ;; *) die "--values-file: $vf must have mode 0600 (chmod 600 it)" ;; esac
+	owner_ok=""
+	for u in 0 "$(id -u)" "${SUDO_UID:-}" "${PKEXEC_UID:-}"; do
+		[ -n "$u" ] && [ "$4" = "$u" ] && owner_ok=1
+	done
+	[ -n "$owner_ok" ] || die "--values-file: $vf must be owned by root or the user running the installer"
+	[ "$(wc -c < "$vf" | tr -d ' ')" -le 65536 ] || die "--values-file: $vf is too large"
+	seen=" "
+	while IFS= read -r line || [ -n "$line" ]; do
+		case "$line" in ""|"#"*) continue ;; *=*) ;; *) die "--values-file: expected KEY=VALUE lines" ;; esac
+		key=${line%%=*} val=${line#*=}
+		case "$seen" in *" $key "*) die "--values-file: $key is set twice" ;; esac
+		seen="$seen$key "
+		case "$key" in
+			HUB_URL) [ -z "$HUB" ] || die "--hub given twice (flag and --values-file)"; HUB="$val" ;;
+			ENROLL_TOKEN) [ -z "$TOKEN" ] || die "--token given twice (flag and --values-file)"; TOKEN="$val" ;;
+			HUB_FINGERPRINT) [ -z "$FP" ] || die "--hub-fingerprint given twice (flag and --values-file)"; FP="$val" ;;
+			HUB_CA) [ -z "$CA" ] || die "--hub-ca given twice (flag and --values-file)"; CA="$val" ;;
+			ADMIN_KEYS) [ -z "$KEYS" ] || die "--admin-keys given twice (flag and --values-file)"; KEYS="$val" ;;
+			PROXY) [ -z "$PROXY" ] || die "--proxy given twice (flag and --values-file)"; PROXY="$val" ;;
+			*) die "--values-file: unknown key $(printf '%s' "$key" | tr -cd 'A-Za-z0-9_' | cut -c 1-40)" ;;
+		esac
+	done < "$vf"
+	# Refuse a file swapped for another while it was being checked and read.
+	[ "$(ls -lni "$vf")" = "$before" ] || die "--values-file: $vf changed while it was read"
+}
+if [ -n "$VALUES_SET" ]; then read_values "$VALUES"; fi
 
 # Values end up as command arguments and in /etc/paddock/enroll.env: allow
 # only the characters they can contain.

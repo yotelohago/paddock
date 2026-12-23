@@ -38,7 +38,37 @@ curl -fsSL https://github.com/yotelohago/paddock/releases/latest/download/instal
 `install.sh` picks the package for the machine (deb, rpm or apk; a plain
 binary elsewhere; a LaunchDaemon on macOS), checks its SHA-256 against
 `checksums.txt`, enrolls and starts the agent. Read it first if you like:
-it is short. Options: `--version vX.Y.Z`, `--file PATH` (offline install).
+it is short. Options: `--version vX.Y.Z`, `--file PATH` (offline install),
+`--values-file PATH` (below); `--help` lists the rest.
+
+#### Enrollment values from a file
+
+`--values-file PATH` reads the enrollment values from a file instead of
+the command line, so the one-time token never shows in the installer's
+arguments, which other local users can see (`ps`) while it runs. Use it
+when a program runs `install.sh` as root for the user, through `pkexec` or
+`sudo`. The file uses the `/etc/paddock/enroll.env` keys, one `KEY=VALUE`
+per line (blank lines and `#` comments are allowed):
+
+```sh
+HUB_URL=https://hub.example:8080
+ENROLL_TOKEN=et_…
+HUB_FINGERPRINT=0ffdb443…
+ADMIN_KEYS=42e85a6e…
+```
+
+`HUB_CA` and `PROXY` are accepted too. The installer refuses the file
+unless it is a regular file (not a symbolic link), has mode `0600` and is
+owned by root or the user who ran `sudo`/`pkexec`. Values are taken
+literally (no quotes, no shell expansion) and checked like the flags';
+unknown or repeated keys, and a value given both as a flag and in the file,
+are errors. It combines with the other options, `--file` included. The
+installer does not delete the file: the program that wrote it removes it
+when the installer exits, whatever the outcome.
+
+```sh
+sudo sh install.sh --file paddock_X.Y.Z_amd64.deb --values-file /run/user/1000/paddock-enroll.env
+```
 
 GitHub's `releases/latest` link skips pre-releases, so while only betas are
 published it returns 404. Use the release's own link instead, for example
