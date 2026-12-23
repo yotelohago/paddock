@@ -145,9 +145,13 @@ func TestRolesEndToEnd(t *testing.T) {
 	done := make(chan struct{})
 	go func() { a.Run(ctx); close(done) }()
 	defer func() { cancel(); <-done }()
+	// Enrollment already pinned the signed set (it verifies against the
+	// owner's key); wait for the agent to be online too.
 	waitFor(t, 10*time.Second, func() bool {
 		tr, _ := agent.LoadTrust(paths)
-		return tr.KeySetVersion == 1 && len(tr.AdminKeys) == 5
+		var d protocol.MachineDetail
+		hubGet(t, addr, owner.token, "/api/v1/machines/"+creds.AgentID, &d)
+		return tr.KeySetVersion == 1 && len(tr.AdminKeys) == 5 && d.Machine.Status == "online"
 	})
 
 	u, _ := user.Current()
