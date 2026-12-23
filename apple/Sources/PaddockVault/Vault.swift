@@ -72,6 +72,10 @@ public struct VaultRecord: Codable, Sendable, Equatable, Identifiable {
     public var deleted: Bool?
     public var meta: Sealed?
     public var secret: Sealed?
+    /// The writer's signature (SPEC §34.2): base64 DER ECDSA P-256/SHA-256 by
+    /// the admin key `updatedBy` over `signedBytes`. Absent on records from
+    /// before roles (still readable; see VaultWriters for what merges).
+    public var sig: String?
 }
 
 /// AES-256-GCM output: base64 of nonce ‖ ciphertext ‖ tag.
@@ -190,6 +194,7 @@ public struct UnlockedVault: Sendable {
 
     /// Adds or replaces an item. `secret` nil keeps the current secret.
     public mutating func put(_ item: VaultItem, by keyId: String, now: Date = .now) throws {
+        let now = VaultRecord.wholeMilliseconds(now)
         let i = document.items.firstIndex { $0.id == item.id }
         let prev = i.map { document.items[$0] }
         let revision = (prev?.revision ?? 0) + 1
@@ -208,6 +213,7 @@ public struct UnlockedVault: Sendable {
     }
 
     public mutating func delete(id: String, by keyId: String, now: Date = .now) {
+        let now = VaultRecord.wholeMilliseconds(now)
         guard let i = document.items.firstIndex(where: { $0.id == id }) else { return }
         document.items[i] = VaultRecord(id: id, revision: document.items[i].revision + 1, updatedAt: now, updatedBy: keyId, deleted: true)
         document.updatedAt = now
@@ -301,6 +307,7 @@ public struct UnlockedVault: Sendable {
     /// (set it again with `setPassphrase`). Open requests are kept. Copies of
     /// the previous generation no longer open or merge.
     public mutating func changeKey(newRecoveryKey rk: RecoveryKey, by keyId: String, now: Date = .now) throws {
+        let now = VaultRecord.wholeMilliseconds(now)
         var next = UnlockedVault(document: VaultDocument(vaultId: document.vaultId, updatedAt: now), key: SymmetricKey(size: .bits256))
         next.document.keyGeneration = document.generation + 1
         next.document.requests = document.requests

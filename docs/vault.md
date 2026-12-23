@@ -35,6 +35,24 @@ that wrote it; nothing else is visible. Its content is two sealed parts:
   pipe, never a file), and records that in the hub's audit log (which item,
   who, when; never the value).
 
+### Write signatures
+
+Each item record also carries `sig`: the writer's admin key (`updatedBy`)
+signs these lines, joined by `\n` (ECDSA P-256/SHA-256, DER, base64):
+`paddock.vault.record.v1`, the vault id, the key generation (0 if absent),
+the item id, the revision, `updatedAt` in Unix milliseconds, `updatedBy`,
+`1` or `0` for deleted, and the hex SHA-256 of the `meta` and `secret` box
+strings (empty when absent). Records are stamped in whole milliseconds so
+the signature survives encoding. Test vectors:
+`protocol/fixtures/vault/record-signatures.json`.
+
+A device applies a record written elsewhere only if it is signed by a key
+whose role in the verified admin key set may write the vault
+([roles](roles.md)); anything else is kept as it was and reported. Records
+without `sig` (written before roles) stay readable, and still merge while
+every key in the set is an owner (a set from before roles). Wraps and
+requests aren't signed: whoever holds the vault key can give it away.
+
 ## More admin Macs
 
 A Mac without access adds a request to the document: its key-agreement
@@ -99,6 +117,14 @@ removed can't put its own wrap back: it may have kept the vault key, so it
 must ask, and a device with access must allow it. The hub remembers those
 removals next to the vault. Reads and refused writes from devices without
 access are audited (`vault.noAccess`), at most once an hour per device.
+
+Roles: the hub serves the vault only to tokens with the `vaultBlob` scope
+and takes full saves only from tokens with `vaultWrite`. A device whose role
+reads but can't write (operator, vault reader) may still ask for access and
+withdraw its request, as above, and may give up its own wrap: a save
+without its `secureEnclave` wrap stores the stored document minus that wrap
+(and its request), audited as `vault.removeOwnAccess`. Nothing else of its
+copy is applied.
 
 The static admin token (`PADDOCK_ADMIN_TOKEN`) isn't a device: it's the hub
 owner's credential and keeps full access, like every other admin endpoint.

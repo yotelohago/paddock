@@ -17,7 +17,7 @@ let package = Package(
         // The vault (SPEC §17): items encrypted on the admin Mac; the hub stores ciphertext only.
         .target(name: "PaddockVault", dependencies: ["PaddockProtocol"]),
         .testTarget(name: "PaddockProtocolTests", dependencies: ["PaddockProtocol"]),
-        .testTarget(name: "PaddockVaultTests", dependencies: ["PaddockVault"]),
+        .testTarget(name: "PaddockVaultTests", dependencies: ["PaddockVault", "PaddockProtocol"]),
         .testTarget(name: "PaddockSigningTests", dependencies: ["PaddockSigning", "PaddockProtocol"]),
     ]
 )
