@@ -105,6 +105,11 @@ func (s *SQLite) Pair(ctx context.Context, p PairParams) (approved bool, roleHin
 		var a int
 		tx.QueryRowContext(ctx, `SELECT approved FROM admin_keys WHERE key_id = ?`, p.Key.KeyID).Scan(&a)
 		approved = a == 1
+		// A removed or declined device pairing again starts over: its old
+		// tokens stay revoked (only the new one works).
+		if err := revokeTokensOfRevokedKeysTx(ctx, tx, p.Now); err != nil {
+			return false, "", err
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET device_name = ?, revoked_at = NULL WHERE key_id = ?`, p.Key.DeviceName, p.Key.KeyID); err != nil {
 			return false, "", err
 		}

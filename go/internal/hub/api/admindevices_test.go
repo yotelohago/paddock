@@ -250,3 +250,40 @@ func TestAdminDeviceRemovesItself(t *testing.T) {
 		t.Fatalf("A after: %d %+v", c, d)
 	}
 }
+
+// A removed or declined device that pairs again gets a new token; its old
+// tokens stay revoked, also once it is approved again, so they can never
+// regain scopes.
+func TestRepairedKeyKeepsOldTokensRevoked(t *testing.T) {
+	h := newHarness(t)
+	a, b, c := newSigner(t), newSigner(t), newSigner(t)
+	prA := h.pair(t, a, "Air")
+	prB := h.pair(t, b, "Mini")
+	prC := h.pair(t, c, "Spare")
+	now := h.clock.Now()
+	var d protocol.AdminDevices
+	if code := h.do("POST", "/api/v1/admin-devices/keyset", prA.AdminToken, a.sign(t, keySet(1, now, a, b)), &d); code != 200 {
+		t.Fatalf("v1: %d", code)
+	}
+	if code := h.do("POST", "/api/v1/admin-devices/keyset", prA.AdminToken, a.sign(t, keySet(2, now, a)), &d); code != 200 {
+		t.Fatalf("v2 removes B: %d", code)
+	}
+	if code := h.do("POST", "/api/v1/admin-devices/"+c.keyID+"/decline", prA.AdminToken, nil, &d); code != 200 {
+		t.Fatalf("decline C: %d", code)
+	}
+	prB2 := h.pair(t, b, "Mini")
+	prC2 := h.pair(t, c, "Spare")
+	if code := h.do("POST", "/api/v1/admin-devices/keyset", prA.AdminToken, a.sign(t, keySet(3, now, a, b, c)), &d); code != 200 {
+		t.Fatalf("v3 approves B and C again: %d", code)
+	}
+	for _, old := range []string{prB.AdminToken, prC.AdminToken} {
+		if code := h.do("GET", "/api/v1/machines", old, nil, nil); code != 401 {
+			t.Fatalf("an old token works again: %d", code)
+		}
+	}
+	for _, cur := range []string{prB2.AdminToken, prC2.AdminToken} {
+		if code := h.do("GET", "/api/v1/machines", cur, nil, nil); code != 200 {
+			t.Fatalf("the new token: %d", code)
+		}
+	}
+}

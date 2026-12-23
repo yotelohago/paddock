@@ -55,6 +55,9 @@ func (s *SQLite) ApplyKeySet(ctx context.Context, version int, sg protocol.Signe
 	for i, k := range keep {
 		args[i] = k
 	}
+	if err := revokeTokensOfRevokedKeysTx(ctx, tx, now); err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE admin_keys SET approved = 1, revoked_at = NULL WHERE key_id IN (`+ph+`)`, args...)
 	if err != nil {
 		return err
@@ -62,15 +65,28 @@ func (s *SQLite) ApplyKeySet(ctx context.Context, version int, sg protocol.Signe
 	if n, _ := res.RowsAffected(); int(n) != len(keep) {
 		return ErrConflict // a key in the set isn't paired with this hub
 	}
-	// Removed Macs: revoking the key also rejects its admin tokens.
+	// Removed Macs: revoking the key also ends its admin tokens.
 	if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET approved = 0, revoked_at = ? WHERE approved = 1 AND key_id NOT IN (`+ph+`)`,
 		append([]any{ms(now)}, args...)...); err != nil {
+		return err
+	}
+	if err := revokeTokensOfRevokedKeysTx(ctx, tx, now); err != nil {
 		return err
 	}
 	if err := setRolesTx(ctx, tx, roles); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// revokeTokensOfRevokedKeysTx ends, for good, every admin token of a key that
+// is revoked now. A token is otherwise rejected only through its key's
+// revoked_at, which pairing again (or a recovery reset) clears: the old
+// tokens must not come back with the key (and get its scopes again).
+func revokeTokensOfRevokedKeysTx(ctx context.Context, tx *sql.Tx, now time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE admin_tokens SET revoked_at = ? WHERE revoked_at IS NULL
+		AND key_id IN (SELECT key_id FROM admin_keys WHERE revoked_at IS NOT NULL)`, ms(now))
+	return err
 }
 
 // setRolesTx gives each key in roles its role and its tokens the role's
@@ -130,14 +146,22 @@ func (s *SQLite) ListKeySets(ctx context.Context, after int) ([]protocol.Signed,
 }
 
 func (s *SQLite) DeclineAdminKey(ctx context.Context, keyID string, now time.Time) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE admin_keys SET revoked_at = ? WHERE key_id = ? AND approved = 0 AND revoked_at IS NULL`, ms(now), keyID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE admin_keys SET revoked_at = ? WHERE key_id = ? AND approved = 0 AND revoked_at IS NULL`, ms(now), keyID)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	if err := revokeTokensOfRevokedKeysTx(ctx, tx, now); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ResetAdminKeys is the recovery path when no approved admin Mac is left
@@ -160,6 +184,9 @@ func (s *SQLite) ResetAdminKeys(ctx context.Context, keep []string, now time.Tim
 	for i, k := range keep {
 		args[i] = k
 	}
+	if err := revokeTokensOfRevokedKeysTx(ctx, tx, now); err != nil { // a kept key removed before keeps its old tokens revoked
+		return err
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE admin_keys SET approved = 1, revoked_at = NULL WHERE key_id IN (`+ph+`)`, args...)
 	if err != nil {
 		return err
@@ -169,6 +196,9 @@ func (s *SQLite) ResetAdminKeys(ctx context.Context, keep []string, now time.Tim
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET approved = 0, revoked_at = ? WHERE key_id NOT IN (`+ph+`) AND (approved = 1 OR revoked_at IS NULL)`,
 		append([]any{ms(now)}, args...)...); err != nil {
+		return err
+	}
+	if err := revokeTokensOfRevokedKeysTx(ctx, tx, now); err != nil {
 		return err
 	}
 	// The hub's owner recovers it: the kept keys are owners of the hub's
