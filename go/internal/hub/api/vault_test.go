@@ -258,6 +258,7 @@ func TestVaultRestrictedForDevicesWithoutAccess(t *testing.T) {
 	mac, phone := newSigner(t), newSigner(t)
 	prMac := h.pair(t, mac, "Alex's Mac")
 	prPhone := h.pair(t, phone, "Alex's iPhone")
+	h.approve(t, mac, prMac.AdminToken, member{mac, ""}, member{phone, protocol.RoleAdmin})
 	if c, _, _ := h.vaultReq("PUT", prMac.AdminToken, 0, fullVault(mac.keyID, nil)); c != 200 {
 		t.Fatalf("create: %d", c)
 	}
@@ -339,6 +340,7 @@ func TestVaultNoAccessAuditOncePerHour(t *testing.T) {
 	mac, phone := newSigner(t), newSigner(t)
 	prMac := h.pair(t, mac, "Alex's Mac")
 	prPhone := h.pair(t, phone, "Alex's iPhone")
+	h.approve(t, mac, prMac.AdminToken, member{mac, ""}, member{phone, protocol.RoleAdmin})
 	h.vaultReq("PUT", prMac.AdminToken, 0, fullVault(mac.keyID, nil))
 	count := func() int {
 		au, _ := h.st.ListAudit(context.Background(), 100)
@@ -379,6 +381,7 @@ func TestVaultRemovedDeviceCantReAddItsWrap(t *testing.T) {
 	mac, phone := newSigner(t), newSigner(t)
 	prMac := h.pair(t, mac, "Alex's Mac")
 	prPhone := h.pair(t, phone, "Alex's iPhone")
+	h.approve(t, mac, prMac.AdminToken, member{mac, ""}, member{phone, protocol.RoleAdmin})
 	phoneWrap := map[string]any{"kind": "secureEnclave", "keyId": phone.keyID, "deviceName": "Alex's iPhone", "sealed": map[string]string{"box": "WP"}}
 	macWrap := map[string]any{"kind": "secureEnclave", "keyId": mac.keyID, "deviceName": "Alex's Mac", "sealed": map[string]string{"box": "WM"}}
 	h.vaultReq("PUT", prMac.AdminToken, 0, fullVault(mac.keyID, map[string]any{"wraps": []any{macWrap, phoneWrap}}))
@@ -423,6 +426,7 @@ func TestVaultWithdrawOwnRequest(t *testing.T) {
 	prMac := h.pair(t, mac, "Alex's Mac")
 	prPhone := h.pair(t, phone, "Alex's iPhone")
 	prTablet := h.pair(t, tablet, "Alex's iPad")
+	h.approve(t, mac, prMac.AdminToken, member{mac, ""}, member{phone, protocol.RoleAdmin}, member{tablet, protocol.RoleAdmin})
 	request := func(keyID, name string) map[string]any {
 		return map[string]any{"keyId": keyID, "deviceName": name, "agreementKey": "A", "signingKey": "S", "signature": "G", "requestedAt": "2026-12-21T11:00:00Z"}
 	}
@@ -560,6 +564,7 @@ func TestVaultWithdrawWithAccessAndRevokedTokens(t *testing.T) {
 	prMac := h.pair(t, mac, "Alex's Mac")
 	h.pair(t, phone, "Alex's iPhone")
 	prTablet := h.pair(t, tablet, "Alex's iPad")
+	h.approve(t, mac, prMac.AdminToken, member{mac, ""}, member{phone, protocol.RoleAdmin}, member{tablet, protocol.RoleOperator})
 	phoneReq := map[string]any{"keyId": phone.keyID, "deviceName": "Alex's iPhone", "agreementKey": "A", "signingKey": "S", "signature": "G", "requestedAt": "2026-12-21T11:00:00Z"}
 	tabletReq := map[string]any{"keyId": tablet.keyID, "deviceName": "Alex's iPad", "agreementKey": "A", "signingKey": "S", "signature": "G", "requestedAt": "2026-12-21T11:00:00Z"}
 	h.vaultReq("PUT", prMac.AdminToken, 0, fullVault(mac.keyID, map[string]any{"requests": []any{phoneReq, tabletReq}}))
@@ -579,14 +584,14 @@ func TestVaultWithdrawWithAccessAndRevokedTokens(t *testing.T) {
 		}
 	}
 
-	// The tablet declines itself: its token is gone, so is withdrawing.
+	// The tablet leaves (removes its own key): its token is gone, so is withdrawing.
 	_, f, _ = h.vaultReq("GET", prTablet.AdminToken, 0, nil)
 	var m map[string]any
 	json.Unmarshal(f.Document, &m)
 	delete(m, "requests")
 	withdraw, _ := json.Marshal(m)
-	if c := h.do("POST", "/api/v1/admin-devices/"+tablet.keyID+"/decline", prTablet.AdminToken, nil, nil); c != 200 {
-		t.Fatalf("decline: %d", c)
+	if c := h.postKeySet(t, tablet, prTablet.AdminToken, member{mac, ""}, member{phone, protocol.RoleAdmin}); c != 200 {
+		t.Fatalf("leave: %d", c)
 	}
 	if c, _, _ := h.vaultReq("PUT", prTablet.AdminToken, 2, withdraw); c != http.StatusUnauthorized {
 		t.Fatalf("withdraw with a revoked token: %d", c)

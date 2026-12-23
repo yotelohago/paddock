@@ -9,11 +9,12 @@ import (
 
 	"github.com/yotelohago/paddock/go/internal/hub/agentws"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
 // Process list (SPEC §29 step 2): asked of the agent live; not stored.
 func (s *Server) processRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/machines/{id}/processes", s.admin(s.processList))
+	mux.Handle("GET /api/v1/machines/{id}/processes", s.admin(protocol.ScopeFleet, s.processList))
 }
 
 // processWait bounds how long the hub waits for the agent (it may take two

@@ -18,14 +18,14 @@ import (
 // (no Touch ID signature), and every change is audited (SPEC §21).
 
 func (s *Server) alarmRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/alarm-rules", s.admin(s.listAlarmRules))
-	mux.Handle("POST /api/v1/alarm-rules", s.admin(s.createAlarmRule))
-	mux.Handle("PUT /api/v1/alarm-rules/{id}", s.admin(s.replaceAlarmRule))
-	mux.Handle("DELETE /api/v1/alarm-rules/{id}", s.admin(s.deleteAlarmRule))
-	mux.Handle("GET /api/v1/alarms", s.admin(s.listAlarms))
-	mux.Handle("POST /api/v1/alarms/acknowledge", s.admin(s.acknowledgeAlarm))
-	mux.Handle("POST /api/v1/alarms/snooze", s.admin(s.snoozeAlarm))
-	mux.Handle("GET /api/v1/alarm-events", s.admin(s.alarmEvents))
+	mux.Handle("GET /api/v1/alarm-rules", s.admin(protocol.ScopeAlarms, s.listAlarmRules))
+	mux.Handle("POST /api/v1/alarm-rules", s.admin(protocol.ScopeManageHub, s.createAlarmRule))
+	mux.Handle("PUT /api/v1/alarm-rules/{id}", s.admin(protocol.ScopeManageHub, s.replaceAlarmRule))
+	mux.Handle("DELETE /api/v1/alarm-rules/{id}", s.admin(protocol.ScopeManageHub, s.deleteAlarmRule))
+	mux.Handle("GET /api/v1/alarms", s.admin(protocol.ScopeAlarms, s.listAlarms))
+	mux.Handle("POST /api/v1/alarms/acknowledge", s.admin(protocol.ScopeOperate, s.acknowledgeAlarm))
+	mux.Handle("POST /api/v1/alarms/snooze", s.admin(protocol.ScopeOperate, s.snoozeAlarm))
+	mux.Handle("GET /api/v1/alarm-events", s.admin(protocol.ScopeAlarms, s.alarmEvents))
 }
 
 func (s *Server) listAlarmRules(w http.ResponseWriter, r *http.Request) {

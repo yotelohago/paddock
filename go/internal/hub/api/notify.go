@@ -10,9 +10,9 @@ import (
 
 // Alarm notification channels (SPEC §21). Secrets go in, never out.
 func (s *Server) notifyRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/notify", s.admin(s.getNotify))
-	mux.Handle("PUT /api/v1/notify", s.admin(s.putNotify))
-	mux.Handle("POST /api/v1/notify/test", s.admin(s.testNotify))
+	mux.Handle("GET /api/v1/notify", s.admin(protocol.ScopeManageHub, s.getNotify))
+	mux.Handle("PUT /api/v1/notify", s.admin(protocol.ScopeManageHub, s.putNotify))
+	mux.Handle("POST /api/v1/notify/test", s.admin(protocol.ScopeManageHub, s.testNotify))
 }
 
 func (s *Server) getNotify(w http.ResponseWriter, r *http.Request) {

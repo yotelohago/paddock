@@ -11,12 +11,12 @@ import (
 
 // AWS read-only discovery (SPEC §18).
 func (s *Server) awsRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/aws", s.admin(s.getAWS))
-	mux.Handle("PUT /api/v1/aws/settings", s.admin(s.putAWSSettings))
-	mux.Handle("POST /api/v1/aws/refresh", s.admin(s.refreshAWS))
-	mux.Handle("PUT /api/v1/aws/credentials", s.admin(s.putAWSCredentials))
-	mux.Handle("DELETE /api/v1/aws/credentials", s.admin(s.deleteAWSCredentials))
-	mux.Handle("GET /api/v1/aws/policy", s.admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("GET /api/v1/aws", s.admin(protocol.ScopeFleet, s.getAWS))
+	mux.Handle("PUT /api/v1/aws/settings", s.admin(protocol.ScopeManageHub, s.putAWSSettings))
+	mux.Handle("POST /api/v1/aws/refresh", s.admin(protocol.ScopeOperate, s.refreshAWS))
+	mux.Handle("PUT /api/v1/aws/credentials", s.admin(protocol.ScopeManageHub, s.putAWSCredentials))
+	mux.Handle("DELETE /api/v1/aws/credentials", s.admin(protocol.ScopeManageHub, s.deleteAWSCredentials))
+	mux.Handle("GET /api/v1/aws/policy", s.admin(protocol.ScopeFleet, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(aws.Policy))
 	}))

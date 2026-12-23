@@ -2,10 +2,13 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,18 +23,19 @@ import (
 // already trust, so the hub can't add a key.
 
 func (s *Server) adminDeviceRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/admin-devices", s.admin(s.listAdminDevices))
-	mux.Handle("POST /api/v1/admin-devices/keyset", s.admin(s.postKeySet))
-	mux.Handle("POST /api/v1/admin-devices/{keyId}/decline", s.admin(s.declineAdminDevice))
+	mux.Handle("GET /api/v1/admin-devices", s.admin("", s.listAdminDevices))
+	mux.Handle("POST /api/v1/admin-devices/keyset", s.admin("", s.postKeySet))
+	mux.Handle("POST /api/v1/admin-devices/{keyId}/decline", s.admin("", s.declineAdminDevice))
+	mux.Handle("GET /api/v1/admin-devices/keysets", s.admin("", s.listKeySets))
 }
 
 func (s *Server) adminDevices(ctx context.Context) (protocol.AdminDevices, error) {
 	out := protocol.AdminDevices{Devices: []protocol.AdminDevice{}}
-	v, _, err := s.Store.CurrentKeySet(ctx)
+	v, signed, err := s.Store.CurrentKeySet(ctx)
 	if err != nil {
 		return out, err
 	}
-	out.KeySetVersion = v
+	out.KeySetVersion, out.KeySet = v, signed
 	keys, err := s.Store.ListAdminKeys(ctx)
 	if err != nil {
 		return out, err
@@ -44,10 +48,93 @@ func (s *Server) adminDevices(ctx context.Context) (protocol.AdminDevices, error
 		case k.Approved:
 			st = protocol.DeviceApproved
 		}
-		out.Devices = append(out.Devices, protocol.AdminDevice{KeyID: k.KeyID, PublicKey: k.PublicKey, DeviceName: k.DeviceName,
-			Status: st, CreatedAt: k.CreatedAt, RevokedAt: k.RevokedAt})
+		d := protocol.AdminDevice{KeyID: k.KeyID, PublicKey: k.PublicKey, DeviceName: k.DeviceName,
+			Status: st, CreatedAt: k.CreatedAt, RevokedAt: k.RevokedAt}
+		if st == protocol.DeviceApproved {
+			d.Role = protocol.EffectiveRole(k.Role)
+		}
+		out.Devices = append(out.Devices, d)
 	}
 	return out, nil
+}
+
+// listKeySets: the signed key sets after ?after=N (default 0), so an app can
+// verify the chain of roles from the last set it trusted (SPEC §34.2).
+func (s *Server) listKeySets(w http.ResponseWriter, r *http.Request) {
+	after := 0
+	if v := r.URL.Query().Get("after"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			writeError(w, http.StatusBadRequest, "after must be a key set version")
+			return
+		}
+		after = n
+	}
+	sets, err := s.Store.ListKeySets(r.Context(), after)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, protocol.KeySets{KeySets: sets})
+}
+
+// currentKeys is the key set trusted now: the latest signed set's keys, or
+// (before any) the approved keys, which are owners.
+func (s *Server) currentKeys(ctx context.Context) ([]protocol.AdminKey, error) {
+	_, signed, err := s.Store.CurrentKeySet(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if signed != nil {
+		if p, err := keySetPayload(*signed); err == nil {
+			return p.Keys, nil
+		}
+	}
+	return s.Commands.ApprovedKeys(ctx), nil
+}
+
+// keySetPayload decodes a stored (already verified) key set.
+func keySetPayload(sg protocol.Signed) (protocol.KeySetPayload, error) {
+	var p protocol.KeySetPayload
+	raw, err := base64.StdEncoding.DecodeString(sg.Payload)
+	if err != nil {
+		return p, err
+	}
+	return p, json.Unmarshal(raw, &p)
+}
+
+// SyncRoles derives every approved key's role and its tokens' scopes from
+// the latest signed key set (every approved key is owner without one). Run
+// at start, so stored scopes always follow the signed set and this
+// version's role table.
+func (s *Server) SyncRoles(ctx context.Context) error {
+	keys, err := s.currentKeys(ctx)
+	if err != nil {
+		return err
+	}
+	inSet := map[string]string{}
+	for _, k := range keys {
+		inSet[k.KeyID] = protocol.EffectiveRole(k.Role)
+	}
+	rows, err := s.Store.ListAdminKeys(ctx)
+	if err != nil {
+		return err
+	}
+	roles := map[string]string{}
+	for _, k := range rows {
+		if !k.Approved || k.RevokedAt != nil {
+			continue
+		}
+		// An approved key missing from the signed set was approved by
+		// `paddock hub admins reset` on the hub's own machine: an owner of
+		// the hub's data (agents still trust only what they verified).
+		role, ok := inSet[k.KeyID]
+		if !ok {
+			role = protocol.RoleOwner
+		}
+		roles[k.KeyID] = role
+	}
+	return s.Store.SyncRoles(ctx, roles)
 }
 
 func (s *Server) listAdminDevices(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +175,28 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid key set: "+err.Error())
 		return
 	}
+	// Roles (SPEC §34.2): the same rules agents apply, so a set they would
+	// refuse is never stored or relayed.
+	current, err := s.currentKeys(ctx)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if err := protocol.CheckKeySetRoles(current, p.Keys, signed.KeyID); err != nil {
+		var re *protocol.KeySetRuleError
+		errors.As(err, &re)
+		switch {
+		case re != nil && (re.Code == protocol.KeySetNotAllowed || re.Code == protocol.KeySetSignerUnknown):
+			writeError(w, http.StatusForbidden, "this device's role can't change admin devices: only an owner can (a device may only remove itself)")
+		case re != nil && re.Code == protocol.KeySetNoOwner:
+			writeError(w, http.StatusBadRequest, "at least one owner must remain")
+		case re != nil && re.Code == protocol.KeySetImplicitOwner:
+			writeError(w, http.StatusBadRequest, "the key set drops a device's role (which would make it an owner): update the app that signed it, or say \"owner\"")
+		default:
+			writeError(w, http.StatusBadRequest, "invalid key set: "+err.Error())
+		}
+		return
+	}
 	now := s.Clock.Now()
 	cur, _, err := s.Store.CurrentKeySet(ctx)
 	if err != nil {
@@ -116,6 +225,7 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 		byID[k.KeyID] = k
 	}
 	keep := make([]string, 0, len(p.Keys))
+	roles := map[string]string{}
 	var names []string
 	for _, k := range p.Keys {
 		row, ok := byID[k.KeyID]
@@ -128,6 +238,7 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		keep = append(keep, k.KeyID)
+		roles[k.KeyID] = protocol.EffectiveRole(k.Role)
 		names = append(names, row.DeviceName)
 	}
 	before := map[string]bool{}
@@ -136,7 +247,7 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 			before[k.KeyID] = true
 		}
 	}
-	if err := s.Store.ApplyKeySet(ctx, p.Version, signed, keep, now); errors.Is(err, store.ErrConflict) {
+	if err := s.Store.ApplyKeySet(ctx, p.Version, signed, roles, now); errors.Is(err, store.ErrConflict) {
 		writeError(w, http.StatusConflict, "the admin devices changed meanwhile: reload and try again")
 		return
 	} else if err != nil {
@@ -144,8 +255,11 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var added, removed []string
+	var added, removed, changed []string
 	for _, id := range keep {
+		if old, ok := protocol.KeyRole(current, id); ok && old != roles[id] {
+			changed = append(changed, fmt.Sprintf("%s %s → %s", byID[id].DeviceName, old, roles[id]))
+		}
 		if !before[id] {
 			added = append(added, byID[id].DeviceName)
 		}
@@ -162,6 +276,9 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(removed) > 0 {
 		summary += "; removed " + strings.Join(removed, ", ")
+	}
+	if len(changed) > 0 {
+		summary += "; roles " + strings.Join(changed, ", ")
 	}
 	s.Store.AddAudit(ctx, store.Audit{At: now, Actor: fmt.Sprintf("%s (%s)", signer, signed.KeyID[:8]), Action: "admin.keyset",
 		Targets: keep, Summary: &summary})
@@ -180,6 +297,12 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) declineAdminDevice(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("keyId")
 	ctx := r.Context()
+	// Declining someone else needs manage access; a pending device may
+	// always decline itself (leaving a hub before it was approved).
+	if p := principal(r); p.KeyID != id && !p.Has(protocol.ScopeManageAccess) {
+		writeError(w, http.StatusForbidden, "only an owner can decline another device")
+		return
+	}
 	if err := s.Store.DeclineAdminKey(ctx, id, s.Clock.Now()); errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "no pending admin Mac with that key")
 		return

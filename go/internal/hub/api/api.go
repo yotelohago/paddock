@@ -102,29 +102,29 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /agent/v1/connect", s.Agents)
 	mux.HandleFunc("GET /agent/v1/admin-keys", s.agentAdminKeys)
 
-	mux.Handle("GET /api/v1/machines", s.admin(s.listMachines))
-	mux.Handle("GET /api/v1/software", s.admin(s.searchSoftware))
-	mux.Handle("GET /api/v1/machines/{id}", s.admin(s.getMachine))
-	mux.Handle("PATCH /api/v1/machines/{id}", s.admin(s.patchMachine))
-	mux.Handle("DELETE /api/v1/machines/{id}", s.admin(s.deleteMachine))
-	mux.Handle("GET /api/v1/machines/{id}/status-history", s.admin(s.statusHistory))
-	mux.Handle("POST /api/v1/machines/{id}/merge", s.admin(s.mergeMachine))
-	mux.Handle("POST /api/v1/enrollment-tokens", s.admin(s.createEnrollmentToken))
-	mux.Handle("GET /api/v1/enrollment-tokens", s.admin(s.listEnrollmentTokens))
-	mux.Handle("DELETE /api/v1/enrollment-tokens/{id}", s.admin(s.revokeEnrollmentToken))
-	mux.Handle("GET /api/v1/events", s.admin(s.events))
-	mux.Handle("POST /api/v1/commands", s.admin(s.createCommands))
-	mux.Handle("GET /api/v1/commands", s.admin(s.listCommands))
-	mux.Handle("GET /api/v1/commands/{id}", s.admin(s.getCommand))
-	mux.Handle("POST /api/v1/commands/{id}/cancel", s.admin(s.cancelCommand))
-	mux.Handle("GET /api/v1/audit", s.admin(s.audit))
-	mux.Handle("GET /api/v1/admin-keys", s.admin(s.adminKeys))
-	mux.Handle("GET /api/v1/settings", s.admin(s.getSettings))
-	mux.Handle("GET /api/v1/hub", s.admin(s.hubInfo))
-	mux.Handle("PUT /api/v1/settings", s.admin(s.putSettings))
-	mux.Handle("GET /api/v1/tailscale", s.admin(s.tailscaleStatus))
-	mux.Handle("POST /api/v1/tailscale/enable", s.admin(s.tailscaleEnable))
-	mux.Handle("POST /api/v1/tailscale/disable", s.admin(s.tailscaleDisable))
+	mux.Handle("GET /api/v1/machines", s.admin(protocol.ScopeFleet, s.listMachines))
+	mux.Handle("GET /api/v1/software", s.admin(protocol.ScopeFleet, s.searchSoftware))
+	mux.Handle("GET /api/v1/machines/{id}", s.admin(protocol.ScopeFleet, s.getMachine))
+	mux.Handle("PATCH /api/v1/machines/{id}", s.admin(protocol.ScopeManageHub, s.patchMachine))
+	mux.Handle("DELETE /api/v1/machines/{id}", s.admin(protocol.ScopeManageHub, s.deleteMachine))
+	mux.Handle("GET /api/v1/machines/{id}/status-history", s.admin(protocol.ScopeHistory, s.statusHistory))
+	mux.Handle("POST /api/v1/machines/{id}/merge", s.admin(protocol.ScopeManageHub, s.mergeMachine))
+	mux.Handle("POST /api/v1/enrollment-tokens", s.admin(protocol.ScopeManageHub, s.createEnrollmentToken))
+	mux.Handle("GET /api/v1/enrollment-tokens", s.admin(protocol.ScopeManageHub, s.listEnrollmentTokens))
+	mux.Handle("DELETE /api/v1/enrollment-tokens/{id}", s.admin(protocol.ScopeManageHub, s.revokeEnrollmentToken))
+	mux.Handle("GET /api/v1/events", s.admin("", s.events))
+	mux.Handle("POST /api/v1/commands", s.admin("", s.createCommands))
+	mux.Handle("GET /api/v1/commands", s.admin(protocol.ScopeHistory, s.listCommands))
+	mux.Handle("GET /api/v1/commands/{id}", s.admin(protocol.ScopeHistory, s.getCommand))
+	mux.Handle("POST /api/v1/commands/{id}/cancel", s.admin("", s.cancelCommand))
+	mux.Handle("GET /api/v1/audit", s.admin(protocol.ScopeActivity, s.audit))
+	mux.Handle("GET /api/v1/admin-keys", s.admin("", s.adminKeys))
+	mux.Handle("GET /api/v1/settings", s.admin(protocol.ScopeFleet, s.getSettings))
+	mux.Handle("GET /api/v1/hub", s.admin("", s.hubInfo))
+	mux.Handle("PUT /api/v1/settings", s.admin(protocol.ScopeManageHub, s.putSettings))
+	mux.Handle("GET /api/v1/tailscale", s.admin(protocol.ScopeFleet, s.tailscaleStatus))
+	mux.Handle("POST /api/v1/tailscale/enable", s.admin(protocol.ScopeManageHub, s.tailscaleEnable))
+	mux.Handle("POST /api/v1/tailscale/disable", s.admin(protocol.ScopeManageHub, s.tailscaleDisable))
 	s.alarmRoutes(mux)
 	s.vaultRoutes(mux)
 	s.secretRoutes(mux)
@@ -138,18 +138,34 @@ func (s *Server) Routes() http.Handler {
 	s.loadTestRoutes(mux)
 	s.mcpRoutes(mux)
 	s.adminDeviceRoutes(mux)
-	mux.Handle("POST /api/v1/hub/backup", s.admin(s.postBackup))
+	mux.Handle("POST /api/v1/hub/backup", s.admin(protocol.ScopeManageHub, s.postBackup))
 	return logRequests(mux)
 }
 
-func (s *Server) admin(h http.HandlerFunc) http.Handler {
+// admin requires an admin token with scope (SPEC §34.2; "" = any admin
+// token: endpoints every device needs, such as its own role, or whose
+// requests are signed and checked against the signer's role).
+func (s *Server) admin(scope string, h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := s.Admin.Authenticate(r); !ok {
+		p, ok := s.Admin.Principal(r)
+		if !ok {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		h(w, r)
+		if scope != "" && !p.Has(scope) {
+			writeError(w, http.StatusForbidden, "this device's role on the hub doesn't allow this ("+scope+")")
+			return
+		}
+		h(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	})
+}
+
+type principalKey struct{}
+
+// principal is the caller s.admin authenticated (zero outside it).
+func principal(r *http.Request) auth.Principal {
+	p, _ := r.Context().Value(principalKey{}).(auth.Principal)
+	return p
 }
 
 func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
@@ -501,6 +517,10 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.CloseNow()
 	ctx := conn.CloseRead(r.Context()) // we never read; this handles pings/close
+	// Roles (SPEC §34.2): each event goes only to callers with its scope.
+	// The caller's scopes are read again whenever the admin devices change
+	// (a new role, or this device removed: then the stream ends).
+	p := principal(r)
 	ch, cancel := s.Bus.Subscribe(1024)
 	defer cancel()
 	ping := time.NewTicker(30 * time.Second)
@@ -513,6 +533,17 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				conn.Close(websocket.StatusTryAgainLater, "too slow")
 				return
+			}
+			if env.Type == protocol.TypeAdminDevicesChanged {
+				np, ok := s.Admin.Principal(r)
+				if !ok {
+					conn.Close(websocket.StatusPolicyViolation, "this device is no longer an admin device of this hub")
+					return
+				}
+				p = np
+			}
+			if sc := EventScope(env.Type); sc != "" && !p.Has(sc) {
+				continue
 			}
 			b, _ := json.Marshal(env)
 			wctx, c := context.WithTimeout(ctx, 10*time.Second)
@@ -530,6 +561,27 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// EventScope is the scope an admin needs to receive an event ("" = every
+// admin device). An event type this table doesn't know needs manageHub.
+func EventScope(typ string) string {
+	switch typ {
+	case protocol.TypeAdminDevicesChanged:
+		return ""
+	case protocol.TypeMachineStatus, protocol.TypeMachineHeartbeat, protocol.TypeMachineInventory, protocol.TypeMachineRemoved,
+		protocol.TypeMachineTraffic:
+		return protocol.ScopeFleet
+	case protocol.TypeCommandOutputEv, protocol.TypeCommandResultEv, protocol.TypeLoadTestChanged:
+		return protocol.ScopeHistory
+	case protocol.TypeAlarmChanged, protocol.TypeNotificationPosted:
+		return protocol.ScopeAlarms
+	case protocol.TypeProposalChanged:
+		return protocol.ScopeActivity
+	case protocol.TypeVaultChanged:
+		return protocol.ScopeVaultBlob
+	}
+	return protocol.ScopeManageHub
 }
 
 // ---- helpers ----
@@ -884,6 +936,22 @@ func (s *Server) agentAdminKeys(w http.ResponseWriter, r *http.Request) {
 func (s *Server) hubInfo(w http.ResponseWriter, r *http.Request) {
 	info := map[string]any{"hubId": s.Commands.HubID, "fingerprint": s.Fingerprint, "publicURL": s.PublicURL, "adminKeys": s.Commands.ApprovedKeys(r.Context()),
 		"version": s.Version, "schemaVersion": store.SchemaVersion(), "mcpEnabled": s.MCP != nil}
+	// The caller's own access (SPEC §34.2): its role in the latest signed
+	// key set (absent while pending) and the scopes the hub serves it.
+	p := principal(r)
+	info["scopes"] = p.Scopes
+	if p.KeyID != "" {
+		info["adminKeyId"] = p.KeyID
+		if keys, err := s.Store.ListAdminKeys(r.Context()); err == nil {
+			for _, k := range keys {
+				if k.KeyID == p.KeyID && k.Approved && k.RevokedAt == nil {
+					info["role"] = protocol.EffectiveRole(k.Role)
+				}
+			}
+		}
+	} else {
+		info["role"] = protocol.RoleOwner // the static token is the hub owner's
+	}
 	if s.Vault != nil { // the data directory
 		if copies, _ := filepath.Glob(filepath.Join(s.Vault.Dir, "*.before-schema-*")); len(copies) > 0 {
 			sort.Strings(copies)

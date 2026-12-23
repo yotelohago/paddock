@@ -17,12 +17,12 @@ import (
 // once, only its salted hash is stored.
 
 func (s *Server) mcpRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/mcp-tokens", s.admin(s.listMCPTokens))
-	mux.Handle("POST /api/v1/mcp-tokens", s.admin(s.createMCPToken))
-	mux.Handle("DELETE /api/v1/mcp-tokens/{id}", s.admin(s.revokeMCPToken))
-	mux.Handle("GET /api/v1/proposals", s.admin(s.listProposals))
-	mux.Handle("GET /api/v1/proposals/{id}", s.admin(s.getProposal))
-	mux.Handle("POST /api/v1/proposals/{id}/reject", s.admin(s.rejectProposal))
+	mux.Handle("GET /api/v1/mcp-tokens", s.admin(protocol.ScopeManageHub, s.listMCPTokens))
+	mux.Handle("POST /api/v1/mcp-tokens", s.admin(protocol.ScopeManageHub, s.createMCPToken))
+	mux.Handle("DELETE /api/v1/mcp-tokens/{id}", s.admin(protocol.ScopeManageHub, s.revokeMCPToken))
+	mux.Handle("GET /api/v1/proposals", s.admin(protocol.ScopeActivity, s.listProposals))
+	mux.Handle("GET /api/v1/proposals/{id}", s.admin(protocol.ScopeActivity, s.getProposal))
+	mux.Handle("POST /api/v1/proposals/{id}/reject", s.admin(protocol.ScopeOperate, s.rejectProposal))
 	if s.MCP != nil {
 		mux.Handle("POST /mcp", s.MCP)
 		mux.Handle("GET /mcp", s.MCP) // answers 405: no server-sent events

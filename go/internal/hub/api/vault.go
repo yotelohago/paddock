@@ -70,9 +70,9 @@ func (v *VaultStore) load() (vaultFileJSON, error) {
 }
 
 func (s *Server) vaultRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/vault", s.admin(s.getVault))
-	mux.Handle("PUT /api/v1/vault", s.admin(s.putVault))
-	mux.Handle("POST /api/v1/vault/events", s.admin(s.vaultEvent))
+	mux.Handle("GET /api/v1/vault", s.admin(protocol.ScopeVaultBlob, s.getVault))
+	mux.Handle("PUT /api/v1/vault", s.admin(protocol.ScopeVaultBlob, s.putVault))
+	mux.Handle("POST /api/v1/vault/events", s.admin(protocol.ScopeVaultBlob, s.vaultEvent))
 }
 
 func (s *Server) getVault(w http.ResponseWriter, r *http.Request) {
@@ -91,7 +91,7 @@ func (s *Server) getVault(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no vault yet")
 		return
 	}
-	if k := s.adminKeyID(r); k != "" && !hasVaultAccess(f.Document, k) {
+	if k := principal(r).KeyID; k != "" && !hasVaultAccess(f.Document, k) {
 		doc, err := restrictedVaultDocument(f.Document)
 		if err != nil {
 			internalError(w, err)
@@ -351,6 +351,64 @@ func withdrawOwnRequest(stored, body []byte, keyID string) ([]byte, bool, error)
 	return b, err == nil, err
 }
 
+// removeOwnWrap: a device gives up its own vault access (it leaves the hub,
+// or its role no longer reads the vault). The stored document has the
+// caller's Secure Enclave wrap and the body doesn't; what is written is the
+// stored document minus that wrap (and the caller's request, if any).
+// Nothing else of the body is applied. false: the body isn't such a change.
+func removeOwnWrap(stored, body []byte, keyID string) ([]byte, bool, error) {
+	var cur map[string]json.RawMessage
+	if err := json.Unmarshal(stored, &cur); err != nil {
+		return nil, false, err
+	}
+	type entry struct {
+		Kind  string `json:"kind"`
+		KeyID string `json:"keyId"`
+	}
+	var sent struct {
+		Wraps []entry `json:"wraps"`
+	}
+	if json.Unmarshal(body, &sent) != nil {
+		return nil, false, nil
+	}
+	for _, w := range sent.Wraps {
+		if w.Kind == "secureEnclave" && w.KeyID == keyID {
+			return nil, false, nil
+		}
+	}
+	drop := func(key string, wrap bool) (bool, error) {
+		raw, ok := cur[key]
+		if !ok || string(raw) == "null" {
+			return false, nil
+		}
+		var l []json.RawMessage
+		if err := json.Unmarshal(raw, &l); err != nil {
+			return false, err
+		}
+		kept, found := make([]json.RawMessage, 0, len(l)), false
+		for _, e := range l {
+			var x entry
+			if json.Unmarshal(e, &x) == nil && x.KeyID == keyID && (!wrap || x.Kind == "secureEnclave") {
+				found = true
+				continue
+			}
+			kept = append(kept, e)
+		}
+		b, err := json.Marshal(kept)
+		cur[key] = b
+		return found, err
+	}
+	had, err := drop("wraps", true)
+	if err != nil || !had {
+		return nil, false, err
+	}
+	if _, err := drop("requests", false); err != nil {
+		return nil, false, err
+	}
+	b, err := json.Marshal(cur)
+	return b, err == nil, err
+}
+
 // removedKeys carries the list of removed devices forward: a save that
 // drops a device's wrap adds it, one that adds a wrap for it takes it out.
 func removedKeys(cur vaultFileJSON, next []byte) []string {
@@ -449,22 +507,43 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusPreconditionFailed, "the vault changed on the hub: fetch, merge and try again")
 		return
 	}
-	withdrawn := "" // the key id whose request was withdrawn
+	// Roles (SPEC §34.2): only a token with vault-write scope saves the
+	// vault. Clients also verify each item's signature against the writer's
+	// role, so this is the second line, not the only one.
+	p := principal(r)
+	writer := p.Has(protocol.ScopeVaultWrite)
+	if cur.Revision == 0 && !writer {
+		writeError(w, http.StatusForbidden, "this device's role can't write the vault")
+		return
+	}
+	withdrawn, left := "", "" // the key id whose request was withdrawn / who removed its own wrap
 	if cur.Revision > 0 {
 		var old vaultShape
 		if json.Unmarshal(cur.Document, &old) == nil && old.VaultID != shape.VaultID {
 			writeError(w, http.StatusConflict, "this hub already has a different vault")
 			return
 		}
-		// A device without access can only ask for access, add its own
-		// wrap (after opening the vault with the recovery key), or withdraw
-		// its own pending request: those changes are applied to the stored
+		// A device without access, or whose role can't write, can only ask
+		// for access, add its own wrap (after opening the vault with the
+		// recovery key), withdraw its own pending request, or remove its own
+		// wrap (leaving the hub): those changes are applied to the stored
 		// document; nothing else of its copy is.
-		if k := s.adminKeyID(r); k != "" && !hasVaultAccess(cur.Document, k) {
-			merged, ok, err := applyOwnAccessChanges(cur.Document, body, k, !slices.Contains(cur.RemovedKeys, k))
-			if err == nil && !ok {
-				if merged, ok, err = withdrawOwnRequest(cur.Document, body, k); ok {
-					withdrawn = k
+		if k := p.KeyID; k != "" && (!writer || !hasVaultAccess(cur.Document, k)) {
+			var merged []byte
+			var ok bool
+			var err error
+			access := hasVaultAccess(cur.Document, k)
+			if !access {
+				merged, ok, err = applyOwnAccessChanges(cur.Document, body, k, !slices.Contains(cur.RemovedKeys, k))
+				if err == nil && !ok {
+					if merged, ok, err = withdrawOwnRequest(cur.Document, body, k); ok {
+						withdrawn = k
+					}
+				}
+			}
+			if err == nil && !ok && access {
+				if merged, ok, err = removeOwnWrap(cur.Document, body, k); ok {
+					left = k
 				}
 			}
 			if err != nil {
@@ -472,8 +551,13 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if !ok {
-				s.auditNoVaultAccess(r, k, "vault write refused (no access)")
-				writeError(w, http.StatusForbidden, "this device has no access to the vault")
+				if writer {
+					s.auditNoVaultAccess(r, k, "vault write refused (no access)")
+					writeError(w, http.StatusForbidden, "this device has no access to the vault")
+				} else {
+					s.auditNoVaultAccess(r, k, "vault write refused (role can't write)")
+					writeError(w, http.StatusForbidden, "this device's role can't write the vault")
+				}
 				return
 			}
 			body = merged
@@ -495,6 +579,9 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 	action, summary := "vault.update", fmt.Sprintf("vault saved (revision %d, %d items)", next.Revision, len(shape.Items))
 	if withdrawn != "" {
 		action, summary = "vault.request.withdraw", fmt.Sprintf("vault access request withdrawn (device admin key %s, revision %d)", short(withdrawn), next.Revision)
+	}
+	if left != "" {
+		action, summary = "vault.removeOwnAccess", fmt.Sprintf("device gave up its vault access (admin key %s, revision %d)", short(left), next.Revision)
 	}
 	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: action, Targets: []string{}, Summary: &summary})
 	s.vaultSaved(r, cur.Document, body, next.Revision)

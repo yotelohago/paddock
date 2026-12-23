@@ -7,6 +7,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
 // ---- admin keys, tokens, pairing ----
@@ -18,12 +20,17 @@ type AdminKey struct {
 	Approved   bool
 	CreatedAt  time.Time
 	RevokedAt  *time.Time
+	// Role in the latest accepted signed key set (SPEC §34.2); "" when the
+	// key isn't in it (pending or removed).
+	Role string
 }
 
 type AdminToken struct {
 	TokenRecord
 	KeyID     string
 	RevokedAt *time.Time
+	// Scopes: what the hub serves this token, derived from its key's role.
+	Scopes []string
 }
 
 type PairParams struct {
@@ -86,19 +93,33 @@ func (s *SQLite) Pair(ctx context.Context, p PairParams) (approved bool, err err
 		if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET device_name = ?, revoked_at = NULL WHERE key_id = ?`, p.Key.DeviceName, p.Key.KeyID); err != nil {
 			return false, err
 		}
-	} else if _, err := tx.ExecContext(ctx, `INSERT INTO admin_keys(key_id, public_key, device_name, approved, created_at) VALUES (?,?,?,?,?)`,
-		p.Key.KeyID, p.Key.PublicKey, p.Key.DeviceName, approved, ms(p.Now)); err != nil {
-		return false, err
+	} else {
+		// The first key ever is approved without a signed set: an owner.
+		var role any
+		if approved {
+			role = protocol.RoleOwner
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO admin_keys(key_id, public_key, device_name, approved, created_at, role) VALUES (?,?,?,?,?,?)`,
+			p.Key.KeyID, p.Key.PublicKey, p.Key.DeviceName, approved, ms(p.Now), role); err != nil {
+			return false, err
+		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO admin_tokens(id, key_id, salt, hash, created_at) VALUES (?,?,?,?,?)`,
-		p.Token.ID, p.Key.KeyID, p.Token.Salt, p.Token.Hash, ms(p.Now)); err != nil {
+	// The token's scopes come from the key's role (none while pending).
+	var role sql.NullString
+	tx.QueryRowContext(ctx, `SELECT role FROM admin_keys WHERE key_id = ? AND approved = 1`, p.Key.KeyID).Scan(&role)
+	scopes := ""
+	if role.Valid {
+		scopes = protocol.JoinScopes(protocol.RightsOf(role.String).HubScopes)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO admin_tokens(id, key_id, salt, hash, created_at, scopes) VALUES (?,?,?,?,?,?)`,
+		p.Token.ID, p.Key.KeyID, p.Token.Salt, p.Token.Hash, ms(p.Now), scopes); err != nil {
 		return false, err
 	}
 	return approved, tx.Commit()
 }
 
 func (s *SQLite) ListAdminKeys(ctx context.Context) ([]AdminKey, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT key_id, public_key, device_name, approved, created_at, revoked_at FROM admin_keys ORDER BY created_at`)
+	rows, err := s.db.QueryContext(ctx, `SELECT key_id, public_key, device_name, approved, created_at, revoked_at, COALESCE(role, '') FROM admin_keys ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +128,7 @@ func (s *SQLite) ListAdminKeys(ctx context.Context) ([]AdminKey, error) {
 	for rows.Next() {
 		var k AdminKey
 		var created int64
-		if err := rows.Scan(&k.KeyID, &k.PublicKey, &k.DeviceName, &k.Approved, &created, nt{&k.RevokedAt}); err != nil {
+		if err := rows.Scan(&k.KeyID, &k.PublicKey, &k.DeviceName, &k.Approved, &created, nt{&k.RevokedAt}, &k.Role); err != nil {
 			return nil, err
 		}
 		k.CreatedAt = time.UnixMilli(created).UTC()
@@ -119,9 +140,11 @@ func (s *SQLite) ListAdminKeys(ctx context.Context) ([]AdminKey, error) {
 func (s *SQLite) GetAdminToken(ctx context.Context, id string) (AdminToken, error) {
 	var t AdminToken
 	var created int64
-	err := s.db.QueryRowContext(ctx, `SELECT t.id, t.key_id, t.salt, t.hash, t.created_at, COALESCE(t.revoked_at, k.revoked_at)
+	var scopes string
+	err := s.db.QueryRowContext(ctx, `SELECT t.id, t.key_id, t.salt, t.hash, t.created_at, COALESCE(t.revoked_at, k.revoked_at), t.scopes
 		FROM admin_tokens t JOIN admin_keys k ON k.key_id = t.key_id WHERE t.id = ?`, id).
-		Scan(&t.ID, &t.KeyID, &t.Salt, &t.Hash, &created, nt{&t.RevokedAt})
+		Scan(&t.ID, &t.KeyID, &t.Salt, &t.Hash, &created, nt{&t.RevokedAt}, &scopes)
+	t.Scopes = protocol.ParseScopes(scopes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	}

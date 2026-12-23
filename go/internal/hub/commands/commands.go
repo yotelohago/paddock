@@ -68,9 +68,29 @@ func (s *Service) ApprovedKeys(ctx context.Context) []protocol.AdminKey {
 	}
 	out := []protocol.AdminKey{}
 	for _, k := range rows {
-		out = append(out, protocol.AdminKey{KeyID: k.KeyID, PublicKey: k.PublicKey, DeviceName: k.DeviceName})
+		out = append(out, protocol.AdminKey{KeyID: k.KeyID, PublicKey: k.PublicKey, DeviceName: k.DeviceName, Role: roleOf(k)})
 	}
 	return out
+}
+
+// roleOf: a key's role as the hub stores it from the latest signed set; an
+// approved key without one (no signed set yet) is owner. This list goes out
+// unsigned (welcome, enroll), where a role can only restrict.
+func roleOf(k store.AdminKey) string {
+	if k.Role == "" || k.Role == protocol.RoleOwner {
+		return ""
+	}
+	return k.Role
+}
+
+// SignerRole is the role of an approved key ("", false: not approved).
+func SignerRole(keys []store.AdminKey, keyID string) (string, bool) {
+	for _, k := range keys {
+		if k.KeyID == keyID {
+			return protocol.EffectiveRole(k.Role), true
+		}
+	}
+	return "", false
 }
 
 func actorFor(keys []store.AdminKey, keyID string) string {
@@ -94,6 +114,11 @@ func (s *Service) Create(ctx context.Context, req protocol.CommandsRequest) (pro
 		return protocol.CommandsResponse{}, &Error{403, "batch is signed by a key that is not an approved admin key"}
 	case err != nil:
 		return protocol.CommandsResponse{}, &Error{403, "invalid batch signature: " + err.Error()}
+	}
+	// Roles (SPEC §34.2): agents are the gate; the hub refuses early what
+	// they would reject, so the app gets a clear answer.
+	if role, _ := SignerRole(keys, req.Batch.KeyID); !protocol.RightsOf(role).AllowsCommand(protocol.CommandClass(p.Kind, p.Args)) {
+		return protocol.CommandsResponse{}, &Error{403, fmt.Sprintf("role: the signer's role (%s) can't run %s commands (%s)", role, protocol.CommandClass(p.Kind, p.Args), p.Kind)}
 	}
 	now := s.Clock.Now()
 	if p.HubID != s.HubID {
@@ -247,6 +272,10 @@ func (s *Service) Cancel(ctx context.Context, id string, signed protocol.Signed)
 		return protocol.CommandRecord{}, &Error{404, "command not found"}
 	} else if err != nil {
 		return protocol.CommandRecord{}, err
+	}
+	// A cancel needs the right to run the command (agents check it too).
+	if role, _ := SignerRole(keys, signed.KeyID); !protocol.RightsOf(role).AllowsCommand(protocol.CommandClass(c.Kind, c.Args)) {
+		return protocol.CommandRecord{}, &Error{403, fmt.Sprintf("role: the signer's role (%s) can't cancel %s commands", role, c.Kind)}
 	}
 	actor := actorFor(keys, signed.KeyID)
 	s.Store.AddAudit(ctx, store.Audit{At: now, Actor: actor, Action: "commands.cancel", Targets: []string{c.MachineID}, Kind: &c.Kind})

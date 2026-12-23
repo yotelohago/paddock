@@ -14,10 +14,10 @@ import (
 
 // Live traffic and traffic history (SPEC §22).
 func (s *Server) trafficRoutes(mux *http.ServeMux) {
-	mux.Handle("POST /api/v1/traffic/watch", s.admin(s.watchTraffic))
-	mux.Handle("POST /api/v1/live/watch", s.admin(s.watchLive))
-	mux.Handle("GET /api/v1/machines/{id}/traffic", s.admin(s.trafficHistory))
-	mux.Handle("GET /api/v1/machines/{id}/metrics", s.admin(s.metricsHistory))
+	mux.Handle("POST /api/v1/traffic/watch", s.admin(protocol.ScopeFleet, s.watchTraffic))
+	mux.Handle("POST /api/v1/live/watch", s.admin(protocol.ScopeFleet, s.watchLive))
+	mux.Handle("GET /api/v1/machines/{id}/traffic", s.admin(protocol.ScopeHistory, s.trafficHistory))
+	mux.Handle("GET /api/v1/machines/{id}/metrics", s.admin(protocol.ScopeHistory, s.metricsHistory))
 }
 
 // metricsHistory: CPU, memory and system-disk usage over time (SPEC §29).

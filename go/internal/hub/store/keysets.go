@@ -23,7 +23,14 @@ func (s *SQLite) CurrentKeySet(ctx context.Context) (int, *protocol.Signed, erro
 	return v, &sg, nil
 }
 
-func (s *SQLite) ApplyKeySet(ctx context.Context, version int, sg protocol.Signed, keep []string, now time.Time) error {
+// ApplyKeySet stores signed set `version`, makes exactly the keys in roles
+// the approved ones (others are revoked, and with them their tokens) and
+// gives each its role and its tokens the role's scopes (SPEC §34.2).
+func (s *SQLite) ApplyKeySet(ctx context.Context, version int, sg protocol.Signed, roles map[string]string, now time.Time) error {
+	keep := make([]string, 0, len(roles))
+	for k := range roles {
+		keep = append(keep, k)
+	}
 	if len(keep) == 0 {
 		return ErrConflict
 	}
@@ -60,7 +67,66 @@ func (s *SQLite) ApplyKeySet(ctx context.Context, version int, sg protocol.Signe
 		append([]any{ms(now)}, args...)...); err != nil {
 		return err
 	}
+	if err := setRolesTx(ctx, tx, roles); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// setRolesTx gives each key in roles its role and its tokens the role's
+// scopes; every other key loses its role and its tokens every scope.
+func setRolesTx(ctx context.Context, tx *sql.Tx, roles map[string]string) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET role = NULL`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE admin_tokens SET scopes = ''`); err != nil {
+		return err
+	}
+	for k, role := range roles {
+		role = protocol.EffectiveRole(role)
+		if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET role = ? WHERE key_id = ? AND approved = 1`, role, k); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE admin_tokens SET scopes = ? WHERE key_id = ? AND revoked_at IS NULL`,
+			protocol.JoinScopes(protocol.RightsOf(role).HubScopes), k); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SyncRoles sets the approved keys' roles and their tokens' scopes again
+// (at start, from the latest signed key set, or every approved key as owner
+// when there is none), so the stored scopes always follow the signed set and
+// this version's role table.
+func (s *SQLite) SyncRoles(ctx context.Context, roles map[string]string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := setRolesTx(ctx, tx, roles); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ListKeySets returns every signed key set with a version above after, oldest first.
+func (s *SQLite) ListKeySets(ctx context.Context, after int) ([]protocol.Signed, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT payload, key_id, signature FROM admin_keysets WHERE version > ? ORDER BY version`, after)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []protocol.Signed{}
+	for rows.Next() {
+		var sg protocol.Signed
+		if err := rows.Scan(&sg.Payload, &sg.KeyID, &sg.Signature); err != nil {
+			return nil, err
+		}
+		out = append(out, sg)
+	}
+	return out, rows.Err()
 }
 
 func (s *SQLite) DeclineAdminKey(ctx context.Context, keyID string, now time.Time) error {
@@ -103,6 +169,15 @@ func (s *SQLite) ResetAdminKeys(ctx context.Context, keep []string, now time.Tim
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET approved = 0, revoked_at = ? WHERE key_id NOT IN (`+ph+`) AND (approved = 1 OR revoked_at IS NULL)`,
 		append([]any{ms(now)}, args...)...); err != nil {
+		return err
+	}
+	// The hub's owner recovers it: the kept keys are owners of the hub's
+	// own data. Agents still decide for themselves (trust reset).
+	roles := map[string]string{}
+	for _, k := range keep {
+		roles[k] = protocol.RoleOwner
+	}
+	if err := setRolesTx(ctx, tx, roles); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -10,7 +10,7 @@ import (
 )
 
 func (s *Server) wakeRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/wake-relays", s.admin(s.wakeRelays))
+	mux.Handle("GET /api/v1/wake-relays", s.admin(protocol.ScopeFleet, s.wakeRelays))
 }
 
 // maxWakeRelays caps the list (the closest come first).

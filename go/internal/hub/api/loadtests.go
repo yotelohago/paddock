@@ -14,12 +14,12 @@ import (
 // Load-test recordings (SPEC §23). Recording is observation only (it sends
 // no command to any machine), so it needs the admin token but no signature.
 func (s *Server) loadTestRoutes(mux *http.ServeMux) {
-	mux.Handle("POST /api/v1/loadtests", s.admin(s.startLoadTest))
-	mux.Handle("GET /api/v1/loadtests", s.admin(s.listLoadTests))
-	mux.Handle("GET /api/v1/loadtests/{id}", s.admin(s.loadTestReport))
-	mux.Handle("GET /api/v1/loadtests/{id}/samples", s.admin(s.loadTestSamples))
-	mux.Handle("POST /api/v1/loadtests/{id}/stop", s.admin(s.stopLoadTest))
-	mux.Handle("DELETE /api/v1/loadtests/{id}", s.admin(s.deleteLoadTest))
+	mux.Handle("POST /api/v1/loadtests", s.admin(protocol.ScopeOperate, s.startLoadTest))
+	mux.Handle("GET /api/v1/loadtests", s.admin(protocol.ScopeHistory, s.listLoadTests))
+	mux.Handle("GET /api/v1/loadtests/{id}", s.admin(protocol.ScopeHistory, s.loadTestReport))
+	mux.Handle("GET /api/v1/loadtests/{id}/samples", s.admin(protocol.ScopeHistory, s.loadTestSamples))
+	mux.Handle("POST /api/v1/loadtests/{id}/stop", s.admin(protocol.ScopeOperate, s.stopLoadTest))
+	mux.Handle("DELETE /api/v1/loadtests/{id}", s.admin(protocol.ScopeManageHub, s.deleteLoadTest))
 }
 
 func (s *Server) loadTestsAvailable(w http.ResponseWriter) bool {

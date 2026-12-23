@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/yotelohago/paddock/go/internal/hub/store"
+	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
 const (
@@ -78,6 +79,27 @@ func BearerToken(r *http.Request) string {
 type Admin interface {
 	// Authenticate returns the actor name for audit logs.
 	Authenticate(r *http.Request) (actor string, ok bool)
+	// Principal returns who is calling and what the hub serves them.
+	Principal(r *http.Request) (Principal, bool)
+}
+
+// Principal is an authenticated admin caller (SPEC §34.2).
+type Principal struct {
+	Actor string // for audit logs
+	KeyID string // the device's admin key ("" for the static token)
+	// Scopes the hub serves this caller, derived from its key's role in the
+	// latest signed key set (never from anything the caller sends).
+	Scopes []string
+}
+
+// Has reports whether the caller has scope.
+func (p Principal) Has(scope string) bool {
+	for _, s := range p.Scopes {
+		if s == scope {
+			return true
+		}
+	}
+	return false
 }
 
 // StaticAdmin is v1 auth: one shared admin token (PADDOCK_ADMIN_TOKEN). Only its hash is kept.
@@ -85,6 +107,15 @@ type StaticAdmin struct{ sum [32]byte }
 
 func NewStaticAdmin(token string) *StaticAdmin {
 	return &StaticAdmin{sum: sha256.Sum256([]byte(token))}
+}
+
+// Principal: the static token is the hub owner's credential: every scope.
+func (a *StaticAdmin) Principal(r *http.Request) (Principal, bool) {
+	actor, ok := a.Authenticate(r)
+	if !ok {
+		return Principal{}, false
+	}
+	return Principal{Actor: actor, Scopes: protocol.HubScopes}, true
 }
 
 func (a *StaticAdmin) Authenticate(r *http.Request) (string, bool) {
@@ -109,22 +140,28 @@ type Tokens struct {
 }
 
 func (a *Tokens) Authenticate(r *http.Request) (string, bool) {
+	p, ok := a.Principal(r)
+	return p.Actor, ok
+}
+
+func (a *Tokens) Principal(r *http.Request) (Principal, bool) {
 	// The static token is a development/bootstrap shortcut: never accepted
 	// from the internet (public mode), only from LAN, VPN and tailnet.
 	if a.Static != nil && !public.FromPublic(r) {
-		if actor, ok := a.Static.Authenticate(r); ok {
-			return "static admin token", actor != ""
+		if p, ok := a.Static.Principal(r); ok {
+			p.Actor = "static admin token"
+			return p, true
 		}
 	}
 	id, secret, ok := ParseToken(PrefixAdmin, BearerToken(r))
 	if !ok {
-		return "", false
+		return Principal{}, false
 	}
 	tok, err := a.Store.GetAdminToken(r.Context(), id)
 	if err != nil || tok.RevokedAt != nil || !Verify(tok.TokenRecord, secret) {
-		return "", false
+		return Principal{}, false
 	}
-	return fmt.Sprintf("admin key %s", tok.KeyID[:min(8, len(tok.KeyID))]), true
+	return Principal{Actor: fmt.Sprintf("admin key %s", tok.KeyID[:min(8, len(tok.KeyID))]), KeyID: tok.KeyID, Scopes: tok.Scopes}, true
 }
 
 // crockford excludes I, L, O, U so codes are easy to read aloud and type.

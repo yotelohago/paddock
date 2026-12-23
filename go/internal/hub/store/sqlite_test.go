@@ -2,10 +2,13 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
 func openTest(t *testing.T) *SQLite {
@@ -200,13 +203,11 @@ func TestMigrationSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pretend the database is one migration behind (undo the newest,
-	// migration 16), then reopen: it's copied first.
+	// migration 17), then reopen: it's copied first.
 	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
-	for _, table := range []string{"metric_minutes", "metric_hours"} {
-		for _, col := range []string{"io_n", "io_read", "io_write", "io_ops_n", "io_read_ops", "io_write_ops"} {
-			if _, err := s.db.ExecContext(ctx, `ALTER TABLE `+table+` DROP COLUMN `+col); err != nil {
-				t.Fatal(err)
-			}
+	for _, q := range []string{`ALTER TABLE admin_keys DROP COLUMN role`, `ALTER TABLE admin_tokens DROP COLUMN scopes`} {
+		if _, err := s.db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
 		}
 	}
 	s.Close()
@@ -330,5 +331,83 @@ func TestRollupHours(t *testing.T) {
 	s.PruneHours(ctx, t0.Add(30*time.Minute))
 	if mh, _ = s.ListMetricHours(ctx, "m1", t0, t0.Add(2*time.Hour)); len(mh) != 1 {
 		t.Fatalf("after prune %+v", mh)
+	}
+}
+
+// Migration 17 (roles, SPEC §34.2) on a database built by migrations 1–16:
+// approved keys become owners with every scope; pending and removed keys
+// get no role and their tokens no scopes; nothing else changes.
+func TestMigration17FromV16(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "paddock.db")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	if len(migrations) != 17 {
+		t.Fatalf("this test is for migration 17; there are %d", len(migrations))
+	}
+	for i, m := range migrations[:16] {
+		if _, err := db.ExecContext(ctx, m); err != nil {
+			t.Fatalf("migration %d: %v", i+1, err)
+		}
+		db.ExecContext(ctx, `INSERT INTO schema_migrations(version, applied_at) VALUES (?, 0)`, i+1)
+	}
+	for _, q := range []string{
+		`INSERT INTO admin_keys(key_id, public_key, device_name, approved, created_at, revoked_at) VALUES
+			('k-approved', 'P1', 'Alex''s Mac', 1, 1, NULL),
+			('k-pending', 'P2', 'Alex''s iPhone', 0, 2, NULL),
+			('k-removed', 'P3', 'Old Mac', 0, 3, 4)`,
+		`INSERT INTO admin_tokens(id, key_id, salt, hash, created_at, revoked_at) VALUES
+			('t-approved', 'k-approved', x'00', x'00', 1, NULL),
+			('t-old', 'k-approved', x'00', x'00', 1, 5),
+			('t-pending', 'k-pending', x'00', x'00', 2, NULL),
+			('t-removed', 'k-removed', x'00', x'00', 3, NULL)`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	s, err := OpenSQLite(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if copies, _ := filepath.Glob(path + ".before-schema-*"); len(copies) != 1 {
+		t.Fatalf("pre-migration copies: %v", copies)
+	}
+	keys, err := s.ListAdminKeys(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"k-approved": "owner", "k-pending": "", "k-removed": ""}
+	for _, k := range keys {
+		if k.Role != want[k.KeyID] {
+			t.Fatalf("%s: role %q", k.KeyID, k.Role)
+		}
+	}
+	scopes := func(id string) string {
+		var sc string
+		if err := s.db.QueryRowContext(ctx, `SELECT scopes FROM admin_tokens WHERE id = ?`, id).Scan(&sc); err != nil {
+			t.Fatal(err)
+		}
+		return sc
+	}
+	if got := scopes("t-approved"); got != protocol.JoinScopes(protocol.RightsOf(protocol.RoleOwner).HubScopes) {
+		t.Fatalf("approved token: %q (the migration's list must match the owner row of the role table)", got)
+	}
+	for _, id := range []string{"t-old", "t-pending", "t-removed"} {
+		if got := scopes(id); got != "" {
+			t.Fatalf("%s: %q", id, got)
+		}
+	}
+	tok, err := s.GetAdminToken(ctx, "t-approved")
+	if err != nil || len(tok.Scopes) != len(protocol.HubScopes) {
+		t.Fatalf("token: %+v %v", tok, err)
 	}
 }

@@ -18,8 +18,8 @@ import (
 // Containers (docs/containers.md): asked of the agent live; not stored.
 // Changes are signed `container` commands (POST /api/v1/commands).
 func (s *Server) containerRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/machines/{id}/containers", s.admin(s.containerOverview))
-	mux.Handle("GET /api/v1/machines/{id}/containers/{container}/logs", s.admin(s.containerLogs))
+	mux.Handle("GET /api/v1/machines/{id}/containers", s.admin(protocol.ScopeFleet, s.containerOverview))
+	mux.Handle("GET /api/v1/machines/{id}/containers/{container}/logs", s.admin(protocol.ScopeFleet, s.containerLogs))
 }
 
 // containerWait bounds how long the hub waits (stats take a second or two).

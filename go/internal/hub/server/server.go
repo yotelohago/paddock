@@ -108,6 +108,9 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 	srv := &api.Server{Store: st, Clock: clk, Admin: admin, Bus: bus, Engine: engine, Agents: agents, Views: vl, Commands: cmds, Settings: hubSettings}
 	engine.OnTransition = srv.OnTransition
+	if err := srv.SyncRoles(ctx); err != nil { // roles and token scopes from the latest signed key set (SPEC §34.2)
+		return fmt.Errorf("admin roles: %w", err)
+	}
 	alarmSvc := &alarms.Service{Store: st, Views: vl, Clock: clk, Bus: bus}
 	srv.Alarms = alarmSvc
 	if config.MCPEnabled() { // LLM access (SPEC §20), off by default

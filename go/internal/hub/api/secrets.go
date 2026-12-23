@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/yotelohago/paddock/go/internal/hub/commands"
 	"net/http"
 	"sort"
 
@@ -22,8 +23,8 @@ import (
 const maxSecretsRequest = protocol.MaxSecretTargets*(protocol.MaxSecretCiphertext+256) + 1<<20
 
 func (s *Server) secretRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/secrets", s.admin(s.listSecrets))
-	mux.Handle("POST /api/v1/secrets", s.admin(s.postSecrets))
+	mux.Handle("GET /api/v1/secrets", s.admin(protocol.ScopeFleet, s.listSecrets))
+	mux.Handle("POST /api/v1/secrets", s.admin("", s.postSecrets))
 }
 
 func (s *Server) postSecrets(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +54,10 @@ func (s *Server) postSecrets(w http.ResponseWriter, r *http.Request) {
 			err = verr
 		}
 		writeError(w, http.StatusBadRequest, "invalid bundle: "+err.Error())
+		return
+	}
+	if role, _ := commands.SignerRole(keys, req.Bundle.KeyID); !protocol.RightsOf(role).AllowsSecretDelivery() {
+		writeError(w, http.StatusForbidden, "role: the signer's role ("+role+") can't place machine secrets")
 		return
 	}
 	if p.HubID != s.Commands.HubID {

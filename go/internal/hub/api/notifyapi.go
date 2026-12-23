@@ -73,11 +73,11 @@ func (l *notifyLimiter) allow(id string, now time.Time) (ok bool, retryAfter tim
 
 func (s *Server) notifyAPIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/notify", s.postNotify)
-	mux.Handle("GET /api/v1/notify-tokens", s.admin(s.listNotifyTokens))
-	mux.Handle("POST /api/v1/notify-tokens", s.admin(s.createNotifyToken))
-	mux.Handle("DELETE /api/v1/notify-tokens/{id}", s.admin(s.revokeNotifyToken))
-	mux.Handle("GET /api/v1/notifications", s.admin(s.listNotifications))
-	mux.Handle("POST /api/v1/notifications/test", s.admin(s.testNotification))
+	mux.Handle("GET /api/v1/notify-tokens", s.admin(protocol.ScopeManageHub, s.listNotifyTokens))
+	mux.Handle("POST /api/v1/notify-tokens", s.admin(protocol.ScopeManageHub, s.createNotifyToken))
+	mux.Handle("DELETE /api/v1/notify-tokens/{id}", s.admin(protocol.ScopeManageHub, s.revokeNotifyToken))
+	mux.Handle("GET /api/v1/notifications", s.admin(protocol.ScopeAlarms, s.listNotifications))
+	mux.Handle("POST /api/v1/notifications/test", s.admin(protocol.ScopeManageHub, s.testNotification))
 }
 
 func isNotifyToken(t store.MCPToken) bool { return slices.Contains(t.Scopes, protocol.ScopeNotify) }

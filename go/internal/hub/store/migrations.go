@@ -443,4 +443,17 @@ ALTER TABLE metric_hours ADD COLUMN io_ops_n INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE metric_hours ADD COLUMN io_read_ops REAL NOT NULL DEFAULT 0;
 ALTER TABLE metric_hours ADD COLUMN io_write_ops REAL NOT NULL DEFAULT 0;
 `,
+	// 17: roles (SPEC §34.2; approved 2026-12-23). Each admin key's role in
+	// the latest accepted signed key set (NULL: not in it: pending or
+	// removed), and each admin token's hub scopes, derived from that role
+	// (comma-separated; '' = none). Additive. Keys approved before roles are
+	// owners, so nothing changes until roles are assigned; the hub derives
+	// both again from the latest signed set at every start.
+	`
+ALTER TABLE admin_keys ADD COLUMN role TEXT;
+ALTER TABLE admin_tokens ADD COLUMN scopes TEXT NOT NULL DEFAULT '';
+UPDATE admin_keys SET role = 'owner' WHERE approved = 1 AND revoked_at IS NULL;
+UPDATE admin_tokens SET scopes = 'fleet,alarms,history,activity,vaultBlob,vaultWrite,operate,manageHub,manageAccess'
+	WHERE revoked_at IS NULL AND key_id IN (SELECT key_id FROM admin_keys WHERE role = 'owner');
+`,
 }
