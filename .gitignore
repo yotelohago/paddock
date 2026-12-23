@@ -1,5 +1,10 @@
-# Build output
+# Build output (scripts/dev.sh builds into go/.bin/; never commit binaries)
 go/.bin/
+/go/fake-agent
+/go/fake-agent.exe
+/go/paddock
+/go/paddock.exe
+/build/
 apple/.build/
 apple/.swiftpm/
 # Local data — never commit a hub's database, keys or state

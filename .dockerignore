@@ -1,3 +1,7 @@
 *
 !go/
 go/.bin/
+go/fake-agent
+go/fake-agent.exe
+go/paddock
+go/paddock.exe
