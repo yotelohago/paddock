@@ -31,16 +31,49 @@ public enum HubPin {
         return SHA256.hash(data: raw).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// The 8-character pairing-code half derived from a fingerprint (first 40 bits).
-    public static func pinPart(_ fp: String) -> String? {
-        let hex = Array(normalize(fp))
-        guard hex.count >= 10 else { return nil }
+    /// A pairing code's 8-character pin half: the first 40 bits of
+    /// HMAC-SHA256 keyed with the code's secret half (its 8 normalized
+    /// characters, ASCII) over "paddock.pairing.pin.v2\n" + the hub key's
+    /// fingerprint (64 lowercase hex characters), in Crockford base32. Fresh
+    /// for every code and impossible to compute without the secret half, so
+    /// an interceptor can't grind a key against the hub's public, long-lived
+    /// fingerprint ahead of time. Same as Go's auth.PinPart (fixture
+    /// protocol/fixtures/tls/pairing-pins.json). Nil for anything but a full
+    /// fingerprint.
+    public static func pinPart(fingerprint fp: String, secret: String) -> String? {
+        let hex = normalize(fp)
+        guard hex.count == 64, hex.allSatisfy(\.isHexDigit) else { return nil }
+        let mac = HMAC<SHA256>.authenticationCode(for: Data("paddock.pairing.pin.v2\n\(hex)".utf8),
+                                                  using: SymmetricKey(data: Data(normalizeCode(secret).utf8)))
         var v: UInt64 = 0
-        for i in stride(from: 0, to: 10, by: 2) {
-            guard let b = UInt8(String(hex[i...i + 1]), radix: 16) else { return nil }
-            v = v << 8 | UInt64(b)
-        }
+        for b in Data(mac).prefix(5) { v = v << 8 | UInt64(b) }
         return String((0..<8).map { crockford[Int((v >> UInt64(5 * (7 - $0))) & 31)] })
+    }
+
+    /// Whether a key with fingerprint `fp` is the one a typed pairing code
+    /// names (false for a code without a pin half).
+    public static func codeMatches(_ code: String, fingerprint fp: String) -> Bool {
+        let (secret, pin) = splitCode(code)
+        guard let pin, let want = pinPart(fingerprint: fp, secret: secret) else { return false }
+        return want == pin
+    }
+
+    /// Pairing sends the one-time code before anything is pinned: only over
+    /// https (where the code's pin half checks the hub's key), or plain http
+    /// to this machine (loopback). Anything else could hand the code to
+    /// whoever is on the network.
+    public static func pairingURLAllowed(_ url: URL) -> Bool {
+        switch url.scheme?.lowercased() {
+        case "https": return true
+        case "http":
+            guard let host = url.host(percentEncoded: false)?.lowercased() else { return false }
+            let h = host.hasPrefix("[") ? String(host.dropFirst().dropLast()) : host
+            let octets = h.split(separator: ".", omittingEmptySubsequences: false)
+            let ipv4Loopback = octets.count == 4 && octets[0] == "127"
+                && octets.allSatisfy { !$0.isEmpty && $0.count <= 3 && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) && (Int($0) ?? 256) <= 255 }
+            return h == "localhost" || h == "::1" || ipv4Loopback
+        default: return false
+        }
     }
 
     /// Uppercase, no separators, look-alikes mapped (O→0, I/L→1, U→V).
@@ -65,9 +98,10 @@ public enum HubPin {
 
 /// URLSession delegate that trusts exactly the pinned hub key (CA and hostname are
 /// not used: the pin is the identity). In pairing mode it accepts a key whose
-/// fingerprint matches the pairing code's pin half and remembers it.
+/// fingerprint the pairing code names (`HubPin.codeMatches`) and remembers it.
 public final class PinningDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
-    public enum Mode: Sendable { case exact(String), pairingPrefix(String) }
+    /// `pairing`: the whole typed code (secret and pin halves).
+    public enum Mode: Sendable { case exact(String), pairing(code: String) }
 
     private let mode: Mode
     private let lock = NSLock()
@@ -89,7 +123,7 @@ public final class PinningDelegate: NSObject, URLSessionDelegate, @unchecked Sen
         let ok: Bool
         switch mode {
         case .exact(let want): ok = fp == HubPin.normalize(want)
-        case .pairingPrefix(let pin): ok = HubPin.pinPart(fp) == HubPin.normalizeCode(pin)
+        case .pairing(let code): ok = HubPin.codeMatches(code, fingerprint: fp)
         }
         guard ok else { return (.cancelAuthenticationChallenge, nil) }
         lock.withLock { _observed = fp }

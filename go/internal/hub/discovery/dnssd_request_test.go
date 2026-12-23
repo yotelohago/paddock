@@ -18,7 +18,7 @@ func TestDNSSDRegistration(t *testing.T) {
 		Host:     "MINI-01.local",
 		Port:     8443,
 		Keys:     []string{"v", "id", "fp", "tls"},
-		Values:   []string{"1", "hub_1", "9f3a12bc00000000", "1"},
+		Values:   []string{"1", "hub_1", "9f3a12bc0000000000000000000000000000000000000000000000000000beef", "1"},
 	}
 	if !reflect.DeepEqual(r, want) {
 		t.Fatalf("got %+v\nwant %+v", r, want)

@@ -27,7 +27,11 @@ type Service struct {
 func (s Service) TXT() []string {
 	txt := []string{"v=1", "id=" + s.HubID}
 	if s.Fingerprint != "" {
-		txt = append(txt, "fp="+s.Fingerprint[:min(16, len(s.Fingerprint))], "tls=1")
+		// The whole fingerprint: it is public anyway (any client sees the
+		// key), and a pairing code's pin half can't be computed from it
+		// without the code's secret half, so an app can check a typed code
+		// against an announced hub (auth.PinPart).
+		txt = append(txt, "fp="+s.Fingerprint, "tls=1")
 	}
 	return txt
 }

@@ -1,0 +1,35 @@
+{
+  "_comment": "Pairing code pin half (SPEC \u00a74.1): pin = Crockford base32 of the first 40 bits of HMAC-SHA256(key: the secret half's 8 normalized characters, ASCII; message: \"paddock.pairing.pin.v2\\n\" + the fingerprint as 64 lowercase hex characters). A code is secret-pin: SSSS-SSSS-PPPP-PPPP; codes are typed with any case and separators, O\u21920, I/L\u21921, U\u2192V.",
+  "cases": [
+    {
+      "fingerprint": "95e967bb416e8f415905b78bc34cc1e8a2d6b2dc7fdc6a3b3bcf6ffe1089f71f",
+      "secret": "7KQ4M2XD",
+      "pin": "FSZ1BN3A",
+      "code": "7kq4-m2xd-FSZ1-BN3A"
+    },
+    {
+      "fingerprint": "95e967bb416e8f415905b78bc34cc1e8a2d6b2dc7fdc6a3b3bcf6ffe1089f71f",
+      "secret": "WVPCK1TX",
+      "pin": "M2M7GEB1",
+      "code": "WVPC K1TX-M2M7-GEB1"
+    },
+    {
+      "fingerprint": "SHA256:95E967BB416E8F415905B78BC34CC1E8A2D6B2DC7FDC6A3B3BCF6FFE1089F71F",
+      "secret": "7KQ4M2XD",
+      "pin": "FSZ1BN3A",
+      "code": "7KQ4-M2XD-FSZ1-BN3A"
+    },
+    {
+      "fingerprint": "95e967bb416e8f415905b78bc34cc1e800000000000000000000000000000000",
+      "secret": "7KQ4M2XD",
+      "pin": "9AC4BJGW",
+      "code": "7KQ4-M2XD-9AC4-BJGW"
+    },
+    {
+      "fingerprint": "0f3c111111111111111111111111111111111111111111111111111111111111",
+      "secret": "00000000",
+      "pin": "S3SM651E",
+      "code": "oooo-oooo-S3SM-651E"
+    }
+  ]
+}

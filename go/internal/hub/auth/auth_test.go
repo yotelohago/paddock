@@ -80,29 +80,57 @@ func TestPairingCode(t *testing.T) {
 	if VerifyCode(rec, "AAAA-AAAA-"+code[10:]) {
 		t.Fatal("wrong secret accepted")
 	}
-	if _, pin := SplitCode(code); pin != PinPart(fp) || PinPart("SHA256:"+strings.ToUpper(fp)) != pin {
-		t.Fatalf("pin half %q vs %q", pin, PinPart(fp))
+	secret, pin := SplitCode(code)
+	if pin != PinPart(secret, fp) || PinPart(secret, "SHA256:"+strings.ToUpper(fp)) != pin {
+		t.Fatalf("pin half %q vs %q", pin, PinPart(secret, fp))
 	}
 	if c, _ := NewPairingCode(""); len(c) != 9 {
 		t.Fatalf("no-TLS code %q", c)
 	}
-	// Known vector so the Swift app computes the same pin half.
-	if got := PinPart("0000000000" + strings.Repeat("f", 54)); got != "00000000" {
-		t.Fatalf("vector: %s", got)
-	}
-	if got := PinPart("ffffffffff" + strings.Repeat("0", 54)); got != "ZZZZZZZZ" {
-		t.Fatalf("vector: %s", got)
+	if PinPart(secret, "9f3a12bc") != "" {
+		t.Fatal("a fingerprint prefix makes a pin half")
 	}
 }
 
+// The pin half is fresh per code: it can't be computed from the hub's
+// (public, long-lived) fingerprint alone. Two codes for the same hub have
+// unrelated pin halves, and the old derivation (the fingerprint's first 40
+// bits) isn't it.
+func TestPinHalfIsBoundToTheSecret(t *testing.T) {
+	fp := "95e967bb416e8f415905b78bc34cc1e8a2d6b2dc7fdc6a3b3bcf6ffe1089f71f"
+	pins := map[string]bool{}
+	for range 20 {
+		code, _ := NewPairingCode(fp)
+		_, pin := SplitCode(code)
+		pins[pin] = true
+		if pin == "JQMPFET1" { // encode40(fingerprint[:5])
+			t.Fatal("the pin half is the fingerprint's prefix")
+		}
+	}
+	if len(pins) < 19 {
+		t.Fatalf("pin halves repeat: %d distinct of 20", len(pins))
+	}
+}
+
+// Shared vectors (Swift and Kotlin check the same file).
 func TestPinPartFixture(t *testing.T) {
-	var f struct{ Fingerprint, PinPart string }
-	b, err := os.ReadFile("../../../../protocol/fixtures/tls/hub-cert.json")
+	var f struct {
+		Cases []struct{ Fingerprint, Secret, Pin, Code string }
+	}
+	b, err := os.ReadFile("../../../../protocol/fixtures/tls/pairing-pins.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	json.Unmarshal(b, &f)
-	if got := PinPart(f.Fingerprint); got != f.PinPart {
-		t.Fatalf("PinPart = %s, fixture says %s", got, f.PinPart)
+	if err := json.Unmarshal(b, &f); err != nil || len(f.Cases) == 0 {
+		t.Fatalf("fixture: %v", err)
+	}
+	for _, c := range f.Cases {
+		if got := PinPart(c.Secret, c.Fingerprint); got != c.Pin {
+			t.Errorf("PinPart(%s, %s) = %s, fixture says %s", c.Secret, c.Fingerprint, got, c.Pin)
+		}
+		secret, pin := SplitCode(c.Code)
+		if secret != c.Secret || pin != c.Pin || PinPart(secret, c.Fingerprint) != pin {
+			t.Errorf("code %q: secret %s pin %s", c.Code, secret, pin)
+		}
 	}
 }

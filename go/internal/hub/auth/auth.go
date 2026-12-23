@@ -4,6 +4,7 @@ package auth
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -205,14 +206,14 @@ const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 // NewPairingCode returns a one-time code and the record to store (only a salted
 // hash of its secret half). Format "SSSS-SSSS-PPPP-PPPP": S = 40 random bits,
-// P = the first 40 bits of the hub key fingerprint, so the admin app can refuse a
-// hub (or interceptor) whose TLS key doesn't match before sending anything.
+// P = PinPart(S, the hub key fingerprint), so the admin app can refuse a hub
+// (or interceptor) whose TLS key doesn't match before sending anything.
 // Without TLS (fingerprint "") the code is just "SSSS-SSSS".
 func NewPairingCode(fingerprint string) (string, store.TokenRecord) {
 	secret := encode40(randBytes(5))
 	code := secret[:4] + "-" + secret[4:]
 	if fingerprint != "" {
-		p := PinPart(fingerprint)
+		p := PinPart(secret, fingerprint)
 		code += "-" + p[:4] + "-" + p[4:]
 	}
 	salt := randBytes(16)
@@ -233,13 +234,25 @@ func encode40(b []byte) string {
 	return string(out)
 }
 
-// PinPart is the 8-character code half derived from a hub key fingerprint.
-func PinPart(fingerprint string) string {
-	raw, err := hex.DecodeString(tlsNormalize(fingerprint))
-	if err != nil || len(raw) < 5 {
+// pinInfo is the HMAC message prefix of a pairing code's pin half.
+const pinInfo = "paddock.pairing.pin.v2\n"
+
+// PinPart is a pairing code's 8-character pin half: the first 40 bits of
+// HMAC-SHA256 keyed with the code's secret half (its 8 normalized Crockford
+// characters, ASCII) over "paddock.pairing.pin.v2\n" + the hub key's
+// fingerprint (64 lowercase hex characters), in Crockford base32. It is
+// fresh for every code and can't be computed without the secret half, so an
+// interceptor can't grind a key to match it ahead of time: the hub's
+// fingerprint is public and lives for years, a pairing secret 15 minutes.
+// Fixture: protocol/fixtures/tls/pairing-pins.json. "" for a bad fingerprint.
+func PinPart(secret, fingerprint string) string {
+	fp := tlsNormalize(fingerprint)
+	if raw, err := hex.DecodeString(fp); err != nil || len(raw) != sha256.Size {
 		return ""
 	}
-	return encode40(raw[:5])
+	m := hmac.New(sha256.New, []byte(NormalizeCode(secret)))
+	m.Write([]byte(pinInfo + fp))
+	return encode40(m.Sum(nil)[:5])
 }
 
 func tlsNormalize(fp string) string {

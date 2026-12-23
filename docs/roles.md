@@ -155,6 +155,21 @@ pairing code plus someone else's key would otherwise get a token for that
 key id, rename it, or bring a removed key back as pending. A proven re-pair
 keeps the key's approval state and revokes its old tokens.
 
+A pairing code is `SSSS-SSSS-PPPP-PPPP`: `S` is 40 random bits (the hub
+keeps only a salted hash), and `P`, the pin half, names the hub's TLS key so
+the app refuses an interceptor before it sends the code. `P` is the first 40
+bits of HMAC-SHA256 keyed with the secret half (its 8 normalized characters)
+over `"paddock.pairing.pin.v2\n"` + the key's fingerprint (64 lowercase hex
+characters), in Crockford base32 (`auth.PinPart`, `HubPin.pinPart`; vectors
+`protocol/fixtures/tls/pairing-pins.json`). It is fresh for every code and
+can't be computed without `S`: the fingerprint is public and lives for
+years, so a pin half derived from it alone could be ground against once,
+offline. Codes made before this change don't pair (they last 15 minutes:
+make a new one). Without TLS of its own the hub's codes are just
+`SSSS-SSSS`. Apps send a code only over https (pinned by `P`, or trusted
+through the system for a hub behind a load balancer), or plain http to the
+same machine: `HubPin.pairingURLAllowed` refuses any other `http://` URL.
+
 Every pending device has a **verification code**: SHA-256 over
 `"paddock.verify.v1\n" + hubId + "\n" + the public key in DER`
 (SubjectPublicKeyInfo, 91 bytes for P-256), the first 8 bytes as 16

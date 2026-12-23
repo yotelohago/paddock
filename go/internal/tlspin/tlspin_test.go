@@ -20,8 +20,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/yotelohago/paddock/go/internal/hub/auth"
 )
 
 func TestIdentityPersistsAndPinWorks(t *testing.T) {
@@ -83,7 +81,7 @@ func TestFixture(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "hub-cert.pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
 		cert, _ := x509.ParseCertificate(der)
 		fp, _ := Fingerprint(cert)
-		b, _ := json.MarshalIndent(map[string]string{"fingerprint": fp, "pinPart": auth.PinPart(fp),
+		b, _ := json.MarshalIndent(map[string]string{"fingerprint": fp,
 			"note": "test certificate for hub.example (key discarded); fingerprint = sha256 of the 65-byte X9.63 public key"}, "", "  ")
 		os.WriteFile(filepath.Join(dir, "hub-cert.json"), append(b, '\n'), 0o644)
 	}
@@ -96,15 +94,14 @@ func TestFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var want struct{ Fingerprint, PinPart string }
+	var want struct{ Fingerprint string }
 	b, _ := os.ReadFile(filepath.Join(dir, "hub-cert.json"))
 	json.Unmarshal(b, &want)
 	if got, _ := Fingerprint(cert); got != want.Fingerprint {
 		t.Fatalf("fixture fingerprint %s, want %s", got, want.Fingerprint)
 	}
-	if got := auth.PinPart(want.Fingerprint); got != want.PinPart {
-		t.Fatalf("fixture pin half %s, want %s", got, want.PinPart)
-	}
+	// The pairing code's pin half depends on the code's secret half too, so
+	// it is checked against protocol/fixtures/tls/pairing-pins.json instead.
 	// This is a public repository: the certificate names example hosts only.
 	ips := fmt.Sprint(cert.IPAddresses)
 	if cert.Subject.CommonName != fixtureHost || fmt.Sprint(cert.DNSNames) != "["+fixtureHost+"]" || ips != fmt.Sprint(fixtureIPs()) {

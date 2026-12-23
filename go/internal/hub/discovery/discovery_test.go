@@ -17,7 +17,7 @@ func TestFromListenAndTXT(t *testing.T) {
 		t.Fatal("bad listen accepted")
 	}
 	txt := s.TXT()
-	if len(txt) != 4 || txt[2] != "fp=9f3a12bc00000000" || txt[3] != "tls=1" {
+	if len(txt) != 4 || txt[2] != "fp=9f3a12bc0000000000000000000000000000000000000000000000000000beef" || txt[3] != "tls=1" {
 		t.Fatalf("%v", txt)
 	}
 	if got := EncodeTXT([]string{"v=1", "id=x"}); !bytes.Equal(got, []byte("\x03v=1\x04id=x")) {

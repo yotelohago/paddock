@@ -11,7 +11,7 @@
   "properties": {
     "code": {
       "type": "string",
-      "description": "one-time code SSSS-SSSS-PPPP-PPPP (SPEC §4.1); shown once, the hub keeps only a salted hash"
+      "description": "one-time code SSSS-SSSS-PPPP-PPPP (SPEC §4.1); shown once, the hub keeps only a salted hash. PPPP-PPPP = Crockford base32 of the first 40 bits of HMAC-SHA256(key: SSSSSSSS, message: \"paddock.pairing.pin.v2\\n\" + the hub key fingerprint in lowercase hex); fixture tls/pairing-pins.json. Just SSSS-SSSS on a hub without TLS of its own"
     },
     "expiresAt": {
       "type": "string",
