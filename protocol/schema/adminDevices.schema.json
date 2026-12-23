@@ -53,9 +53,23 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "admin",
+              "operator",
+              "viewer",
+              "vaultReader"
+            ],
+            "description": "approved devices: the role in the latest signed key set (owner when there is none yet). Informational: apps verify roles from keySet"
           }
         }
       }
+    },
+    "keySet": {
+      "$ref": "signed.schema.json",
+      "description": "the latest signed key set (absent at version 0); its payload is keySetPayload.schema.json. Apps verify it (and the chain from GET /api/v1/admin-devices/keysets) rather than trusting the role fields"
     }
   }
 }

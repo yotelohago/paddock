@@ -29,15 +29,19 @@ public struct AdminDevice: Codable, Sendable, Hashable, Identifiable {
     public var status: String
     public var createdAt: Date
     public var revokedAt: Date?
+    /// Approved devices: the role in the latest signed key set, as the hub
+    /// reports it (informational: verify `AdminDevices.keySet` for anything
+    /// that matters). Older hubs leave it out (= owner).
+    public var role: String?
 
     public var id: String { keyId }
     public var isApproved: Bool { status == "approved" }
     public var isPending: Bool { status == "pending" }
-    public var adminKey: AdminKey { AdminKey(keyId: keyId, publicKey: publicKey, deviceName: deviceName) }
+    public var adminKey: AdminKey { AdminKey(keyId: keyId, publicKey: publicKey, deviceName: deviceName, role: role == AdminRole.owner ? nil : role) }
 
-    public init(keyId: String, publicKey: String, deviceName: String, status: String, createdAt: Date, revokedAt: Date? = nil) {
+    public init(keyId: String, publicKey: String, deviceName: String, status: String, createdAt: Date, revokedAt: Date? = nil, role: String? = nil) {
         self.keyId = keyId; self.publicKey = publicKey; self.deviceName = deviceName; self.status = status
-        self.createdAt = createdAt; self.revokedAt = revokedAt
+        self.createdAt = createdAt; self.revokedAt = revokedAt; self.role = role
     }
 }
 
@@ -45,20 +49,42 @@ public struct AdminDevice: Codable, Sendable, Hashable, Identifiable {
 public struct AdminDevices: Codable, Sendable, Hashable {
     public var keySetVersion: Int
     public var devices: [AdminDevice]
+    /// The latest signed key set (absent at version 0, and from older hubs).
+    public var keySet: Signed?
 
-    public init(keySetVersion: Int, devices: [AdminDevice]) { self.keySetVersion = keySetVersion; self.devices = devices }
+    public init(keySetVersion: Int, devices: [AdminDevice], keySet: Signed? = nil) {
+        self.keySetVersion = keySetVersion; self.devices = devices; self.keySet = keySet
+    }
 
     public var approved: [AdminDevice] { devices.filter(\.isApproved) }
 
-    /// The next key set with `device` approved (added) or removed.
-    public func keySet(hubId: String, approving keyId: String, now: Date = .now) -> KeySetPayload? {
-        guard let d = devices.first(where: { $0.keyId == keyId && $0.isPending }) else { return nil }
+    /// The next key set with `device` approved (added) or removed. Every
+    /// other key keeps its role. `role` nil approves as owner (as before roles).
+    public func keySet(hubId: String, approving keyId: String, role: String? = nil, now: Date = .now) -> KeySetPayload? {
+        guard var d = devices.first(where: { $0.keyId == keyId && $0.isPending }) else { return nil }
+        d.role = role
         return KeySetPayload(hubId: hubId, version: keySetVersion + 1, keys: approved.map(\.adminKey) + [d.adminKey], issuedAt: now)
     }
 
+    /// Nil if it would leave no device, or no owner.
     public func keySet(hubId: String, removing keyId: String, now: Date = .now) -> KeySetPayload? {
         let keep = approved.filter { $0.keyId != keyId }
-        guard !keep.isEmpty, keep.count < approved.count else { return nil }
+        guard !keep.isEmpty, keep.count < approved.count,
+              keep.contains(where: { AdminRole.effective($0.role) == AdminRole.owner }) else { return nil }
         return KeySetPayload(hubId: hubId, version: keySetVersion + 1, keys: keep.map(\.adminKey), issuedAt: now)
+    }
+
+    /// The next key set with one approved device's role changed (SPEC
+    /// §34.2; owner only). Nil if it isn't approved, or no owner would remain.
+    public func keySet(hubId: String, settingRole role: String, of keyId: String, now: Date = .now) -> KeySetPayload? {
+        guard approved.contains(where: { $0.keyId == keyId }), AdminRole.isKnown(role) else { return nil }
+        let keys = approved.map { d -> AdminKey in
+            var k = d.adminKey
+            // Say "owner" explicitly when promoting a key that had a role.
+            if d.keyId == keyId { k.role = role }
+            return k
+        }
+        guard keys.contains(where: { AdminRole.effective($0.role) == AdminRole.owner }) else { return nil }
+        return KeySetPayload(hubId: hubId, version: keySetVersion + 1, keys: keys, issuedAt: now)
     }
 }

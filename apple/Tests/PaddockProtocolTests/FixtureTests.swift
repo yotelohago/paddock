@@ -58,6 +58,7 @@ final class FixtureTests: XCTestCase {
             case "alarmActionRequest": try assertRoundTrip(try decode(AlarmActionRequest.self, data, url), data, url)
             case "alarmEvent": try assertRoundTrip(try decode(AlarmEvent.self, data, url), data, url)
             case "adminDevices": try assertRoundTrip(try decode(AdminDevices.self, data, url), data, url)
+            case "keySets": try assertRoundTrip(try decode(KeySets.self, data, url), data, url)
             case "notifySettings": try assertRoundTrip(try decode(NotifySettings.self, data, url), data, url)
             case "notifyTestRequest": try assertRoundTrip(try decode(NotifyTestRequest.self, data, url), data, url)
             case "notifyTestResult": try assertRoundTrip(try decode(NotifyTestResult.self, data, url), data, url)

@@ -156,6 +156,8 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &ProposalRejection{}
 			case "adminDevices":
 				v = &AdminDevices{}
+			case "keySets":
+				v = &KeySets{}
 			case "notifySettings":
 				v = &NotifySettings{}
 			case "notifyTestRequest":

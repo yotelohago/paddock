@@ -1,6 +1,7 @@
 package signing
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
@@ -117,5 +118,95 @@ func TestKeySetVector(t *testing.T) {
 	other, _ := NewKeyring(p.Keys[1:])
 	if _, err := other.VerifyKeySet(v.Signed); !errors.Is(err, ErrUnknownKey) {
 		t.Fatalf("signed by an untrusted key: %v", err)
+	}
+}
+
+// The key set chain with roles (SPEC §34.2), shared with the Swift verifier.
+func TestKeySetRolesChain(t *testing.T) {
+	v1 := load(t, "keyset.json")
+	raw, err := os.ReadFile("../../../protocol/fixtures/signing/keyset-roles.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		V2, V3Promote, V3Leave protocol.Signed
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		t.Fatal(err)
+	}
+	kr, _ := NewKeyring([]protocol.AdminKey{{KeyID: v1.KeyID, PublicKey: v1.PublicKey}})
+	p1, err := kr.VerifyKeySet(v1.Signed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := func(cur protocol.KeySetPayload, s protocol.Signed) (protocol.KeySetPayload, error) {
+		kr, err := NewKeyring(cur.Keys)
+		if err != nil {
+			return cur, err
+		}
+		p, err := kr.VerifyKeySet(s)
+		if err != nil {
+			return cur, err
+		}
+		if p.Version <= cur.Version {
+			return cur, errors.New("old")
+		}
+		return p, protocol.CheckKeySetRoles(cur.Keys, p.Keys, s.KeyID)
+	}
+	p2, err := step(p1, f.V2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := protocol.KeyRole(p2.Keys, "f910a1a5d3f655e65094e1d1281bf262"); r != protocol.RoleViewer {
+		t.Fatalf("v2 role %q", r)
+	}
+	var re *protocol.KeySetRuleError
+	if _, err := step(p2, f.V3Promote); !errors.As(err, &re) || re.Code != protocol.KeySetNotAllowed {
+		t.Fatalf("a viewer promoting itself: %v", err)
+	}
+	p3, err := step(p2, f.V3Leave)
+	if err != nil || len(p3.Keys) != 1 {
+		t.Fatalf("a viewer leaving: %v %+v", err, p3)
+	}
+}
+
+// Vault record signatures (SPEC §34.2): Go builds the same signed bytes as
+// the Swift vault, and the fixture's signatures verify.
+func TestVaultRecordSignatures(t *testing.T) {
+	raw, err := os.ReadFile("../../../protocol/fixtures/vault/record-signatures.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		VaultID       string `json:"vaultId"`
+		KeyGeneration int    `json:"keyGeneration"`
+		KeyID         string `json:"keyId"`
+		PublicKey     string `json:"publicKey"`
+		Records       []struct {
+			Record      protocol.VaultRecordSig `json:"record"`
+			SignedBytes string                  `json:"signedBytes"`
+		} `json:"records"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		t.Fatal(err)
+	}
+	kr, err := NewKeyring([]protocol.AdminKey{{KeyID: f.KeyID, PublicKey: f.PublicKey}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range f.Records {
+		b := r.Record.SignedBytes(f.VaultID, f.KeyGeneration)
+		if string(b) != r.SignedBytes {
+			t.Fatalf("signed bytes:\n%s\nfixture:\n%s", b, r.SignedBytes)
+		}
+		s := protocol.Signed{Payload: base64.StdEncoding.EncodeToString(b), KeyID: r.Record.UpdatedBy, Signature: r.Record.Sig}
+		if _, err := kr.Verify(s); err != nil {
+			t.Fatalf("%s: %v", r.Record.ID, err)
+		}
+		r.Record.Revision++
+		s.Payload = base64.StdEncoding.EncodeToString(r.Record.SignedBytes(f.VaultID, f.KeyGeneration))
+		if _, err := kr.Verify(s); err == nil {
+			t.Fatal("a changed revision still verifies")
+		}
 	}
 }

@@ -1,0 +1,368 @@
+{
+  "_comment": "SPEC §34.2: the role -> rights table and the command classification. Go (internal/protocol/roles.go) and Swift (PaddockProtocol/Roles.swift) check themselves against this file; AppCore and the Kotlin core should too. An absent role means owner; an unknown role has no rights; an unknown kind or action is shell.",
+  "roles": [
+    "owner",
+    "admin",
+    "operator",
+    "viewer",
+    "vaultReader"
+  ],
+  "commandClasses": [
+    "read",
+    "actions",
+    "destructive",
+    "shell"
+  ],
+  "hubScopes": [
+    "fleet",
+    "alarms",
+    "history",
+    "activity",
+    "vaultBlob",
+    "vaultWrite",
+    "operate",
+    "manageHub",
+    "manageAccess"
+  ],
+  "absentRoleMeans": "owner",
+  "rights": {
+    "owner": {
+      "manageAccess": true,
+      "commands": [
+        "read",
+        "actions",
+        "destructive",
+        "shell"
+      ],
+      "vaultRead": true,
+      "vaultWrite": true,
+      "hubScopes": [
+        "fleet",
+        "alarms",
+        "history",
+        "activity",
+        "vaultBlob",
+        "vaultWrite",
+        "operate",
+        "manageHub",
+        "manageAccess"
+      ]
+    },
+    "admin": {
+      "manageAccess": false,
+      "commands": [
+        "read",
+        "actions",
+        "destructive",
+        "shell"
+      ],
+      "vaultRead": true,
+      "vaultWrite": true,
+      "hubScopes": [
+        "fleet",
+        "alarms",
+        "history",
+        "activity",
+        "vaultBlob",
+        "vaultWrite",
+        "operate",
+        "manageHub"
+      ]
+    },
+    "operator": {
+      "manageAccess": false,
+      "commands": [
+        "read",
+        "actions"
+      ],
+      "vaultRead": true,
+      "vaultWrite": false,
+      "hubScopes": [
+        "fleet",
+        "alarms",
+        "history",
+        "activity",
+        "vaultBlob",
+        "operate"
+      ]
+    },
+    "viewer": {
+      "manageAccess": false,
+      "commands": [
+        "read"
+      ],
+      "vaultRead": false,
+      "vaultWrite": false,
+      "hubScopes": [
+        "fleet",
+        "alarms",
+        "history",
+        "activity"
+      ]
+    },
+    "vaultReader": {
+      "manageAccess": false,
+      "commands": [],
+      "vaultRead": true,
+      "vaultWrite": false,
+      "hubScopes": [
+        "vaultBlob"
+      ]
+    }
+  },
+  "unknownRoleRights": {
+    "manageAccess": false,
+    "commands": [],
+    "vaultRead": false,
+    "vaultWrite": false,
+    "hubScopes": []
+  },
+  "secretDelivery": {
+    "commandClass": "destructive",
+    "needsVaultRead": true
+  },
+  "commands": [
+    {
+      "kind": "refreshInventory",
+      "class": "read"
+    },
+    {
+      "kind": "checkUpdates",
+      "class": "actions"
+    },
+    {
+      "kind": "lockScreen",
+      "class": "actions"
+    },
+    {
+      "kind": "noSleep",
+      "class": "actions",
+      "args": {
+        "enabled": true
+      }
+    },
+    {
+      "kind": "wakeOnLan",
+      "class": "actions",
+      "args": {
+        "mac": "00:00:5e:00:53:01"
+      }
+    },
+    {
+      "kind": "powerSettings",
+      "args": {
+        "autoRestart": true
+      },
+      "class": "actions"
+    },
+    {
+      "kind": "limaCtl",
+      "class": "actions",
+      "args": {
+        "action": "start",
+        "vm": "default"
+      }
+    },
+    {
+      "kind": "limaCtl",
+      "class": "actions",
+      "args": {
+        "action": "restart",
+        "vm": "default"
+      }
+    },
+    {
+      "kind": "limaCtl",
+      "class": "destructive",
+      "args": {
+        "action": "stop",
+        "vm": "default"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "actions",
+      "args": {
+        "engine": "docker",
+        "action": "start",
+        "container": "web"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "actions",
+      "args": {
+        "engine": "docker",
+        "action": "restart",
+        "container": "web"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "actions",
+      "args": {
+        "engine": "docker",
+        "action": "imagePull",
+        "image": "nginx:1"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "actions",
+      "args": {
+        "engine": "docker",
+        "action": "composeUp",
+        "project": "site"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "actions",
+      "args": {
+        "engine": "docker",
+        "action": "composeRestart",
+        "project": "site"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "actions",
+      "args": {
+        "engine": "docker",
+        "action": "composePull",
+        "project": "site"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "destructive",
+      "args": {
+        "engine": "docker",
+        "action": "stop",
+        "container": "web"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "destructive",
+      "args": {
+        "engine": "docker",
+        "action": "kill",
+        "container": "web"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "destructive",
+      "args": {
+        "engine": "docker",
+        "action": "remove",
+        "container": "web"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "destructive",
+      "args": {
+        "engine": "docker",
+        "action": "imageRemove",
+        "image": "nginx:1"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "destructive",
+      "args": {
+        "engine": "docker",
+        "action": "composeDown",
+        "project": "site"
+      }
+    },
+    {
+      "kind": "container",
+      "class": "shell",
+      "args": {
+        "engine": "docker",
+        "action": "run",
+        "run": {
+          "image": "nginx:1"
+        }
+      }
+    },
+    {
+      "kind": "container",
+      "class": "shell",
+      "args": {
+        "engine": "docker",
+        "action": "somethingNew"
+      }
+    },
+    {
+      "kind": "installUpdates",
+      "class": "destructive",
+      "args": {
+        "all": true
+      }
+    },
+    {
+      "kind": "reboot",
+      "class": "destructive",
+      "args": {
+        "delaySec": 60
+      }
+    },
+    {
+      "kind": "shutdown",
+      "class": "destructive",
+      "args": {
+        "delaySec": 60
+      }
+    },
+    {
+      "kind": "killProcess",
+      "class": "destructive",
+      "args": {
+        "pid": 123,
+        "startedAt": 1796680800,
+        "signal": "term"
+      }
+    },
+    {
+      "kind": "setConfig",
+      "class": "destructive",
+      "args": {
+        "patch": {}
+      }
+    },
+    {
+      "kind": "resetConfig",
+      "class": "destructive"
+    },
+    {
+      "kind": "updateAgent",
+      "class": "destructive",
+      "args": {
+        "version": "v1.0.0"
+      }
+    },
+    {
+      "kind": "shell",
+      "class": "shell",
+      "args": {
+        "script": "uptime"
+      }
+    },
+    {
+      "kind": "installSSHKey",
+      "class": "shell",
+      "args": {
+        "user": "alex",
+        "publicKey": "ssh-ed25519 AAAA alex@example.com"
+      }
+    },
+    {
+      "kind": "aKindFromTheFuture",
+      "class": "shell"
+    }
+  ]
+}

@@ -22,6 +22,16 @@
     },
     "deviceName": {
       "type": "string"
+    },
+    "role": {
+      "enum": [
+        "owner",
+        "admin",
+        "operator",
+        "viewer",
+        "vaultReader"
+      ],
+      "description": "SPEC §34.2. Absent = owner (key sets from before roles keep their meaning). Only a signed key set gives a role power; unsigned lists (welcome, enroll, GET /api/v1/admin-keys) can only restrict. Verifiers treat a role they don't know as no rights; key set verifiers refuse it (fixtures/roles)."
     }
   }
 }

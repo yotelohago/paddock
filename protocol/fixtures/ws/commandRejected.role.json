@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "commandRejected",
+  "id": "01JEKZ0000000000000000CJ02",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "commandId": "01JEKZ00000000000000000C01",
+    "reason": "role",
+    "detail": "key 417f2c30 has role viewer, which can't run actions commands (lockScreen)"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "keySets.schema.json",
+  "title": "GET /api/v1/admin-devices/keysets?after=N: every signed admin key set with a version above N, oldest first (SPEC §34.2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "keySets"
+  ],
+  "properties": {
+    "keySets": {
+      "type": "array",
+      "items": {
+        "$ref": "signed.schema.json"
+      }
+    }
+  }
+}

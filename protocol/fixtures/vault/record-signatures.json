@@ -1,0 +1,36 @@
+{
+  "_comment": "SPEC \u00a734.2 vault write signatures: each record is signed by its writer's admin key (updatedBy) over these lines joined by \\n: paddock.vault.record.v1, vaultId, keyGeneration (0 if absent), id, revision, updatedAt as Unix milliseconds, updatedBy, deleted (1|0), hex SHA-256 of the meta.box string (empty if none), hex SHA-256 of the secret.box string (empty if none). ECDSA P-256/SHA-256, DER, base64 in sig. Test key of signing/batch.json.",
+  "vaultId": "5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f",
+  "keyGeneration": 1,
+  "keyId": "417f2c30990867ca1839e5b6ae927999",
+  "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+  "records": [
+    {
+      "record": {
+        "id": "7d3e1c2a-0b4f-4e5d-9c8b-1a2b3c4d5e6f",
+        "revision": 3,
+        "updatedAt": "2026-12-23T10:00:00.123Z",
+        "updatedBy": "417f2c30990867ca1839e5b6ae927999",
+        "meta": {
+          "box": "bWV0YS1jaXBoZXJ0ZXh0LWV4YW1wbGU="
+        },
+        "secret": {
+          "box": "c2VjcmV0LWNpcGhlcnRleHQtZXhhbXBsZQ=="
+        },
+        "sig": "MEUCIQD7ujP6VcXMn6pMYeT9V9pr5pI5MeaK6kR0tghxvc44DgIgOEGgf50CK0lSDnLervLq1qG1SSxeh1vE1LzBjQQHFX8="
+      },
+      "signedBytes": "paddock.vault.record.v1\n5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f\n1\n7d3e1c2a-0b4f-4e5d-9c8b-1a2b3c4d5e6f\n3\n1798020000123\n417f2c30990867ca1839e5b6ae927999\n0\nd0ba64b7b24a952925a888af544e2f6e0131fa37d5fe9f54ef26296deaa1066d\ne05b09850e5b71b38139e561b3e2ed94352ce145fc528239036c0324e0e1975d"
+    },
+    {
+      "record": {
+        "id": "0e9d8c7b-6a5f-4e3d-2c1b-0a9f8e7d6c5b",
+        "revision": 2,
+        "updatedAt": "2026-12-23T10:01:00Z",
+        "updatedBy": "417f2c30990867ca1839e5b6ae927999",
+        "deleted": true,
+        "sig": "MEUCIBguwJ208Jlr62UK9kApSNu/XR5pXjXNhAfpNiAe9X19AiEA0VQ+V4RF4yGoVtJqKWV75Ubbj4pY4mvDfR+Z9JukZns="
+      },
+      "signedBytes": "paddock.vault.record.v1\n5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f\n1\n0e9d8c7b-6a5f-4e3d-2c1b-0a9f8e7d6c5b\n2\n1798020060000\n417f2c30990867ca1839e5b6ae927999\n1\n\n"
+    }
+  ]
+}

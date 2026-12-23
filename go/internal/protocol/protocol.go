@@ -184,6 +184,11 @@ type AdminKey struct {
 	KeyID      string `json:"keyId"`
 	PublicKey  string `json:"publicKey"`
 	DeviceName string `json:"deviceName,omitempty"`
+	// Role (SPEC §34.2): owner | admin | operator | viewer | vaultReader.
+	// Absent means owner, so key sets from before roles mean what they meant.
+	// Only a signed key set gives a role power; lists the hub sends unsigned
+	// (welcome, enroll) can only restrict.
+	Role string `json:"role,omitempty"`
 }
 
 type Ack struct {
@@ -372,6 +377,7 @@ const (
 	RejectMalformed       = "malformed"
 	RejectUnsupportedKind = "unsupportedKind"
 	RejectReadOnly        = "readOnly" // a read-only agent (no command runner)
+	RejectRole            = "role"     // the signer's role doesn't allow this command's class (SPEC §34.2)
 )
 
 type CommandOutput struct {

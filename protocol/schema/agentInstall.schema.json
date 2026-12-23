@@ -51,7 +51,7 @@
       "items": {
         "type": "string"
       },
-      "description": "optional command kinds this agent build understands, e.g. updateAgent"
+      "description": "optional command kinds this agent build understands, e.g. updateAgent; and \"roles\": the agent enforces roles from the signed admin key set (SPEC §34.2). Without it, every approved key is a full admin on that machine"
     },
     "updatable": {
       "type": "boolean"

@@ -1,0 +1,11 @@
+{
+  "kind": "deb",
+  "artifactArch": "arm64",
+  "capabilities": [
+    "updateAgent",
+    "wakeOnLan",
+    "noSleep",
+    "roles"
+  ],
+  "updatable": true
+}

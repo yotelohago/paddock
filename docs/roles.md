@@ -1,0 +1,79 @@
+# Roles
+
+Each entry of the signed admin key set has a `role`. Roles decide what a
+device may do on a hub, and each right is enforced where a compromised hub
+can't bypass it: agents enforce commands, apps verify vault writes, and the
+hub only serves its own data (fleet, history…) per the scopes it derives
+from the signed set. The hub never grants power: a role means something only
+inside a key set signed by a key allowed to manage access.
+
+The table lives in one place per language (`go/internal/protocol/roles.go`,
+`apple/Sources/PaddockProtocol/Roles.swift`); both are tested against
+`protocol/fixtures/roles/rights.json`.
+
+## Built-in roles
+
+| Role | Manage access | Commands | Vault | Hub scopes |
+|---|---|---|---|---|
+| `owner` (or no role) | yes | read, actions, destructive, shell | read, write | all |
+| `admin` | no | read, actions, destructive, shell | read, write | fleet, alarms, history, activity, vaultBlob, vaultWrite, operate, manageHub |
+| `operator` | no | read, actions | read | fleet, alarms, history, activity, vaultBlob, operate |
+| `viewer` | no | read | none | fleet, alarms, history, activity |
+| `vaultReader` | no | none | read | vaultBlob |
+
+A key without a role is an owner, so key sets signed before roles mean what
+they always meant. A role a verifier doesn't know has no rights, and key set
+verifiers refuse it.
+
+## Command classes
+
+| Class | Kinds |
+|---|---|
+| read | `refreshInventory` |
+| actions | `checkUpdates`, `lockScreen`, `noSleep`, `wakeOnLan`, `powerSettings`, `limaCtl` start/restart, `container` start, restart, imagePull, composeUp, composeRestart, composePull |
+| destructive | `installUpdates`, `reboot`, `shutdown`, `killProcess`, `setConfig`, `resetConfig`, `updateAgent`, `limaCtl` stop, `container` stop, kill, remove, imageRemove, composeDown |
+| shell | `shell`, `installSSHKey`, `container` run; and any kind or action a verifier doesn't know |
+
+A cancel needs the class of the command it cancels. Machine secrets need
+vault read and the destructive class. An agent refuses a command its
+signer's role doesn't allow with `commandRejected` reason `role`; the hub
+refuses it earlier with `403`.
+
+## Hub scopes
+
+| Scope | What |
+|---|---|
+| `fleet` | machines, inventory, live views, processes, containers, software, secrets status, settings and Tailscale status, AWS discovery |
+| `alarms` | alarms, alarm events, alarm rules, notifications |
+| `history` | status, traffic and metrics history, command history and output, load tests |
+| `activity` | audit log, LLM proposals |
+| `vaultBlob` | read the encrypted vault, record reveals |
+| `vaultWrite` | save the vault |
+| `operate` | acknowledge and snooze alarms, reject proposals, refresh AWS, start and stop load tests |
+| `manageHub` | hub settings, alarm rules, notification channels and tokens, LLM tokens, enrollment tokens, machine records, AWS and Tailscale settings, backups |
+| `manageAccess` | decline another device |
+
+Every admin token may read its own hub info (`role`, `scopes`), the admin
+devices and the signed key sets, and send signed requests (commands,
+cancels, key sets, machine secrets), which are checked against the signer's
+role. Events on `/api/v1/events` go only to tokens with their scope
+(`adminDevices.changed` to every device). A pending device has no scopes.
+
+## Key set rules
+
+Hub, agents and apps apply the same rules (`protocol/fixtures/roles/keysets.json`):
+
+- the set is signed by a key of the set trusted now, for this hub, newer;
+- a signer whose role manages access (owner) may sign any set that keeps at
+  least one owner;
+- any other signer may only remove its own key (leaving a hub): the set
+  trusted now minus that key, nothing else changed;
+- a key that has a narrower role becomes owner only by saying `"owner"`, so
+  an app too old to know roles can't silently make everyone an owner.
+
+Apps verify roles from the signed sets (`keySet` in
+`GET /api/v1/admin-devices`, and the chain from
+`GET /api/v1/admin-devices/keysets?after=N`) rather than the hub's `role`
+fields. Agents that enforce roles report the capability `roles` in
+`agentInstall.capabilities`; older agents treat every approved key as an
+owner.

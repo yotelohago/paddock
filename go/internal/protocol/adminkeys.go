@@ -41,6 +41,9 @@ type AdminDevice struct {
 	Status     string     `json:"status"` // approved | pending | revoked
 	CreatedAt  time.Time  `json:"createdAt"`
 	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
+	// Role in the latest signed key set (approved devices only; absent
+	// otherwise). An approved device of a hub without a signed set is owner.
+	Role string `json:"role,omitempty"`
 }
 
 // AdminDevices is GET /api/v1/admin-devices and the adminDevices.changed event.
@@ -48,6 +51,16 @@ type AdminDevice struct {
 type AdminDevices struct {
 	KeySetVersion int           `json:"keySetVersion"`
 	Devices       []AdminDevice `json:"devices"`
+	// KeySet is the latest signed key set (absent at version 0), so apps can
+	// verify roles themselves instead of trusting the hub's list.
+	KeySet *Signed `json:"keySet,omitempty"`
+}
+
+// KeySets is GET /api/v1/admin-devices/keysets?after=N: every signed key set
+// with a version above N, oldest first, so an app can follow the chain from
+// the last set it verified.
+type KeySets struct {
+	KeySets []Signed `json:"keySets"`
 }
 
 // PublishedTestKeyIDs are the admin keys of the signing test vectors in

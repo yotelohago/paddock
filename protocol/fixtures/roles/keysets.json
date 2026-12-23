@@ -1,0 +1,543 @@
+{
+  "_comment": "SPEC \u00a734.2 key set role rules (hub, agents and apps apply the same): CheckKeySetRoles(current, next, signer). Signatures, hub id and version are checked separately. error null = accepted; otherwise the rule code.",
+  "cases": [
+    {
+      "name": "owner approves a new admin",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "admin"
+        }
+      ],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "old sets without roles: any key may sign (all owners)",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b"
+        },
+        {
+          "keyId": "cccccccccccccccccccccccccccccccc",
+          "publicKey": "PK-c"
+        }
+      ],
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": null
+    },
+    {
+      "name": "owner changes a role",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "admin"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "viewer"
+        }
+      ],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "explicit owner role counts as owner",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a",
+          "role": "owner"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "admin"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a",
+          "role": "owner"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "owner"
+        }
+      ],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "admin can't sign a key set",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "admin"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "admin"
+        },
+        {
+          "keyId": "cccccccccccccccccccccccccccccccc",
+          "publicKey": "PK-c",
+          "role": "viewer"
+        }
+      ],
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "operator can't promote itself",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "operator"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "owner"
+        }
+      ],
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "viewer can't remove someone else",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "viewer"
+        },
+        {
+          "keyId": "cccccccccccccccccccccccccccccccc",
+          "publicKey": "PK-c",
+          "role": "viewer"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "viewer"
+        }
+      ],
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "a non-owner may leave: the set minus its own key",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "viewer"
+        },
+        {
+          "keyId": "cccccccccccccccccccccccccccccccc",
+          "publicKey": "PK-c",
+          "role": "admin"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "cccccccccccccccccccccccccccccccc",
+          "publicKey": "PK-c",
+          "role": "admin"
+        }
+      ],
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": null
+    },
+    {
+      "name": "leaving must not change anything else",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "viewer"
+        },
+        {
+          "keyId": "cccccccccccccccccccccccccccccccc",
+          "publicKey": "PK-c",
+          "role": "admin"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "cccccccccccccccccccccccccccccccc",
+          "publicKey": "PK-c",
+          "role": "owner"
+        }
+      ],
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "leaving must not change a public key",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "viewer"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-other"
+        }
+      ],
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "the last owner can't be demoted",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "admin"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a",
+          "role": "admin"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "admin"
+        }
+      ],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "noOwner"
+    },
+    {
+      "name": "the last owner can't remove itself",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "admin"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "admin"
+        }
+      ],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "noOwner"
+    },
+    {
+      "name": "an owner may leave when another owner remains",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b"
+        }
+      ],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "an owner may demote itself when another owner remains",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "owner"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a",
+          "role": "admin"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "owner"
+        }
+      ],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "dropping a role without saying owner is refused",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "viewer"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b"
+        }
+      ],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "implicitOwner"
+    },
+    {
+      "name": "the signer must be in the current set",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "dddddddddddddddddddddddddddddddd",
+          "publicKey": "PK-d"
+        }
+      ],
+      "signer": "dddddddddddddddddddddddddddddddd",
+      "error": "signerUnknown"
+    },
+    {
+      "name": "unknown roles are refused",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "superuser"
+        }
+      ],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "unknownRole"
+    },
+    {
+      "name": "an empty set is refused",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        }
+      ],
+      "next": [],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "empty"
+    },
+    {
+      "name": "a key twice is refused",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a",
+          "role": "viewer"
+        }
+      ],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "duplicateKey"
+    },
+    {
+      "name": "an explicit owner may become absent (both mean owner)",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a",
+          "role": "owner"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "viewer"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "viewer"
+        }
+      ],
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "leaving compares roles by meaning (owner = absent)",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a",
+          "role": "owner"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "role": "viewer"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a"
+        }
+      ],
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": null
+    }
+  ]
+}

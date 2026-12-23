@@ -1,0 +1,34 @@
+{
+  "keySetVersion": 2,
+  "devices": [
+    {
+      "keyId": "417f2c30990867ca1839e5b6ae927999",
+      "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+      "deviceName": "Alex's MacBook Air",
+      "status": "approved",
+      "createdAt": "2026-12-07T21:00:00Z",
+      "role": "owner"
+    },
+    {
+      "keyId": "f910a1a5d3f655e65094e1d1281bf262",
+      "publicKey": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=",
+      "deviceName": "Alex's Mac mini",
+      "status": "approved",
+      "createdAt": "2026-12-07T21:50:00Z",
+      "role": "viewer"
+    },
+    {
+      "keyId": "0123456789abcdef0123456789abcdef",
+      "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+      "deviceName": "Old iMac",
+      "status": "revoked",
+      "createdAt": "2026-12-01T10:00:00Z",
+      "revokedAt": "2026-12-05T10:00:00Z"
+    }
+  ],
+  "keySet": {
+    "payload": "eyJ0IjoicGFkZG9jay5rZXlzZXQudjEiLCJodWJJZCI6Imh1Yl83ZjNjOWExZTJiNGQ0ZTZmIiwidmVyc2lvbiI6Miwia2V5cyI6W3sia2V5SWQiOiI0MTdmMmMzMDk5MDg2N2NhMTgzOWU1YjZhZTkyNzk5OSIsInB1YmxpY0tleSI6IkJLYU9ieU1hbEtEK3piZmdBQ1loRDgxbGNoVzVGMEtOOHJITkEzS2M4TmlYWlAwc0RrYXUzemtDRUd0OEhRTWxTNGpyOGdGQW44RlpJYlFETTRrRVl3bz0iLCJkZXZpY2VOYW1lIjoiQWxleCdzIE1hY0Jvb2sgQWlyIn0seyJrZXlJZCI6ImY5MTBhMWE1ZDNmNjU1ZTY1MDk0ZTFkMTI4MWJmMjYyIiwicHVibGljS2V5IjoiQkJYTEE2TFlDckV2RzFBcHpPOWlhNGFHdXlRUWNrOGlaN3I0TjBWUUgrSFpHYy9reXZFVTdhTUVaT2xSUkdkUXRaSG8xdHAyZ2EzWERFRDFFR3FVSVJzPSIsImRldmljZU5hbWUiOiJBbGV4J3MgTWFjIG1pbmkiLCJyb2xlIjoidmlld2VyIn1dLCJpc3N1ZWRBdCI6IjIwMjYtMTItMjNUMTA6MDA6MDBaIn0=",
+    "keyId": "417f2c30990867ca1839e5b6ae927999",
+    "signature": "MEYCIQDIaOOfRvgn3Ra7YPy0a0KvrNd1CYSl/IXjue0b+b6D6AIhAOffMsBFTQgcvgL4DpOkh4wKKwcCXzWdvz6lngH4u9tk"
+  }
+}

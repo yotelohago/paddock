@@ -23,8 +23,10 @@
         "replay",
         "malformed",
         "unsupportedKind",
-        "readOnly"
-      ]
+        "readOnly",
+        "role"
+      ],
+      "description": "role: the signer's role in the key set the agent trusts doesn't allow the command's class (fixtures/roles/rights.json)"
     },
     "detail": {
       "type": [
