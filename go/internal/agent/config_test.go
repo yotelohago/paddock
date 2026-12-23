@@ -1,8 +1,11 @@
 package agent
 
 import (
+	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -38,5 +41,58 @@ func TestGeneratedMachineIDIsStable(t *testing.T) {
 	}
 	if b, _ := generatedMachineID(p); b != a {
 		t.Fatalf("not stable: %s vs %s", a, b)
+	}
+}
+
+func TestProxyConfig(t *testing.T) {
+	for _, ok := range []string{"", "http://localhost:1055", "socks5://127.0.0.1:1080", "http://user:pw@proxy.example.com:3128"} {
+		if _, err := ParseProxy(ok); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"localhost:1055", "ftp://h:1", "http://h", "http://h:1/path", "http://h:1?x=y"} {
+		if _, err := ParseProxy(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if got := RedactProxy("http://user:pw@proxy.example.com:3128"); strings.Contains(got, "pw") {
+		t.Errorf("password shown: %s", got)
+	}
+
+	path := filepath.Join(t.TempDir(), "agent.json")
+	c := DefaultConfig()
+	c.HubURL = "https://hub.example.com:8443"
+	if err := SaveConfig(path, c); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(path); st.Mode().Perm() != 0o644 {
+		t.Errorf("no proxy: mode %v", st.Mode().Perm())
+	}
+	c.Proxy = "http://user:pw@proxy.example.com:3128"
+	if err := SaveConfig(path, c); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+		t.Errorf("with a proxy: mode %v", st.Mode().Perm())
+	}
+	got, err := LoadConfig(path)
+	if err != nil || got.Proxy != c.Proxy || got.HubURL != c.HubURL {
+		t.Fatalf("round trip: %+v %v", got, err)
+	}
+	req, _ := http.NewRequest("GET", "https://hub.example.com:8443/", nil)
+	if u, _ := got.ProxyFunc()(req); u == nil || u.Host != "proxy.example.com:3128" {
+		t.Errorf("proxy func: %v", u)
+	}
+	// The hub never sees it: what's reported is AgentConfig alone.
+	b, _ := json.Marshal(got.AgentConfig)
+	if strings.Contains(string(b), "proxy") {
+		t.Errorf("proxy in the reported config: %s", b)
+	}
+	// It is kept in the file.
+	b, _ = os.ReadFile(path)
+	var m map[string]any
+	json.Unmarshal(b, &m)
+	if m["proxy"] != c.Proxy {
+		t.Errorf("file: %s", b)
 	}
 }

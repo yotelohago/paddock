@@ -108,6 +108,7 @@ func (a *Agent) runSession(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	a.Config.UseProxy(client)
 	dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	conn, resp, err := websocket.Dial(dctx, wsURL(a.Config.HubURL), &websocket.DialOptions{
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + a.Creds.AgentToken}},

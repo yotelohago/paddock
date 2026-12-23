@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -54,8 +55,24 @@ func (r *runner) installUpdate(ctx context.Context, inst protocol.AgentInstall, 
 				return installStep{keepDir: true, run: func() {}}, nil
 			}
 		}
-		// No systemd (OpenRC): the installer runs in its own session, so the
-		// package's restart of the agent doesn't take it down too.
+		if !systemd() && !openrc() {
+			// No service manager (a dev container, a plain `docker run`):
+			// nothing restarts the agent after the package, so install now
+			// and restart into the new binary ourselves.
+			say("installing %s with %s (no service manager here: the agent restarts itself)", args.Artifact, filepath.Base(tool))
+			ictx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+			defer cancel()
+			cmd := exec.CommandContext(ictx, argv[0], argv[1:]...)
+			cmd.Env = append(baseEnv("/", "root"), "DEBIAN_FRONTEND=noninteractive")
+			cmd.Dir = "/"
+			if out, err := cmd.CombinedOutput(); err != nil {
+				return installStep{}, fmt.Errorf("%s: %v\n%s", filepath.Base(tool), err, lastLines(out, 20))
+			}
+			say("restarting the agent; it reports %s when it reconnects", args.Version)
+			return installStep{run: r.restartAfterReport()}, nil
+		}
+		// OpenRC: the installer runs in its own session, so the package's
+		// restart of the agent doesn't take it down too.
 		say("installing %s with %s (output in %s)", args.Artifact, filepath.Base(tool), filepath.Join(dir, "install.log"))
 		say("the package restarts the agent; it reports %s when it reconnects", args.Version)
 		return installStep{keepDir: true, run: func() {
@@ -83,6 +100,21 @@ func packageArgv(kind, file string) []string {
 func systemd() bool {
 	st, err := os.Stat("/run/systemd/system")
 	return err == nil && st.IsDir()
+}
+
+// openrc: OpenRC booted this system (not just installed, as in a container).
+func openrc() bool {
+	_, err := os.Stat("/run/openrc/softlevel")
+	return err == nil
+}
+
+// lastLines: the end of an installer's output, for the error.
+func lastLines(b []byte, n int) string {
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
 }
 
 func startDetached(argv []string, logPath string) error {

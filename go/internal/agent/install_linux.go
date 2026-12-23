@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/platform"
@@ -13,7 +14,13 @@ import (
 
 func gatherInstallFacts(f *installFacts) {
 	f.Container = inContainer()
-	if f.Container || f.Exe != linuxPackageBin {
+	// Root can write anywhere except on a read-only filesystem (EROFS): the
+	// binary's folder (a --read-only container) or the binary itself (a
+	// read-only mount of the host's binary in a writable folder).
+	if f.Exe != "" && (syscall.Access(filepath.Dir(f.Exe), 2 /* W_OK */) != nil || syscall.Access(f.Exe, 2) != nil) {
+		f.BinaryReadOnly = true
+	}
+	if f.Exe != linuxPackageBin {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

@@ -13,12 +13,16 @@ import (
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
-// NoSleepSupport: logind inhibitors, so systemd only (OpenRC, containers
-// without the system bus: no).
+// NoSleepSupport: logind inhibitors, so systemd only, and never in a container.
 func NoSleepSupport() (ok bool, reason string, options []string) {
+	// A container never sleeps by itself: the machine it runs on does, and a
+	// container can't hold that machine awake (even with its own logind).
+	if inContainer() {
+		return false, "runs in a container: sleep is up to the machine the container runs on. Install the agent on that machine to keep it awake", nil
+	}
 	conn, err := dbus.ConnectSystemBus()
 	if err != nil {
-		return false, "no system D-Bus here (a container, or no systemd): nothing to ask to stay awake", nil
+		return false, "no system D-Bus here (no systemd): nothing to ask to stay awake", nil
 	}
 	defer conn.Close()
 	var owner string

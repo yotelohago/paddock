@@ -426,6 +426,7 @@ func (r *runner) applyConfig(v verified, args map[string]json.RawMessage) cmdRes
 	}
 	// The hub address and pin always survive (SPEC §6: reset keeps the machine connected).
 	next.HubURL, next.HubCertFingerprint, next.HubCA = cur.HubURL, cur.HubCertFingerprint, cur.HubCA
+	next.Proxy = cur.Proxy // local to this machine: set with `paddock agent enroll --proxy`
 	if err := next.Validate(); err != nil {
 		return failed("%v", err)
 	}

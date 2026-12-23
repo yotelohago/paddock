@@ -144,6 +144,7 @@ func agentTrust(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	cfg.UseProxy(client)
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("reach the hub: %w", err)

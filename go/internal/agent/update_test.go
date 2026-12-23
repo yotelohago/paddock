@@ -184,7 +184,7 @@ func TestUpdateAgentRefusesInstallKinds(t *testing.T) {
 	args := e.serve("v0.5.0", tarGz(t, "0.5.0"))
 	for i, in := range []protocol.AgentInstall{
 		classifyInstall(installFacts{GOOS: "linux", GOARCH: "amd64", Version: "0.4.0", Exe: linuxPackageBin, PackageOwner: "deb", RepoManager: "apt"}),
-		classifyInstall(installFacts{GOOS: "linux", GOARCH: "amd64", Version: "0.4.0", Container: true}),
+		classifyInstall(installFacts{GOOS: "linux", GOARCH: "amd64", Version: "0.4.0", Container: true, BinaryReadOnly: true, Exe: "/usr/local/bin/paddock"}),
 		classifyInstall(installFacts{GOOS: "linux", GOARCH: "amd64", Version: "0.2.0-dev", Exe: "/usr/local/bin/paddock"}),
 		classifyInstall(installFacts{GOOS: "linux", GOARCH: "amd64", Version: "0.4.0", ReadOnly: true}),
 	} {

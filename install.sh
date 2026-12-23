@@ -17,10 +17,17 @@
 #                      (skips the download; checksum not verified)
 #   --replace          macOS: drop this Mac's earlier enrollment first (it was
 #                      enrolled with another hub, or its hub was reset)
+#   --proxy URL        reach GitHub and the hub through this proxy
+#                      (http://host:port or socks5://host:port, e.g. Tailscale's
+#                      userspace proxy in a container); the agent keeps using it
+#
+# Without systemd or OpenRC running (a container), the agent is started in the
+# background and restarts itself after updates; start it again with
+# `paddock agent run` when the container restarts.
 set -eu
 
 REPO="yotelohago/paddock"
-HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE="" NAME="paddock" CA="" REPLACE=""
+HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE="" NAME="paddock" CA="" REPLACE="" PROXY=""
 
 die() { echo "paddock install: $*" >&2; exit 1; }
 say() { echo "==> $*" >&2; }
@@ -36,7 +43,8 @@ while [ $# -gt 0 ]; do
 		--file) FILE="${2:-}"; shift 2 ;;
 		--read-only) NAME="paddock-readonly"; shift ;;
 		--replace) REPLACE=1; shift ;;
-		-h|--help) sed -n '2,19p' "$0" 2>/dev/null || true; exit 0 ;;
+		--proxy) PROXY="${2:-}"; shift 2 ;;
+		-h|--help) sed -n '2,26p' "$0" 2>/dev/null || true; exit 0 ;;
 		*) die "unknown option $1 (see --help)" ;;
 	esac
 done
@@ -52,6 +60,13 @@ only "$FP" '0-9a-fA-F' "--hub-fingerprint"
 only "$CA" '/A-Za-z0-9._-' "--hub-ca"
 only "$KEYS" '0-9a-fA-F,' "--admin-keys"
 only "$VERSION" 'A-Za-z0-9.+-' "--version"
+only "$PROXY" ']A-Za-z0-9:/._@%[-' "--proxy"
+case "$PROXY" in ""|http://*|https://*|socks5://*|socks5h://*) ;; *) die "--proxy: use http://host:port or socks5://host:port" ;; esac
+if [ -n "$PROXY" ]; then
+	# This script's own downloads (curl understands socks5:// here too).
+	HTTPS_PROXY="$PROXY" https_proxy="$PROXY"
+	export HTTPS_PROXY https_proxy
+fi
 if { [ -n "$HUB" ] && [ -z "$TOKEN" ]; } || { [ -z "$HUB" ] && [ -n "$TOKEN" ]; }; then
 	die "--hub and --token go together"
 fi
@@ -119,6 +134,7 @@ write_enroll_env() {
 		if [ -n "$FP" ]; then echo "HUB_FINGERPRINT=$FP"; fi
 		if [ -n "$CA" ]; then echo "HUB_CA=$CA"; fi
 		if [ -n "$KEYS" ]; then echo "ADMIN_KEYS=$KEYS"; fi
+		if [ -n "$PROXY" ]; then echo "PROXY=$PROXY"; fi
 	} > /etc/paddock/enroll.env
 }
 
@@ -128,7 +144,49 @@ enroll_now() { # paddock binary
 	if [ -n "$FP" ]; then set -- "$@" --hub-fingerprint "$FP"; fi
 	if [ -n "$CA" ]; then set -- "$@" --hub-ca "$CA"; fi
 	if [ -n "$KEYS" ]; then set -- "$@" --admin-keys "$KEYS"; fi
+	if [ -n "$PROXY" ]; then set -- "$@" --proxy "$PROXY"; fi
 	"$@"
+}
+
+# No service manager running (a container): systemd isn't PID 1 and OpenRC
+# didn't boot this system.
+no_init() { [ ! -d /run/systemd/system ] && [ ! -e /run/openrc/softlevel ]; }
+
+# PIDs of running agents, without needing pgrep: the program is paddock and
+# its next arguments are exactly `agent run`.
+agent_pids() {
+	for d in /proc/[0-9]*; do
+		[ "${d#/proc/}" = "$$" ] && continue
+		is_agent "$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -n 3)" && echo "${d#/proc/}"
+	done
+	return 0
+}
+is_agent() { # first three arguments, one per line
+	exe=$(printf '%s\n' "$1" | sed -n 1p) a1=$(printf '%s\n' "$1" | sed -n 2p) a2=$(printf '%s\n' "$1" | sed -n 3p)
+	case "$exe" in paddock|*/paddock) [ "$a1" = agent ] && [ "$a2" = run ] ;; *) return 1 ;; esac
+}
+
+# Start the agent in the background (stopping an older one first, so the new
+# version runs). It restarts itself after updates from the app.
+start_detached() { # paddock binary
+	[ -s /var/lib/paddock/credentials.json ] || {
+		echo "Installed. Enroll it (paddock agent enroll --hub URL --token T …), then start it: $1 agent run"
+		return 0
+	}
+	for p in $(agent_pids); do
+		say "stopping the running agent ($p)"
+		kill "$p" 2>/dev/null || true
+	done
+	sleep 1
+	mkdir -p /var/log
+	say "no service manager here: starting the agent in the background (log: /var/log/paddock-agent.log)"
+	if command -v setsid >/dev/null 2>&1; then
+		setsid "$1" agent run </dev/null >>/var/log/paddock-agent.log 2>&1 &
+	else
+		nohup "$1" agent run </dev/null >>/var/log/paddock-agent.log 2>&1 &
+	fi
+	echo "Started. When this container restarts, start it again with: $1 agent run"
+	echo "  (a dev container: add it to the start command, e.g. postStartCommand)"
 }
 
 case "$OS" in
@@ -158,8 +216,10 @@ Linux)
 			mkdir -p /usr/local/bin
 			install -m 0755 "$TMP/paddock" /usr/local/bin/paddock
 			enroll_now /usr/local/bin/paddock
-			echo "Installed. Run it as a service with your init system: /usr/local/bin/paddock agent run" ;;
+			if no_init; then start_detached /usr/local/bin/paddock
+			else echo "Installed. Run it as a service with your init system: /usr/local/bin/paddock agent run"; fi ;;
 	esac
+	if [ "$T" != tar ] && no_init; then start_detached /usr/bin/paddock; fi
 	;;
 Darwin)
 	if [ -n "$FILE" ]; then P="$FILE"; else P=$(download "${NAME}_${V}_darwin_universal.tar.gz"); fi

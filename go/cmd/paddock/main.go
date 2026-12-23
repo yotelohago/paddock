@@ -36,7 +36,8 @@ const usage = `usage:
   paddock hub restore [--force] FILE    restore a backup into the data directory (hub stopped)
   paddock hub admins [reset --approve ID]   list admin Macs; recovery: make ID the only approved one
   paddock agent run [--dir D]           run the agent
-  paddock agent enroll --hub URL --token T [--hub-fingerprint FP | --hub-ca system|FILE] [--admin-keys ID,ID] [--dir D]
+  paddock agent enroll --hub URL --token T [--hub-fingerprint FP | --hub-ca system|FILE] [--admin-keys ID,ID] [--proxy URL] [--dir D]
+  paddock agent proxy [URL | --clear] [--dir D]   show or set how the agent reaches its hub (http:// or socks5://host:port)
   paddock agent status [--dir D]        show config, enrollment and buffer state
   paddock agent collect [--json]        collect and print inventory
   paddock agent trust reset --admin-keys ID   recovery: trust only these admin keys (from this machine's hub)
@@ -85,6 +86,8 @@ func main() {
 		err = agentRun(ctx, os.Args[3:])
 	case "agent enroll":
 		err = agentEnroll(ctx, os.Args[3:])
+	case "agent proxy":
+		err = agentProxy(os.Args[3:])
 	case "agent status":
 		err = agentStatus(os.Args[3:])
 	case "agent collect":
@@ -346,8 +349,9 @@ func applyHubTrust(cfg *agent.Config, paths agent.Paths, hub, fp, ca string) err
 }
 
 func agentEnroll(ctx context.Context, args []string) error {
-	var hub, token, keys, hubFP, hubCA string
+	var hub, token, keys, hubFP, hubCA, proxy string
 	paths, err := agentFlags("enroll", args, func(fs *flag.FlagSet) {
+		fs.StringVar(&proxy, "proxy", "", "reach the hub and releases through this proxy (http://host:port or socks5://host:port), e.g. Tailscale's userspace proxy in a container; saved in agent.json")
 		fs.StringVar(&hub, "hub", "", "hub URL, e.g. http://mini-01.local:8080")
 		fs.StringVar(&token, "token", "", "enrollment token (et_…)")
 		fs.StringVar(&keys, "admin-keys", "", "comma-separated admin key ids to trust (from the admin app); empty = trust the hub's current keys")
@@ -371,6 +375,12 @@ func agentEnroll(ctx context.Context, args []string) error {
 	if err := applyHubTrust(&cfg, paths, hub, hubFP, hubCA); err != nil {
 		return err
 	}
+	if proxy != "" {
+		if _, err := agent.ParseProxy(proxy); err != nil {
+			return fmt.Errorf("--proxy: %w", err)
+		}
+		cfg.Proxy = proxy
+	}
 	var fps []string
 	for _, k := range strings.Split(keys, ",") {
 		if k = strings.TrimSpace(k); k != "" {
@@ -385,6 +395,47 @@ func agentEnroll(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Printf("enrolled as %s; config: %s\n", creds.AgentID, paths.ConfigFile)
+	return nil
+}
+
+// agentProxy shows or sets the proxy the agent reaches its hub and release
+// downloads through. A running agent picks it up when it restarts.
+func agentProxy(args []string) error {
+	fs := flag.NewFlagSet("agent proxy", flag.ContinueOnError)
+	dir := fs.String("dir", os.Getenv("PADDOCK_AGENT_DIR"), "config/state directory (default: system location)")
+	clear := fs.Bool("clear", false, "remove the proxy (use HTTPS_PROXY from the environment, if set)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	paths := agent.DefaultPaths(*dir)
+	cfg, err := agent.LoadConfig(paths.ConfigFile)
+	if err != nil {
+		return err
+	}
+	switch {
+	case *clear && fs.NArg() > 0:
+		return errors.New("give a proxy URL or --clear, not both")
+	case *clear:
+		cfg.Proxy = ""
+	case fs.NArg() == 1:
+		if _, err := agent.ParseProxy(fs.Arg(0)); err != nil {
+			return err
+		}
+		cfg.Proxy = fs.Arg(0)
+	case fs.NArg() == 0:
+		if cfg.Proxy == "" {
+			fmt.Println("no proxy (HTTPS_PROXY from the environment is used if set)")
+		} else {
+			fmt.Println(agent.RedactProxy(cfg.Proxy))
+		}
+		return nil
+	default:
+		return errors.New("usage: paddock agent proxy [URL | --clear]")
+	}
+	if err := agent.SaveConfig(paths.ConfigFile, cfg); err != nil {
+		return err
+	}
+	fmt.Println("saved; restart the agent to apply")
 	return nil
 }
 

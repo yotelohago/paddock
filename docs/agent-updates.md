@@ -75,9 +75,43 @@ package, or the MSI).
 |---|---|
 | `macosService`, `deb`, `rpm`, `apk`, `tarball`, `msi` | Yes |
 | `packageRepo` (installed from the apt/dnf/zypper repository) | No: `apt upgrade` / `dnf upgrade` keep it current, and a file installed beside the repository would fight it |
-| `container` | No: update the container image |
+| `container` (agents before 0.6.1) | No: newer agents report how they were installed instead, see below |
 | `readonly` | No: a read-only agent has no command runner, so it can't change the machine, itself included. Reinstall it with the newer release |
 | `dev` (`…-dev`, snapshots, the app's debug builds) | No: update from source |
+
+### Agents inside containers
+
+From 0.6.1, an agent inside a container (Docker, Podman, LXC/Incus,
+systemd-nspawn, a dev container such as Codespaces, Gitpod or ONA) is
+treated like any other install: what decides whether it can update is how it
+was installed (`deb`, `rpm`, `apk`, `tarball`) and whether it can replace its
+binary, not the container. It reports `container: true` so the app can say:
+
+- **Updatable**: the binary is writable. With systemd or OpenRC running
+  inside (LXC, Proxmox containers) the service manager restarts it as on a
+  VM. Without one (a plain `docker run`, a dev container) the agent installs
+  the package itself and restarts into the new binary, keeping its process.
+- **A note**: if the container is later recreated from its image, the image's
+  version comes back; update the image too.
+- **Not updatable**: a read-only container (`--read-only`) or a binary
+  mounted from the host. Update the image, or the host.
+
+Nothing restarts an agent in a container without a service manager when the
+container itself restarts: start it again with `paddock agent run` (for a dev
+container, in its start command, e.g. `postStartCommand`). `install.sh`
+starts it in the background for you when it finds no service manager.
+
+### Through a proxy
+
+When the agent can only reach the network through a proxy (Tailscale in
+userspace mode inside a container, a corporate proxy), save it with
+`install.sh --proxy http://localhost:1055`, `paddock agent enroll --proxy …`
+or later `paddock agent proxy URL` (`--clear` to remove). `http://`,
+`https://` and `socks5://host:port` work. The agent uses it for its hub and
+for release downloads, so updates work too; it stays in `agent.json` (mode
+0600, since a proxy URL may hold a password) and is never sent to the hub.
+The public IP lookup never goes through it: it must see the machine's own
+address. Without a saved proxy, `HTTPS_PROXY` from the environment applies.
 
 ## Security notes
 

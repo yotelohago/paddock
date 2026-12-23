@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,6 +20,67 @@ import (
 // contains secrets. Validation lives in protocol.AgentConfig, checked against the schema.
 type Config struct {
 	protocol.AgentConfig
+	// Proxy: how the agent reaches its hub and release downloads (http://,
+	// https:// or socks5://host:port), e.g. Tailscale's userspace proxy in a
+	// container; empty: HTTPS_PROXY from the environment, if set. Kept in
+	// agent.json only: never sent to the hub (it may hold a password).
+	Proxy string
+}
+
+// Validate: the hub-managed settings, and the local proxy.
+func (c Config) Validate() error {
+	if err := c.AgentConfig.Validate(); err != nil {
+		return err
+	}
+	_, err := ParseProxy(c.Proxy)
+	return err
+}
+
+// ParseProxy checks a proxy URL (nil for ""): a scheme the agent can use, a
+// host and port, nothing else.
+func ParseProxy(s string) (*url.URL, error) {
+	if s == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return nil, fmt.Errorf("proxy: %v", err)
+	}
+	switch u.Scheme {
+	case "http", "https", "socks5", "socks5h":
+	default:
+		return nil, fmt.Errorf("proxy %q: use http://, https:// or socks5://host:port", RedactProxy(s))
+	}
+	if u.Hostname() == "" || u.Port() == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return nil, fmt.Errorf("proxy %q: expected %s://host:port", RedactProxy(s), u.Scheme)
+	}
+	return u, nil
+}
+
+// RedactProxy hides a password in a proxy URL for messages.
+func RedactProxy(s string) string {
+	if u, err := url.Parse(s); err == nil && u.User != nil {
+		if _, has := u.User.Password(); has {
+			u.User = url.UserPassword(u.User.Username(), "xxxxx")
+			return u.String()
+		}
+	}
+	return s
+}
+
+// ProxyFunc is the http.Transport Proxy for this config.
+func (c Config) ProxyFunc() func(*http.Request) (*url.URL, error) {
+	if u, err := ParseProxy(c.Proxy); err == nil && u != nil {
+		return http.ProxyURL(u)
+	}
+	return http.ProxyFromEnvironment
+}
+
+// UseProxy points an http.Client built on an *http.Transport at the config's proxy.
+func (c Config) UseProxy(client *http.Client) {
+	if tr, ok := client.Transport.(*http.Transport); ok {
+		tr.Proxy = c.ProxyFunc()
+	}
 }
 
 func DefaultConfig() Config { return Config{AgentConfig: protocol.DefaultAgentConfig()} }
@@ -76,16 +139,29 @@ func LoadConfig(path string) (Config, error) {
 	if err := json.Unmarshal(b, &c.AgentConfig); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
+	var local struct {
+		Proxy string `json:"proxy"`
+	}
+	json.Unmarshal(b, &local)
+	c.Proxy = local.Proxy
 	return c, c.Validate()
 }
 
-// SaveConfig writes agent.json atomically (0644: no secrets inside).
+// SaveConfig writes agent.json atomically (0644; 0600 with a proxy, which may hold a password).
 func SaveConfig(path string, c Config) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
 	b, _ := json.MarshalIndent(c.AgentConfig, "", "  ")
-	return writeFileAtomic(path, append(b, '\n'), 0o644)
+	perm := os.FileMode(0o644)
+	if c.Proxy != "" {
+		var m map[string]json.RawMessage
+		json.Unmarshal(b, &m)
+		m["proxy"], _ = json.Marshal(c.Proxy)
+		b, _ = json.MarshalIndent(m, "", "  ")
+		perm = 0o600 // a proxy URL may carry a password
+	}
+	return writeFileAtomic(path, append(b, '\n'), perm)
 }
 
 // Credentials are the agent's identity on the hub (root-only file, SPEC §4.2).

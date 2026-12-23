@@ -25,7 +25,7 @@
         "dev",
         "unknown"
       ],
-      "description": "macosService: LaunchDaemon from the darwin tarball; deb/rpm/apk: a package file; tarball: a binary from the linux tarball; msi: the Windows installer; packageRepo: apt/dnf/zypper repository (update with the package manager); container: inside a container (update the image); readonly: read-only build; dev: development or app debug build"
+      "description": "macosService: LaunchDaemon from the darwin tarball; deb/rpm/apk: a package file; tarball: a binary from the linux tarball; msi: the Windows installer; packageRepo: apt/dnf/zypper repository (update with the package manager); container: inside a container (agents before 0.6.1; newer agents report how they were installed and set container); readonly: read-only build; dev: development or app debug build"
     },
     "artifactArch": {
       "enum": [
@@ -59,6 +59,10 @@
     "reason": {
       "type": "string",
       "description": "why updatable is false"
+    },
+    "container": {
+      "type": "boolean",
+      "description": "runs inside a container (Docker, Podman, LXC, a dev container…): updating works as for kind, but recreating the container from its image brings back the image's version"
     }
   }
 }

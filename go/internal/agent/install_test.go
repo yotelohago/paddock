@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
@@ -25,7 +26,15 @@ func TestClassifyInstall(t *testing.T) {
 		{"dev build", with(base("darwin", "arm64"), func(f *installFacts) { f.Version = "0.2.0-dev"; f.Exe = macOSServiceBin }), protocol.InstallDev, "universal", false, ""},
 		{"app debug build", with(base("darwin", "arm64"), func(f *installFacts) { f.Version = "app-0.4.0"; f.Exe = macOSServiceBin }), protocol.InstallDev, "universal", false, ""},
 		{"snapshot", with(base("linux", "amd64"), func(f *installFacts) { f.Version = "0.4.1-dev+abc1234" }), protocol.InstallDev, "amd64", false, ""},
-		{"container", with(base("linux", "arm64"), func(f *installFacts) { f.Container = true; f.Exe = "/usr/bin/paddock" }), protocol.InstallContainer, "arm64", false, ""},
+		{"deb in a container", with(base("linux", "arm64"), func(f *installFacts) { f.Container = true; f.Exe = linuxPackageBin; f.PackageOwner = "deb" }), protocol.InstallDeb, "arm64", true, ""},
+		{"tarball in a container", with(base("linux", "amd64"), func(f *installFacts) { f.Container = true; f.Exe = "/usr/local/bin/paddock" }), protocol.InstallTarball, "amd64", true, ""},
+		{"read-only container", with(base("linux", "arm64"), func(f *installFacts) {
+			f.Container = true
+			f.BinaryReadOnly = true
+			f.Exe = linuxPackageBin
+			f.PackageOwner = "deb"
+		}), protocol.InstallDeb, "arm64", false, ""},
+		{"binary in a container from a mount", with(base("linux", "amd64"), func(f *installFacts) { f.Container = true; f.BinaryReadOnly = true; f.Exe = "/opt/paddock/paddock" }), protocol.InstallTarball, "amd64", false, ""},
 		{"deb", with(base("linux", "arm64"), func(f *installFacts) { f.Exe = linuxPackageBin; f.PackageOwner = "deb" }), protocol.InstallDeb, "arm64", true, ""},
 		{"rpm", with(base("linux", "amd64"), func(f *installFacts) { f.Exe = linuxPackageBin; f.PackageOwner = "rpm" }), protocol.InstallRPM, "amd64", true, ""},
 		{"apk armv7", with(base("linux", "arm"), func(f *installFacts) { f.Exe = linuxPackageBin; f.PackageOwner = "apk" }), protocol.InstallAPK, "armv7", true, ""},
@@ -44,6 +53,12 @@ func TestClassifyInstall(t *testing.T) {
 		}
 		if !got.Updatable && got.Reason == "" {
 			t.Errorf("%s: no reason", c.name)
+		}
+		if got.Container != c.f.Container {
+			t.Errorf("%s: container %v", c.name, got.Container)
+		}
+		if c.f.BinaryReadOnly && !strings.Contains(got.Reason, "read-only") {
+			t.Errorf("%s: reason %q", c.name, got.Reason)
 		}
 		wantCaps := 3
 		if c.f.ReadOnly {

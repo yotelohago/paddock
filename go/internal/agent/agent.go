@@ -491,6 +491,7 @@ func Enroll(ctx context.Context, paths Paths, cfg Config, hubURL, token string, 
 	if err != nil {
 		return Credentials{}, err
 	}
+	cfg.UseProxy(client)
 	resp, err := client.Do(req)
 	if err != nil {
 		return Credentials{}, err

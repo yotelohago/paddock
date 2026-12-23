@@ -62,7 +62,7 @@ public struct AgentInstall: Codable, Sendable, Hashable {
         case msi
         /// apt/dnf/zypper repository: updated by the package manager.
         case packageRepo
-        /// Inside a container: update the image.
+        /// Inside a container (agents before 0.6.1): update the image.
         case container
         /// Read-only build (no command runner).
         case readonly
@@ -82,10 +82,18 @@ public struct AgentInstall: Codable, Sendable, Hashable {
     /// The agent accepts updateAgent; otherwise `reason` says why not.
     public var updatable: Bool
     public var reason: String?
+    /// Runs inside a container (agents from 0.6.1; older ones report kind container). Updating
+    /// works as for `kind`, but recreating the container from its image brings back the image's version.
+    public var container: Bool?
 
-    public init(kind: Kind, artifactArch: String? = nil, packageManager: String? = nil, capabilities: [String] = [], updatable: Bool, reason: String? = nil) {
+    public init(kind: Kind, artifactArch: String? = nil, packageManager: String? = nil, capabilities: [String] = [], updatable: Bool, reason: String? = nil,
+                container: Bool? = nil) {
         self.kind = kind; self.artifactArch = artifactArch; self.packageManager = packageManager; self.capabilities = capabilities; self.updatable = updatable; self.reason = reason
+        self.container = container
     }
+
+    /// In a container, by either report (kind container from older agents, or the flag).
+    public var inContainer: Bool { container == true || kind == .container }
 
     public var supportsUpdateAgent: Bool { capabilities.contains(CommandKind.updateAgent.rawValue) }
 }

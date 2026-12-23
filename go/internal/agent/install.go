@@ -19,7 +19,12 @@ type installFacts struct {
 	Version      string
 	ReadOnly     bool
 	Exe          string // the running binary, symlinks resolved
-	Container    bool
+	// Container: inside Docker, Podman, LXC… It doesn't decide whether the
+	// agent can update (how it was installed does); the app adds a note.
+	Container bool
+	// BinaryReadOnly: the binary's folder can't be written (a read-only
+	// container, or a binary mounted from the host).
+	BinaryReadOnly bool
 	// Linux: the package manager that owns Exe (deb, rpm, apk), and the
 	// one whose Paddock package repository is configured (apt, dnf, yum,
 	// zypper), if any.
@@ -66,6 +71,7 @@ func classifyInstall(f installFacts) protocol.AgentInstall {
 	if !f.ReadOnly {
 		in.Capabilities = append(in.Capabilities, protocol.KindUpdateAgent, protocol.KindWakeOnLan, protocol.KindNoSleep)
 	}
+	in.Container = f.Container
 	no := func(kind, reason string) protocol.AgentInstall {
 		in.Kind, in.Reason = kind, reason
 		return in
@@ -75,8 +81,6 @@ func classifyInstall(f installFacts) protocol.AgentInstall {
 		return no(protocol.InstallReadOnly, "read-only agent: it can't change the machine, so it can't update itself; reinstall it with the newer release")
 	case !protocol.IsReleaseVersion(f.Version):
 		return no(protocol.InstallDev, "development build ("+f.Version+"): update it from source")
-	case f.Container:
-		return no(protocol.InstallContainer, "runs in a container: update the container image instead")
 	}
 	switch f.GOOS {
 	case "darwin":
@@ -108,6 +112,13 @@ func classifyInstall(f installFacts) protocol.AgentInstall {
 	}
 	if _, _, ok := protocol.AgentArtifact("v0.0.0", osName(f.GOOS), in.Kind, in.ArtifactArch); !ok {
 		return no(in.Kind, "no release file for this architecture ("+f.GOARCH+")")
+	}
+	if f.BinaryReadOnly {
+		where := "here"
+		if f.Container {
+			where = "in this container (read-only, or mounted from the host): update the image or the host"
+		}
+		return no(in.Kind, "the agent's binary is on a read-only filesystem "+where)
 	}
 	in.Updatable = true
 	return in

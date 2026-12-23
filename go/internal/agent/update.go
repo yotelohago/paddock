@@ -97,7 +97,7 @@ func (r *runner) updateAgent(ctx context.Context, v verified) cmdResult {
 	file := filepath.Join(dir, args.Artifact)
 	say("updating the agent from %s to %s", Version, args.Version)
 	say("downloading %s", args.URL)
-	n, sum, err := download(ctx, args.URL, file)
+	n, sum, err := download(ctx, args.URL, file, r.a.Config.ProxyFunc())
 	if err != nil {
 		return failed("download: %v", err)
 	}
@@ -125,8 +125,9 @@ type installStep struct {
 
 // download fetches url (HTTPS only, redirects to HTTPS only, at most
 // maxUpdateBytes) into a new file, returning its size and SHA-256.
-func download(ctx context.Context, rawURL, path string) (int64, string, error) {
+func download(ctx context.Context, rawURL, path string, proxy func(*http.Request) (*url.URL, error)) (int64, string, error) {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = proxy
 	tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: updateRoots}
 	client := &http.Client{Transport: tr, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {

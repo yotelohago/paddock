@@ -204,6 +204,9 @@ type AgentInstall struct {
 	Capabilities   []string `json:"capabilities"`
 	Updatable      bool     `json:"updatable"`
 	Reason         string   `json:"reason,omitempty"`
+	// Container: runs inside a container. Updating works as for Kind, but
+	// recreating the container from its image brings back the image's version.
+	Container bool `json:"container,omitempty"`
 }
 
 // AgentArtifact is the release file an agent installed as kind on os/arch
