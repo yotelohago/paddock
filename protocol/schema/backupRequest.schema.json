@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "backupRequest.schema.json",
+  "title": "POST /api/v1/hub/backup: export an encrypted hub backup (owners only)",
+  "description": "The response is the backup file (application/octet-stream). The static admin token can't sign: on the hub's machine, `paddock hub backup`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "passphrase",
+    "request"
+  ],
+  "properties": {
+    "passphrase": {
+      "type": "string",
+      "minLength": 10
+    },
+    "request": {
+      "$ref": "signed.schema.json",
+      "description": "a backupPayload signed by the caller's own admin key"
+    }
+  }
+}

@@ -156,6 +156,8 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &Proposal{}
 			case "vaultFile":
 				v = &VaultFile{}
+			case "backupRequest":
+				v = &BackupRequest{}
 			case "vaultHistory":
 				v = &VaultHistory{}
 			case "vaultRollbackRequest":

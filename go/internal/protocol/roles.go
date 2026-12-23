@@ -53,8 +53,8 @@ const (
 	ScopeVaultBlob    = "vaultBlob"    // GET the (encrypted) vault document
 	ScopeVaultWrite   = "vaultWrite"   // PUT the vault document
 	ScopeOperate      = "operate"      // acknowledge and snooze alarms, reject proposals, start load tests
-	ScopeManageHub    = "manageHub"    // hub settings, tokens, enrollment, machine records, integrations, backups
-	ScopeManageAccess = "manageAccess" // decline other devices (key sets are checked by their signature)
+	ScopeManageHub    = "manageHub"    // hub settings, tokens, enrollment, machine records, integrations
+	ScopeManageAccess = "manageAccess" // decline other devices, vault rollback, backups (signed); key sets are checked by their signature
 )
 
 // HubScopes lists every scope.

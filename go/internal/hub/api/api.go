@@ -102,6 +102,8 @@ type Server struct {
 	EventsRecheck time.Duration
 
 	notifyLimit notifyLimiter // POST /api/v1/notify, per token
+
+	backupRequests usedBackupRequests // signed backup request ids, single use
 }
 
 func (s *Server) Routes() http.Handler {
@@ -150,7 +152,8 @@ func (s *Server) Routes() http.Handler {
 	s.loadTestRoutes(mux)
 	s.mcpRoutes(mux)
 	s.adminDeviceRoutes(mux)
-	mux.Handle("POST /api/v1/hub/backup", s.admin(protocol.ScopeManageHub, s.postBackup))
+	// Owners only, and signed by the owner's own key (see backup.go).
+	mux.Handle("POST /api/v1/hub/backup", s.admin(protocol.ScopeManageAccess, s.postBackup))
 	return logRequests(mux)
 }
 

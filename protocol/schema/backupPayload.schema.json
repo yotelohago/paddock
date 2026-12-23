@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "backupPayload.schema.json",
+  "title": "Decoded payload of a signed hub backup request (POST /api/v1/hub/backup)",
+  "description": "Signed by the calling owner's own admin key. requestId is single use; expiresAt is at most 10 minutes after issuedAt. passphraseSHA256 = base64(SHA-256(UTF-8 of \"paddock.backup.v1\\n\" + hubId + \"\\n\" + passphrase)), binding the passphrase the backup is encrypted with.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "t",
+    "hubId",
+    "requestId",
+    "issuedAt",
+    "expiresAt",
+    "passphraseSHA256"
+  ],
+  "properties": {
+    "t": {
+      "const": "paddock.backup.v1"
+    },
+    "hubId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "a fresh ULID per request"
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "passphraseSHA256": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "minLength": 44,
+      "maxLength": 44
+    }
+  }
+}

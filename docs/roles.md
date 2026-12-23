@@ -57,8 +57,8 @@ refuses it earlier with `403`.
 | `vaultBlob` | read the encrypted vault, record reveals |
 | `vaultWrite` | save the vault |
 | `operate` | acknowledge and snooze alarms, reject proposals, refresh AWS, start and stop load tests |
-| `manageHub` | hub settings, alarm rules, notification channels and tokens, LLM tokens, enrollment tokens, machine records, AWS and Tailscale settings, backups |
-| `manageAccess` | decline another device |
+| `manageHub` | hub settings, alarm rules, notification channels and tokens, LLM tokens, enrollment tokens, machine records, AWS and Tailscale settings |
+| `manageAccess` | decline another device, the vault's history and rollback, hub backups (with a request signed by the owner's own key, below) |
 
 Every approved device's token may read its own hub info (`role`,
 `scopes`), the admin devices and the signed key sets, and send signed
@@ -194,6 +194,26 @@ approving device shows its own code for the hub, and the person confirms the
 two match. Until then the device views and acts within its role but signs no
 key set and gives no enrollment keys. A set the device signed itself (the
 first device on a hub) needs no check.
+
+## Hub backups
+
+A hub backup holds the hub's TLS key, the vault document and every
+third-party secret (notification channels, AWS), so an admin token alone
+doesn't get one. `POST /api/v1/hub/backup` takes it only from an owner's
+device, signed by that device's own admin key:
+
+```json
+{"passphrase": "…", "request": {"payload": "…", "keyId": "…", "signature": "…"}}
+```
+
+The payload (`backupPayload.schema.json`, vector
+`protocol/fixtures/signing/backup.json`) is
+`{"t": "paddock.backup.v1", "hubId", "requestId", "issuedAt", "expiresAt",
+"passphraseSHA256"}`: a fresh request id (single use), valid at most 10
+minutes, and `passphraseSHA256` = base64 SHA-256 of
+`"paddock.backup.v1\n" + hubId + "\n" + passphrase`, so a captured request
+can't export a backup under another passphrase. The static admin token
+can't sign: on the hub's machine, `paddock hub backup` writes one.
 
 ## Recovery
 

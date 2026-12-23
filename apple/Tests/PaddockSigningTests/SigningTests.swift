@@ -32,7 +32,7 @@ final class SigningTests: XCTestCase {
 
     /// The same vectors the Go agent verifies: Swift and Go agree on key ids and signatures.
     func testVectorsVerify() throws {
-        for name in ["batch.json", "cancel.json", "keyset.json"] {
+        for name in ["batch.json", "cancel.json", "keyset.json", "backup.json"] {
             let v = try vector(name)
             XCTAssertEqual(KeyID.of(Data(base64Encoded: v.publicKey)!), v.keyId, name)
             XCTAssertTrue(CommandSigning.verify(v.signed, publicKey: v.publicKey), name)
@@ -43,6 +43,25 @@ final class SigningTests: XCTestCase {
         let batch = try PaddockJSON.makeDecoder().decode(BatchPayload.self, from: Data(base64Encoded: try vector("batch.json").signed.payload)!)
         XCTAssertEqual(batch.kind, .shell)
         XCTAssertEqual(batch.targets.count, 2)
+    }
+
+    /// The backup request vector: the same passphrase digest and payload as Go.
+    func testBackupVector() async throws {
+        struct BackupVector: Decodable { var publicKey: String; var hubId: String; var passphrase: String; var passphraseSHA256: String; var signed: Signed }
+        let v = try JSONDecoder().decode(BackupVector.self, from: Data(contentsOf: Self.fixtures.appendingPathComponent("backup.json")))
+        XCTAssertEqual(BackupSigning.passphraseDigest(hubId: v.hubId, passphrase: v.passphrase), v.passphraseSHA256)
+        let p = try PaddockJSON.makeDecoder().decode(BackupPayload.self, from: Data(base64Encoded: v.signed.payload)!)
+        XCTAssertEqual(p.t, "paddock.backup.v1")
+        XCTAssertEqual(p.passphraseSHA256, v.passphraseSHA256)
+        XCTAssertEqual(p.hubId, v.hubId)
+
+        let signer = try SoftwareSigner()
+        let now = Date(timeIntervalSince1970: 1_796_680_800)
+        let req = try await BackupSigning.request(hubId: "hub_x", passphrase: "long enough pass", with: signer, reason: "test", now: now)
+        XCTAssertTrue(CommandSigning.verify(req.request, publicKey: signer.publicKeyBase64))
+        let decoded = try PaddockJSON.makeDecoder().decode(BackupPayload.self, from: Data(base64Encoded: req.request.payload)!)
+        XCTAssertEqual(decoded.passphraseSHA256, BackupSigning.passphraseDigest(hubId: "hub_x", passphrase: "long enough pass"))
+        XCTAssertEqual(decoded.expiresAt.timeIntervalSince(decoded.issuedAt), 300)
     }
 
     func testKeySetVectorAndBuilders() throws {

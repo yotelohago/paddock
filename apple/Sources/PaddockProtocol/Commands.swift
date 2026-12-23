@@ -110,6 +110,34 @@ public struct CancelPayload: Codable, Sendable, Hashable {
     }
 }
 
+/// What an owner's device signs to export a hub backup (POST
+/// /api/v1/hub/backup). The backup holds the hub's TLS key and every
+/// third-party secret, so the hub takes it only from an owner, signed by
+/// that owner's own key: a fresh `requestId` each time, valid at most 10
+/// minutes, bound to the passphrase by `passphraseSHA256`
+/// (`BackupSigning.passphraseDigest`).
+public struct BackupPayload: Codable, Sendable, Hashable {
+    public static let type = "paddock.backup.v1"
+    public var t: String
+    public var hubId: String
+    public var requestId: String
+    public var issuedAt: Date
+    public var expiresAt: Date
+    public var passphraseSHA256: String
+    public init(hubId: String, requestId: String, issuedAt: Date, expiresAt: Date, passphraseSHA256: String) {
+        self.t = Self.type; self.hubId = hubId; self.requestId = requestId; self.issuedAt = issuedAt
+        self.expiresAt = expiresAt; self.passphraseSHA256 = passphraseSHA256
+    }
+}
+
+/// Body of POST /api/v1/hub/backup.
+public struct BackupRequest: Codable, Sendable, Hashable {
+    public var passphrase: String
+    /// A `BackupPayload` signed by this device's admin key.
+    public var request: Signed
+    public init(passphrase: String, request: Signed) { self.passphrase = passphrase; self.request = request }
+}
+
 public struct AdminKey: Codable, Sendable, Hashable {
     public var keyId: String
     /// base64 of the 65-byte uncompressed X9.63 P-256 point.

@@ -1,0 +1,13 @@
+{
+  "_comment": "Test vector. Private scalar (test only): 6a1f3c0de0f1c2b3a4958677869a0b1c2d3e4f5061728394a5b6c7d8e9f00112. passphraseSHA256 = base64(SHA-256(\"paddock.backup.v1\\n\" + hubId + \"\\n\" + passphrase)).",
+  "keyId": "417f2c30990867ca1839e5b6ae927999",
+  "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+  "passphrase": "correct horse battery staple",
+  "hubId": "hub_7f3c9a1e2b4d4e6f",
+  "passphraseSHA256": "ZC9N+7GRL1mTA60RzpdMeYKfOqiIO43xhROD/Ij7Ps8=",
+  "signed": {
+    "keyId": "417f2c30990867ca1839e5b6ae927999",
+    "payload": "eyJ0IjoicGFkZG9jay5iYWNrdXAudjEiLCJodWJJZCI6Imh1Yl83ZjNjOWExZTJiNGQ0ZTZmIiwicmVxdWVzdElkIjoiMDFKRUtaMDAwMDAwMDAwMDAwMDAwMDBCMDEiLCJpc3N1ZWRBdCI6IjIwMjYtMTItMDdUMjI6MDE6MDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0wN1QyMjowNjowMFoiLCJwYXNzcGhyYXNlU0hBMjU2IjoiWkM5Tis3R1JMMW1UQTYwUnpwZE1lWUtmT3FpSU80M3hoUk9EL0lqN1BzOD0ifQ==",
+    "signature": "MEYCIQD0/EXYdxUkEDv3mSKtaelbyafgy0kMWOoAK9hfgdF2QwIhAOOA1eG8T+CFUcQ3JIBat4Wv3lLhw80dhfCdhWtgJtjP"
+  }
+}

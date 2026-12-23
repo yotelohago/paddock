@@ -1,0 +1,8 @@
+{
+  "passphrase": "correct horse battery staple",
+  "request": {
+    "keyId": "417f2c30990867ca1839e5b6ae927999",
+    "payload": "eyJ0IjoicGFkZG9jay5iYWNrdXAudjEiLCJodWJJZCI6Imh1Yl83ZjNjOWExZTJiNGQ0ZTZmIiwicmVxdWVzdElkIjoiMDFKRUtaMDAwMDAwMDAwMDAwMDAwMDBCMDEiLCJpc3N1ZWRBdCI6IjIwMjYtMTItMDdUMjI6MDE6MDBaIiwiZXhwaXJlc0F0IjoiMjAyNi0xMi0wN1QyMjowNjowMFoiLCJwYXNzcGhyYXNlU0hBMjU2IjoiWkM5Tis3R1JMMW1UQTYwUnpwZE1lWUtmT3FpSU80M3hoUk9EL0lqN1BzOD0ifQ==",
+    "signature": "MEYCIQD0/EXYdxUkEDv3mSKtaelbyafgy0kMWOoAK9hfgdF2QwIhAOOA1eG8T+CFUcQ3JIBat4Wv3lLhw80dhfCdhWtgJtjP"
+  }
+}

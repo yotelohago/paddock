@@ -470,37 +470,59 @@ func TestTailscaleEndpoints(t *testing.T) {
 	}
 }
 
+// backupRequest is what an owner's app sends: the passphrase and a signed,
+// single-use request bound to it.
+func (h *harness) backupRequest(t *testing.T, signer *testSigner, pass string, mutate func(*protocol.BackupPayload)) protocol.BackupRequest {
+	now := h.clock.Now()
+	p := protocol.BackupPayload{T: protocol.BackupPayloadType, HubID: testHubID, RequestID: protocol.NewULID(now), IssuedAt: now,
+		ExpiresAt: now.Add(5 * time.Minute), PassphraseSHA256: protocol.BackupPassphraseDigest(testHubID, pass)}
+	if mutate != nil {
+		mutate(&p)
+	}
+	signed := signer.sign(t, p)
+	return protocol.BackupRequest{Passphrase: pass, Request: &signed}
+}
+
+func (h *harness) postBackup(t *testing.T, token string, body any) (int, []byte, http.Header) {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequest("POST", h.srv.URL+"/api/v1/hub/backup", bytes.NewReader(b))
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, data, resp.Header
+}
+
 func TestHubBackupExport(t *testing.T) {
 	h := newHarness(t)
 	var et protocol.EnrollmentTokenResponse
 	h.do("POST", "/api/v1/enrollment-tokens", adminToken, protocol.EnrollmentTokenRequest{Uses: 1, ExpiresInHours: 1}, &et)
 	var enr protocol.EnrollResponse
 	h.do("POST", "/api/v1/enroll", "", protocol.EnrollRequest{EnrollmentToken: et.Token, HardwareUUID: "HW-B", Hostname: "backed-up"}, &enr)
+	owner := newSigner(t)
+	pr := h.pair(t, owner, "Alex's Mac")
+	const pass = "long enough pass"
 
-	if code := h.do("POST", "/api/v1/hub/backup", adminToken, map[string]string{"passphrase": "short"}, nil); code != http.StatusBadRequest {
+	if code, _, _ := h.postBackup(t, pr.AdminToken, h.backupRequest(t, owner, "short", nil)); code != http.StatusBadRequest {
 		t.Fatalf("short passphrase: %d", code)
 	}
-	if code := h.do("POST", "/api/v1/hub/backup", "", map[string]string{"passphrase": "long enough pass"}, nil); code != http.StatusUnauthorized {
+	if code := h.do("POST", "/api/v1/hub/backup", "", map[string]string{"passphrase": pass}, nil); code != http.StatusUnauthorized {
 		t.Fatalf("no token: %d", code)
 	}
-	body, _ := json.Marshal(map[string]string{"passphrase": "long enough pass"})
-	req, _ := http.NewRequest("POST", h.srv.URL+"/api/v1/hub/backup", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+adminToken)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Disposition"), ".paddockbackup") {
-		t.Fatalf("export: %d %v", resp.StatusCode, resp.Header)
+	code, data, hdr := h.postBackup(t, pr.AdminToken, h.backupRequest(t, owner, pass, nil))
+	if code != 200 || !strings.Contains(hdr.Get("Content-Disposition"), ".paddockbackup") {
+		t.Fatalf("export: %d %v", code, hdr)
 	}
 	hd, err := backup.ReadHeader(bytes.NewReader(data))
 	if err != nil || hd.Machines != 1 || hd.HubID != testHubID {
 		t.Fatalf("header %+v %v", hd, err)
 	}
 	dst := t.TempDir()
-	if _, err := backup.Restore(bytes.NewReader(data), "long enough pass", dst, false, time.Now()); err != nil {
+	if _, err := backup.Restore(bytes.NewReader(data), pass, dst, false, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	st, err := store.OpenSQLite(context.Background(), filepath.Join(dst, backup.DBFile))
@@ -519,6 +541,48 @@ func TestHubBackupExport(t *testing.T) {
 	h.do("GET", "/api/v1/audit", adminToken, nil, &audit)
 	if len(audit) == 0 || audit[0].Action != "hub.backup" {
 		t.Fatalf("audit %+v", audit)
+	}
+}
+
+// A backup holds the hub's key and every third-party secret: an admin
+// token alone (even an owner's) doesn't get one. It takes an owner's
+// device and a fresh request signed by that device's own key, for this
+// passphrase; the static token can't sign (the CLI backs up locally).
+func TestHubBackupNeedsAnOwnersSignedRequest(t *testing.T) {
+	h := newHarness(t)
+	owner, adm, pending := newSigner(t), newSigner(t), newSigner(t)
+	prOwner, prAdm, prPending := h.pair(t, owner, "Alex's Mac"), h.pair(t, adm, "Alex's iPhone"), h.pair(t, pending, "Someone's laptop")
+	h.approve(t, owner, prOwner.AdminToken, member{owner, ""}, member{adm, protocol.RoleAdmin})
+	const pass = "long enough pass"
+	for name, tc := range map[string]struct {
+		token string
+		body  any
+		want  int
+	}{
+		"no signed request":        {prOwner.AdminToken, map[string]string{"passphrase": pass}, http.StatusBadRequest},
+		"the static token":         {adminToken, map[string]string{"passphrase": pass}, http.StatusForbidden},
+		"a pending device":         {prPending.AdminToken, h.backupRequest(t, pending, pass, nil), http.StatusForbidden},
+		"an admin (not an owner)":  {prAdm.AdminToken, h.backupRequest(t, adm, pass, nil), http.StatusForbidden},
+		"signed by another device": {prAdm.AdminToken, h.backupRequest(t, owner, pass, nil), http.StatusForbidden},
+		"another passphrase":       {prOwner.AdminToken, protocol.BackupRequest{Passphrase: "another long passphrase", Request: h.backupRequest(t, owner, pass, nil).Request}, http.StatusBadRequest},
+		"another hub":              {prOwner.AdminToken, h.backupRequest(t, owner, pass, func(p *protocol.BackupPayload) { p.HubID = "hub_other" }), http.StatusBadRequest},
+		"expired": {prOwner.AdminToken, h.backupRequest(t, owner, pass, func(p *protocol.BackupPayload) {
+			p.IssuedAt, p.ExpiresAt = p.IssuedAt.Add(-time.Hour), p.IssuedAt.Add(-50*time.Minute)
+		}), http.StatusBadRequest},
+		"valid for too long":   {prOwner.AdminToken, h.backupRequest(t, owner, pass, func(p *protocol.BackupPayload) { p.ExpiresAt = p.IssuedAt.Add(time.Hour) }), http.StatusBadRequest},
+		"not a backup request": {prOwner.AdminToken, h.backupRequest(t, owner, pass, func(p *protocol.BackupPayload) { p.T = protocol.CancelPayloadType }), http.StatusBadRequest},
+	} {
+		if code, _, _ := h.postBackup(t, tc.token, tc.body); code != tc.want {
+			t.Errorf("%s: %d, want %d", name, code, tc.want)
+		}
+	}
+	// A signed request is single use.
+	req := h.backupRequest(t, owner, pass, nil)
+	if code, _, _ := h.postBackup(t, prOwner.AdminToken, req); code != 200 {
+		t.Fatalf("owner: %d", code)
+	}
+	if code, _, _ := h.postBackup(t, prOwner.AdminToken, req); code != http.StatusConflict {
+		t.Fatalf("replayed: %d", code)
 	}
 }
 

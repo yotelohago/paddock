@@ -108,7 +108,9 @@ One SQLite database plus its key, in its data directory (0700).
 | AWS connection (only if turned on): regions, role ARN, external ID (`aws.json`); the latest list of EC2 instances in memory; an access key an admin gave it (`aws-credentials.json`, 0600) or a pushed session (memory only) | Until changed or removed in the app. Otherwise credentials come from the hub's environment or instance role ([AWS](../aws.md)) |
 
 Encrypted backups (`paddock hub backup`, or Export Backup in the app) use
-scrypt and AES-256-GCM with a passphrase the hub never stores.
+scrypt and AES-256-GCM with a passphrase the hub never stores. The app's
+export needs an owner's device and a request signed with its own key
+(Touch ID), never just an admin token ([roles](../roles.md#hub-backups)).
 
 ## What the admin app stores (on the admin's Mac)
 

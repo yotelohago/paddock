@@ -120,6 +120,27 @@ func (kr Keyring) VerifyCancel(s protocol.Signed) (protocol.CancelPayload, error
 	return p, nil
 }
 
+// VerifyBackup verifies and decodes a signed backup request. Callers check
+// the hub id, the window, the signer's role, the request id and the
+// passphrase digest.
+func (kr Keyring) VerifyBackup(s protocol.Signed) (protocol.BackupPayload, error) {
+	var p protocol.BackupPayload
+	raw, err := kr.Verify(s)
+	if err != nil {
+		return p, err
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return p, ErrMalformed
+	}
+	if p.T != protocol.BackupPayloadType {
+		return p, ErrWrongType
+	}
+	if p.HubID == "" || p.RequestID == "" || p.PassphraseSHA256 == "" || p.ExpiresAt.Before(p.IssuedAt) {
+		return p, ErrMalformed
+	}
+	return p, nil
+}
+
 // VerifyKeySet verifies and decodes a signed admin key set. It checks the
 // shape only; callers check the hub id and that the version is newer.
 func (kr Keyring) VerifyKeySet(s protocol.Signed) (protocol.KeySetPayload, error) {

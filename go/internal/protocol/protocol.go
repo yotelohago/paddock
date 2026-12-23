@@ -3,6 +3,8 @@
 package protocol
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"time"
 )
@@ -436,6 +438,38 @@ type CancelPayload struct {
 	CommandID string    `json:"commandId"`
 	IssuedAt  time.Time `json:"issuedAt"`
 	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// BackupPayloadType: a signed request to export a hub backup.
+const BackupPayloadType = "paddock.backup.v1"
+
+// BackupPayload is what an owner's device signs to export a hub backup
+// (POST /api/v1/hub/backup): the backup holds the hub's TLS key and every
+// third-party secret, so a stolen admin token alone can't take it. The
+// request id is single use, the window short (at most 10 minutes), and
+// PassphraseSHA256 binds the passphrase the backup is encrypted with.
+type BackupPayload struct {
+	T         string    `json:"t"`
+	HubID     string    `json:"hubId"`
+	RequestID string    `json:"requestId"`
+	IssuedAt  time.Time `json:"issuedAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	// PassphraseSHA256: base64 of SHA-256 over BackupPassphraseDigest's bytes.
+	PassphraseSHA256 string `json:"passphraseSHA256"`
+}
+
+// BackupPassphraseDigest is the base64 SHA-256 of
+// "paddock.backup.v1\n" + hubID + "\n" + passphrase (UTF-8).
+func BackupPassphraseDigest(hubID, passphrase string) string {
+	sum := sha256.Sum256([]byte(BackupPayloadType + "\n" + hubID + "\n" + passphrase))
+	return base64.StdEncoding.EncodeToString(sum[:])
+}
+
+// BackupRequest is the body of POST /api/v1/hub/backup.
+type BackupRequest struct {
+	Passphrase string `json:"passphrase"`
+	// Request: a BackupPayload signed by the calling owner's admin key.
+	Request *Signed `json:"request,omitempty"`
 }
 
 // Command kinds (SPEC §6).

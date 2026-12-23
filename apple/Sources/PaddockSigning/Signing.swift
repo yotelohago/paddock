@@ -162,6 +162,11 @@ public enum CommandSigning {
         try await signer.sign(PairRequest.proofMessage(code: code), reason: reason).base64EncodedString()
     }
 
+    /// Signs a hub backup request (owners only; one per backup).
+    public static func sign(_ backup: BackupPayload, with signer: AdminSigner, reason: String) async throws -> Signed {
+        try await signPayload(backup, signer: signer, reason: reason)
+    }
+
     /// Signs several batches (one per hub) with a single prompt.
     public static func signAll(_ batches: [BatchPayload], with signer: AdminSigner, reason: String) async throws -> [Signed] {
         try await signAllPayloads(batches, signer: signer, reason: reason)
@@ -192,5 +197,21 @@ public enum CommandSigning {
               let payload = Data(base64Encoded: signed.payload), let sigData = Data(base64Encoded: signed.signature),
               let sig = try? P256.Signing.ECDSASignature(derRepresentation: sigData) else { return false }
         return KeyID.of(pk) == signed.keyId && key.isValidSignature(sig, for: payload)
+    }
+}
+
+/// Hub backups (POST /api/v1/hub/backup): the body an owner's device sends.
+public enum BackupSigning {
+    /// base64 SHA-256 of "paddock.backup.v1\n" + hubId + "\n" + passphrase.
+    public static func passphraseDigest(hubId: String, passphrase: String) -> String {
+        Data(SHA256.hash(data: Data("\(BackupPayload.type)\n\(hubId)\n\(passphrase)".utf8))).base64EncodedString()
+    }
+
+    /// A signed, single-use backup request for `passphrase` (valid 5 minutes).
+    public static func request(hubId: String, passphrase: String, with signer: AdminSigner, reason: String,
+                               now: Date = .now) async throws -> BackupRequest {
+        let p = BackupPayload(hubId: hubId, requestId: ULID.make(now), issuedAt: now, expiresAt: now.addingTimeInterval(300),
+                              passphraseSHA256: passphraseDigest(hubId: hubId, passphrase: passphrase))
+        return BackupRequest(passphrase: passphrase, request: try await CommandSigning.sign(p, with: signer, reason: reason))
     }
 }

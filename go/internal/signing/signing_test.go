@@ -56,6 +56,42 @@ func TestVectors(t *testing.T) {
 	}
 }
 
+// The backup request vector (Swift checks the same one): signature, type,
+// and the passphrase digest.
+func TestBackupVector(t *testing.T) {
+	raw, err := os.ReadFile("../../../protocol/fixtures/signing/backup.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		vector
+		HubID            string `json:"hubId"`
+		Passphrase       string `json:"passphrase"`
+		PassphraseSHA256 string `json:"passphraseSHA256"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	kr, err := NewKeyring([]protocol.AdminKey{{KeyID: v.KeyID, PublicKey: v.PublicKey}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := kr.VerifyBackup(v.Signed)
+	if err != nil || p.HubID != v.HubID || p.RequestID == "" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if got := protocol.BackupPassphraseDigest(v.HubID, v.Passphrase); got != v.PassphraseSHA256 || p.PassphraseSHA256 != got {
+		t.Fatalf("passphrase digest %q, vector %q, payload %q", got, v.PassphraseSHA256, p.PassphraseSHA256)
+	}
+	// Domain separation: a backup request is no cancel or batch, and back.
+	if _, err := kr.VerifyCancel(v.Signed); !errors.Is(err, ErrWrongType) {
+		t.Fatalf("backup accepted as cancel: %v", err)
+	}
+	if _, err := kr.VerifyBackup(load(t, "cancel.json").Signed); !errors.Is(err, ErrWrongType) {
+		t.Fatalf("cancel accepted as backup: %v", err)
+	}
+}
+
 func TestTampering(t *testing.T) {
 	b := load(t, "batch.json")
 	kr, _ := NewKeyring([]protocol.AdminKey{{KeyID: b.KeyID, PublicKey: b.PublicKey}})
