@@ -3,12 +3,9 @@
 package agent
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"os"
 	"os/user"
 	"path/filepath"
 	"regexp"
@@ -79,68 +76,4 @@ func installAuthorizedKey(userName, keyLine string) (added bool, path string, er
 		return false, "", fmt.Errorf("user %q has no home directory", userName)
 	}
 	return appendAuthorizedKey(u.HomeDir, uid, gid, line, identity)
-}
-
-// appendAuthorizedKey does the file work for installAuthorizedKey (tests
-// use a temporary home).
-func appendAuthorizedKey(home string, uid, gid int, line, identity string) (added bool, path string, err error) {
-	dir := filepath.Join(home, ".ssh")
-	// Refuse symlinks: a user mustn't redirect root's write elsewhere.
-	if fi, err := os.Lstat(dir); err == nil && (fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir()) {
-		return false, "", fmt.Errorf("%s isn't a plain directory", dir)
-	} else if errors.Is(err, os.ErrNotExist) {
-		if err := os.Mkdir(dir, 0o700); err != nil {
-			return false, "", err
-		}
-		if err := os.Lchown(dir, uid, gid); err != nil {
-			return false, "", err
-		}
-	} else if err != nil {
-		return false, "", err
-	}
-	path = filepath.Join(dir, "authorized_keys")
-	if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
-		return false, "", fmt.Errorf("%s isn't a regular file", path)
-	}
-	cur, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return false, "", err
-	}
-	sc := bufio.NewScanner(bytes.NewReader(cur))
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
-	for sc.Scan() {
-		if _, id, err := ParseAuthorizedKey(sc.Text()); err == nil && id == identity {
-			return false, path, nil
-		}
-		// Lines with options ("from=… ssh-ed25519 …") also count.
-		if strings.Contains(sc.Text(), " "+strings.Fields(identity)[1]) {
-			return false, path, nil
-		}
-	}
-	out := cur
-	if len(out) > 0 && out[len(out)-1] != '\n' {
-		out = append(out, '\n')
-	}
-	out = append(out, []byte(line+"\n")...)
-	tmp := path + ".paddock-tmp"
-	os.Remove(tmp)
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return false, "", err
-	}
-	if _, err := f.Write(out); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return false, "", err
-	}
-	f.Close()
-	if err := os.Lchown(tmp, uid, gid); err != nil {
-		os.Remove(tmp)
-		return false, "", err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return false, "", err
-	}
-	return true, path, nil
 }

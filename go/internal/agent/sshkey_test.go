@@ -80,3 +80,76 @@ func TestAppendAuthorizedKey(t *testing.T) {
 		t.Fatal("symlinked .ssh accepted")
 	}
 }
+
+// The target user owns their home: while root installs a key they can swap
+// ~/.ssh for a symlink at any moment (atomically, so it's always there).
+// Nothing may ever land outside home.
+func TestAppendAuthorizedKeyRaceNeverWritesOutside(t *testing.T) {
+	home, outside := t.TempDir(), t.TempDir()
+	uid, gid := os.Getuid(), os.Getgid()
+	ssh, link := filepath.Join(home, ".ssh"), filepath.Join(home, "link")
+	if err := os.Mkdir(ssh, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	os.Symlink(outside, link)
+	if err := swapPaths(ssh, link); err != nil {
+		t.Skip("no atomic rename exchange here:", err)
+	}
+	swapPaths(ssh, link) // back: .ssh is the directory again
+	keys := make([][2]string, 1500)
+	for i := range keys {
+		keys[i][0], keys[i][1], _ = ParseAuthorizedKey(ed25519Line(t, "race"))
+	}
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				swapPaths(ssh, link)
+			}
+		}
+	}()
+	for _, k := range keys {
+		appendAuthorizedKey(home, uid, gid, k[0], k[1])
+	}
+	close(stop)
+	<-done
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("wrote outside home: %v", names)
+	}
+}
+
+// A hard link to a file the user can't read (macOS allows linking to any
+// file): root must not copy its contents into a file the user owns.
+func TestAppendAuthorizedKeyRefusesHardLink(t *testing.T) {
+	home, elsewhere := t.TempDir(), t.TempDir()
+	uid, gid := os.Getuid(), os.Getgid()
+	secret := filepath.Join(elsewhere, "master.passwd")
+	os.WriteFile(secret, []byte("root:secret-hash\n"), 0o600)
+	os.Mkdir(filepath.Join(home, ".ssh"), 0o700)
+	if err := os.Link(secret, filepath.Join(home, ".ssh", "authorized_keys")); err != nil {
+		t.Skip("hard links unavailable:", err)
+	}
+	line, id, _ := ParseAuthorizedKey(ed25519Line(t, "x"))
+	if _, _, err := appendAuthorizedKey(home, uid, gid, line, id); err == nil {
+		t.Fatal("a hard-linked authorized_keys was accepted")
+	}
+	b, _ := os.ReadFile(secret)
+	if string(b) != "root:secret-hash\n" {
+		t.Fatalf("linked file changed: %q", b)
+	}
+	// A symlinked authorized_keys is refused too.
+	h2 := t.TempDir()
+	os.Mkdir(filepath.Join(h2, ".ssh"), 0o700)
+	os.Symlink(secret, filepath.Join(h2, ".ssh", "authorized_keys"))
+	if _, _, err := appendAuthorizedKey(h2, uid, gid, line, id); err == nil {
+		t.Fatal("a symlinked authorized_keys was accepted")
+	}
+}
