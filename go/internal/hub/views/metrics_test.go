@@ -34,3 +34,14 @@ func TestDecorateAddsLatestMetrics(t *testing.T) {
 }
 
 func ptr(v float64) *float64 { return &v }
+
+func TestDecorateAddsNoSleepAndAutoRestart(t *testing.T) {
+	var tr svcstate.Tracker
+	tr.Update("m1", protocol.Heartbeat{Seq: 1, SampledAt: time.Now(), NoSleep: &protocol.NoSleepStatus{Supported: true,
+		AutoRestart: &protocol.AutoRestartStatus{Reason: protocol.AutoRestartFirmware}}})
+	v := protocol.Machine{ID: "m1"}
+	Loader{Services: &tr}.Decorate(&v)
+	if v.NoSleep == nil || v.NoSleep.AutoRestart == nil || v.NoSleep.AutoRestart.Reason != protocol.AutoRestartFirmware {
+		t.Fatalf("%+v", v.NoSleep)
+	}
+}

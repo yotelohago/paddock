@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "powerSettingsArgs.schema.json",
+  "title": "args of a signed powerSettings command",
+  "description": "Changes a persistent power setting of the machine (not part of a No Sleep session, and never undone by the agent). autoRestart: start up automatically after a power failure; macOS sets it with pmset autorestart where the Mac supports it (desktop Macs, heartbeat noSleep.autoRestart.supported). On Windows and Linux it is the firmware's setting, so agents refuse it there. Read-only agents refuse every command.",
+  "type": "object",
+  "required": [
+    "autoRestart"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "autoRestart": {
+      "type": "boolean",
+      "description": "start up automatically after a power failure"
+    }
+  }
+}

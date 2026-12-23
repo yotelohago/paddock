@@ -500,6 +500,32 @@
         "idleAction": {
           "type": "string",
           "description": "Linux logind IdleAction (suspend, poweroff…) when set"
+        },
+        "autoRestart": {
+          "$ref": "#/$defs/autoRestart"
+        }
+      }
+    },
+    "autoRestart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "supported",
+        "on"
+      ],
+      "description": "start up automatically after a power failure (powerSettings command): a persistent machine setting, not part of the No Sleep session; omitted by older agents",
+      "properties": {
+        "supported": {
+          "type": "boolean",
+          "description": "this agent can change it (macOS pmset autorestart on desktop Macs)"
+        },
+        "on": {
+          "type": "boolean",
+          "description": "the machine starts by itself when power comes back; false where unknown (reason firmware)"
+        },
+        "reason": {
+          "type": "string",
+          "description": "why it can't be changed here: firmware (Windows, Linux PCs: the BIOS/UEFI's Restore on AC power loss), always (Raspberry Pi and other single-board computers start whenever they get power), notSupported (Mac laptops, containers), readOnly (read-only agent), or the error reading it"
         }
       }
     }

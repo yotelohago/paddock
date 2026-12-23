@@ -64,12 +64,13 @@
         "updateAgent",
         "wakeOnLan",
         "container",
-        "noSleep"
+        "noSleep",
+        "powerSettings"
       ]
     },
     "args": {
       "type": "object",
-      "description": "kind-specific (SPEC \u00a76): shell {script, shell?}; installUpdates {labels?, all?, restart?}; reboot/shutdown {delaySec?}; limaCtl {action, vm}; setConfig {patch}; killProcess {pid, startedAt? (unix seconds: refused if the PID now belongs to another process), signal? term|kill}; updateAgent {version, url, sha256, artifact} (updateAgentArgs.schema.json); wakeOnLan {mac, broadcast, port?} (wakeOnLanArgs.schema.json); container {engine, action, \u2026} (containerArgs.schema.json); noSleep {enabled, until?, display?, lid?} (noSleepArgs.schema.json)"
+      "description": "kind-specific (SPEC \u00a76): shell {script, shell?}; installUpdates {labels?, all?, restart?}; reboot/shutdown {delaySec?}; limaCtl {action, vm}; setConfig {patch}; killProcess {pid, startedAt? (unix seconds: refused if the PID now belongs to another process), signal? term|kill}; updateAgent {version, url, sha256, artifact} (updateAgentArgs.schema.json); wakeOnLan {mac, broadcast, port?} (wakeOnLanArgs.schema.json); container {engine, action, \u2026} (containerArgs.schema.json); noSleep {enabled, until?, display?, lid?} (noSleepArgs.schema.json); powerSettings {autoRestart} (powerSettingsArgs.schema.json)"
     },
     "runAs": {
       "type": "string",
@@ -162,6 +163,25 @@
         "properties": {
           "args": {
             "$ref": "noSleepArgs.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "powerSettings"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "powerSettingsArgs.schema.json"
           }
         }
       }

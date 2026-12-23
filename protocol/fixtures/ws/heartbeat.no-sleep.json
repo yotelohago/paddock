@@ -40,7 +40,11 @@
         "display",
         "lid"
       ],
-      "sleepAfterMin": 10
+      "sleepAfterMin": 10,
+      "autoRestart": {
+        "supported": true,
+        "on": true
+      }
     }
   }
 }

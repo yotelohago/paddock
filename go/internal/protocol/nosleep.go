@@ -79,6 +79,9 @@ type NoSleepStatus struct {
 	// (suspend, poweroff…), when set.
 	SleepAfterMin *int   `json:"sleepAfterMin,omitempty"`
 	IdleAction    string `json:"idleAction,omitempty"`
+	// AutoRestart: start up automatically after a power failure (a
+	// persistent setting, not part of the session; nil from older agents).
+	AutoRestart *AutoRestartStatus `json:"autoRestart,omitempty"`
 }
 
 // NoSleepOption names for NoSleepStatus.Options.

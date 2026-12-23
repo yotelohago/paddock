@@ -41,14 +41,56 @@ public struct NoSleepStatus: Codable, Sendable, Hashable {
     public var sleepAfterMin: Int?
     /// Linux logind IdleAction (suspend, poweroff…).
     public var idleAction: String?
+    /// Start up automatically after a power failure (nil from older agents).
+    public var autoRestart: AutoRestartStatus?
 
     public init(supported: Bool, reason: String? = nil, active: Bool, until: Date? = nil, display: Bool? = nil, lid: Bool? = nil,
-                since: Date? = nil, error: String? = nil, options: [String]? = nil, sleepAfterMin: Int? = nil, idleAction: String? = nil) {
+                since: Date? = nil, error: String? = nil, options: [String]? = nil, sleepAfterMin: Int? = nil, idleAction: String? = nil,
+                autoRestart: AutoRestartStatus? = nil) {
         self.supported = supported; self.reason = reason; self.active = active; self.until = until; self.display = display
         self.lid = lid; self.since = since; self.error = error; self.options = options; self.sleepAfterMin = sleepAfterMin
-        self.idleAction = idleAction
+        self.idleAction = idleAction; self.autoRestart = autoRestart
     }
 
     public var canKeepDisplayOn: Bool { options?.contains("display") ?? false }
     public var canStayAwakeWithLidClosed: Bool { options?.contains("lid") ?? false }
+}
+
+/// Args of a signed powerSettings command (powerSettingsArgs.schema.json):
+/// persistent machine settings, not part of a No Sleep session.
+public struct PowerSettingsArgs: Codable, Sendable, Hashable {
+    /// Start up automatically after a power failure.
+    public var autoRestart: Bool
+
+    public init(autoRestart: Bool) { self.autoRestart = autoRestart }
+}
+
+/// Whether a machine starts by itself when power comes back (heartbeat
+/// noSleep.autoRestart), and whether its agent can change that.
+public struct AutoRestartStatus: Codable, Sendable, Hashable {
+    /// A powerSettings command can change it here (desktop Macs).
+    public var supported: Bool
+    /// Starts when power returns (false where unknown: reason firmware).
+    public var on: Bool
+    /// Why it can't be changed: a `Reason` raw value or an error's text.
+    public var reason: String?
+
+    public init(supported: Bool, on: Bool, reason: String? = nil) {
+        self.supported = supported; self.on = on; self.reason = reason
+    }
+
+    /// The reasons agents send (anything else is an error's text).
+    public enum Reason: String, Sendable, CaseIterable {
+        /// Set in the BIOS/UEFI (Restore on AC power loss): Windows, Linux PCs.
+        case firmware
+        /// The board starts whenever it gets power (Raspberry Pi and most single-board computers).
+        case always
+        /// No such setting (Mac laptops, containers).
+        case notSupported
+        /// A read-only agent: it can't change the machine.
+        case readOnly
+    }
+
+    /// `reason` as a known reason (nil for none or an error's text).
+    public var knownReason: Reason? { reason.flatMap(Reason.init(rawValue:)) }
 }
