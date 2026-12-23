@@ -77,7 +77,8 @@ func (t *Tracker) Update(machineID string, hb protocol.Heartbeat) {
 	s.NoSleep = hb.NoSleep // replaced, never mutated in place
 	s.Thermal = hb.Thermal // replaced, never mutated in place; nil when the machine stopped reporting it
 	if hb.Net != nil {
-		n := protocol.NetCounters{Interfaces: append([]protocol.InterfaceCounters(nil), hb.Net.Interfaces...)}
+		// Never nil: "interfaces" is required, and clients refuse null.
+		n := protocol.NetCounters{Interfaces: append(make([]protocol.InterfaceCounters, 0, len(hb.Net.Interfaces)), hb.Net.Interfaces...)}
 		s.Net = &n
 	}
 	sort.Slice(s.Services, func(i, j int) bool { return s.Services[i].Name < s.Services[j].Name })
