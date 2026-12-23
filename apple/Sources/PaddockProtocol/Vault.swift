@@ -26,3 +26,30 @@ public struct VaultFile: Codable, Sendable, Hashable {
     public var document: JSONValue
     public var restricted: Bool?
 }
+
+/// GET /api/v1/vault/history (owners only): the earlier revisions the hub
+/// keeps (newest first, at most 10), without their documents, so an owner
+/// can roll back a destructive save.
+public struct VaultHistory: Codable, Sendable, Hashable {
+    /// The current revision.
+    public var revision: Int
+    public var revisions: [VaultRevision]
+}
+
+public struct VaultRevision: Codable, Sendable, Hashable {
+    public var revision: Int
+    public var savedAt: Date?
+    /// Admin key id of the device that saved it (nil: the static token, or
+    /// saved before the hub kept it).
+    public var savedBy: String?
+    public var items: Int
+    public var wraps: Int
+    public var keyGeneration: Int
+}
+
+/// POST /api/v1/vault/rollback (owners only, If-Match: the current
+/// revision): store that kept revision's document again, as a new revision.
+public struct VaultRollbackRequest: Codable, Sendable, Hashable {
+    public var revision: Int
+    public init(revision: Int) { self.revision = revision }
+}

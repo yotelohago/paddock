@@ -1,0 +1,27 @@
+{
+  "revision": 14,
+  "revisions": [
+    {
+      "revision": 13,
+      "savedAt": "2026-12-21T10:05:00Z",
+      "savedBy": "5e1f00aa11bb22cc33dd44ee55ff6677",
+      "items": 0,
+      "wraps": 1,
+      "keyGeneration": 1
+    },
+    {
+      "revision": 12,
+      "savedAt": "2026-12-21T10:00:00Z",
+      "savedBy": "417f2c30990867ca1839e5b6ae927999",
+      "items": 12,
+      "wraps": 3,
+      "keyGeneration": 1
+    },
+    {
+      "revision": 11,
+      "items": 11,
+      "wraps": 3,
+      "keyGeneration": 1
+    }
+  ]
+}

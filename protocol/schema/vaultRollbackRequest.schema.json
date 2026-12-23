@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vaultRollbackRequest.schema.json",
+  "title": "POST /api/v1/vault/rollback (owners only; If-Match: the current revision): store a kept revision's document again, as a new revision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "revision"
+  ],
+  "properties": {
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

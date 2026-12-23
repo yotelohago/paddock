@@ -95,6 +95,8 @@ final class FixtureTests: XCTestCase {
             case "mcpTokenCreated": try assertRoundTrip(try decode(MCPTokenCreated.self, data, url), data, url)
             case "proposal": try assertRoundTrip(try decode(Proposal.self, data, url), data, url)
             case "vaultFile": try assertRoundTrip(try decode(VaultFile.self, data, url), data, url)
+            case "vaultHistory": try assertRoundTrip(try decode(VaultHistory.self, data, url), data, url)
+            case "vaultRollbackRequest": try assertRoundTrip(try decode(VaultRollbackRequest.self, data, url), data, url)
             case "updateAgentArgs": try assertRoundTrip(try decode(UpdateAgentArgs.self, data, url), data, url)
             case "agentInstall": try assertRoundTrip(try decode(AgentInstall.self, data, url), data, url)
             case "wakeOnLanArgs": try assertRoundTrip(try decode(WakeOnLanArgs.self, data, url), data, url)

@@ -245,7 +245,14 @@ access, or to open the vault with the recovery key on a new device (it then
 lists itself, see above). Its saves can only add or
 replace its own access request and add its own `secureEnclave` wrap. The hub
 applies those to the stored document and ignores the rest of the device's
-copy. It may also withdraw its own pending request (for example when it
+copy. Its own wrap is applied only on the recovery-key restore path, which
+is exactly what the apps send after opening the vault with the recovery key
+(or passphrase): the restricted document it was given (items empty, same key
+generation, the stored wraps by kind and key id) plus one `secureEnclave`
+wrap with its own key id, from a role that reads the vault. Anything else in
+such a save means the wrap isn't applied. The hub can't check the wrap
+itself, so after it the device is an ordinary writer: full saves still need
+`vaultWrite`, and the apps still verify every record's signature. It may also withdraw its own pending request (for example when it
 leaves the hub): it sends the document it was given, with only its own
 request removed. The hub checks that nothing else changed (same wraps, the
 other requests, items empty or as stored, same key generation) and stores
@@ -273,6 +280,21 @@ owner's credential and keeps full access, like every other admin endpoint.
 This blocks a device that kept the vault key in memory from reading items
 saved later. It doesn't undo what the device already read. For a lost
 device, change the vault key.
+
+### History and rollback
+
+The hub keeps the revisions before the current one (the newest 10, at most
+32 MB in all) in `vault-history.json`, next to `vault.json`, so a
+destructive save (items wiped, wraps removed) can be undone. Owners
+(`manageAccess`) list them with `GET /api/v1/vault/history` (revision, when
+and by which admin key it was saved, how many items and wraps; never the
+documents) and roll back with `POST /api/v1/vault/rollback`
+`{"revision": 12}` and `If-Match` the current revision: the kept document is
+stored again as a new revision, audited as `vault.rollback`, and the
+revision it replaces is kept too, so a rollback can be undone the same way.
+A device whose wrap the older document has gets its access back, and an
+older key generation comes back with its own key: both are the owner's
+call.
 
 After every save the hub sends a `vault.changed` event to the admin apps:
 the revision, who saved it (an admin key id), and how many devices are asking

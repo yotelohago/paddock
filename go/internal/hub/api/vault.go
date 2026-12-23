@@ -29,6 +29,13 @@ import (
 const (
 	maxVaultBytes = 8 << 20
 	vaultFile     = "vault.json"
+	// The revisions before the current one, so an owner can roll back a
+	// destructive save (wiped items, removed wraps): a file next to
+	// vault.json, the newest vaultHistoryKeep revisions up to
+	// vaultHistoryBytes in all.
+	vaultHistoryFile  = "vault-history.json"
+	vaultHistoryKeep  = 10
+	vaultHistoryBytes = 32 << 20
 )
 
 type vaultFileJSON struct {
@@ -40,6 +47,15 @@ type vaultFileJSON struct {
 	// Such a device may have kept the vault key, so it can't put its own
 	// wrap back; only a device with access can (by allowing its request).
 	RemovedKeys []string `json:"removedKeys,omitempty"`
+	// SavedAt, SavedBy (stored, never sent): when and by which admin key
+	// ("" the static token) this revision was saved, for the history.
+	SavedAt time.Time `json:"savedAt,omitzero"`
+	SavedBy string    `json:"savedBy,omitempty"`
+}
+
+// vaultHistoryJSON is vault-history.json: earlier revisions, newest first.
+type vaultHistoryJSON struct {
+	Revisions []vaultFileJSON `json:"revisions"`
 }
 
 // VaultStore keeps the vault document in the hub's data directory.
@@ -68,10 +84,71 @@ func (v *VaultStore) load() (vaultFileJSON, error) {
 	return f, nil
 }
 
+func (v *VaultStore) historyPath() string { return filepath.Join(v.Dir, vaultHistoryFile) }
+
+func (v *VaultStore) loadHistory() (vaultHistoryJSON, error) {
+	var h vaultHistoryJSON
+	b, err := os.ReadFile(v.historyPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return h, nil
+	}
+	if err != nil {
+		return h, err
+	}
+	if err := json.Unmarshal(b, &h); err != nil {
+		return h, fmt.Errorf("%s: %w", vaultHistoryFile, err)
+	}
+	return h, nil
+}
+
+func writeFileAtomic(path string, b []byte) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// store makes next the stored vault and keeps cur (the revision it
+// replaces) in the history. Callers hold v.mu.
+func (v *VaultStore) store(cur, next vaultFileJSON) error {
+	if cur.Revision > 0 {
+		h, err := v.loadHistory()
+		if err != nil {
+			return err
+		}
+		cur.Restricted = false
+		kept := []vaultFileJSON{cur}
+		size := len(cur.Document)
+		for _, r := range h.Revisions {
+			if len(kept) == vaultHistoryKeep || size+len(r.Document) > vaultHistoryBytes || r.Revision >= cur.Revision {
+				continue
+			}
+			kept = append(kept, r)
+			size += len(r.Document)
+		}
+		b, err := json.Marshal(vaultHistoryJSON{Revisions: kept})
+		if err != nil {
+			return err
+		}
+		if err := writeFileAtomic(v.historyPath(), b); err != nil {
+			return err
+		}
+	}
+	b, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(v.path(), b)
+}
+
 func (s *Server) vaultRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/vault", s.admin(protocol.ScopeVaultBlob, s.getVault))
 	mux.Handle("PUT /api/v1/vault", s.admin(protocol.ScopeVaultBlob, s.putVault))
 	mux.Handle("POST /api/v1/vault/events", s.admin(protocol.ScopeVaultBlob, s.vaultEvent))
+	// Earlier revisions and rolling back to one: owners only (SPEC §34.2).
+	mux.Handle("GET /api/v1/vault/history", s.admin(protocol.ScopeManageAccess, s.vaultHistory))
+	mux.Handle("POST /api/v1/vault/rollback", s.admin(protocol.ScopeManageAccess, s.vaultRollback))
 }
 
 func (s *Server) getVault(w http.ResponseWriter, r *http.Request) {
@@ -280,6 +357,55 @@ func applyOwnAccessChanges(stored, body []byte, keyID string, mayAddWrap bool) (
 	}
 	b, err := json.Marshal(cur)
 	return b, err == nil, err
+}
+
+// restoreShaped: body is what a device without access saves after opening
+// the vault with the recovery key (or passphrase) and wrapping the vault key
+// to itself: the restricted document it was given plus its own Secure
+// Enclave wrap. Its items are empty (the restricted copy has none) or the
+// stored ones, its key generation is the stored one, and its wraps are the
+// stored ones (by kind and key id) plus exactly one of its own. Only then
+// may it add its wrap (the hub can't check the wrap itself).
+func restoreShaped(stored, body []byte, keyID string) bool {
+	type doc struct {
+		Items json.RawMessage `json:"items"`
+		Wraps []struct {
+			Kind  string `json:"kind"`
+			KeyID string `json:"keyId"`
+		} `json:"wraps"`
+		KeyGeneration json.RawMessage `json:"keyGeneration"`
+	}
+	var old, sent doc
+	if json.Unmarshal(stored, &old) != nil || json.Unmarshal(body, &sent) != nil {
+		return false
+	}
+	same := func(a, b json.RawMessage) bool {
+		var x, y any
+		return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
+	}
+	if !same(sent.Items, json.RawMessage("[]")) && !same(sent.Items, old.Items) {
+		return false
+	}
+	gen := func(raw json.RawMessage) json.RawMessage {
+		if len(raw) == 0 || string(raw) == "null" {
+			return json.RawMessage("0")
+		}
+		return raw
+	}
+	if !same(gen(sent.KeyGeneration), gen(old.KeyGeneration)) {
+		return false
+	}
+	var want, got []string
+	for _, w := range old.Wraps {
+		want = append(want, w.Kind+"|"+w.KeyID)
+	}
+	want = append(want, "secureEnclave|"+keyID)
+	for _, w := range sent.Wraps {
+		got = append(got, w.Kind+"|"+w.KeyID)
+	}
+	slices.Sort(want)
+	slices.Sort(got)
+	return slices.Equal(want, got)
 }
 
 // withdrawOwnRequest: a device without access takes back its own pending
@@ -544,7 +670,12 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 			var err error
 			access := hasVaultAccess(cur.Document, k)
 			if !access {
-				merged, ok, err = applyOwnAccessChanges(cur.Document, body, k, !slices.Contains(cur.RemovedKeys, k))
+				// Its own wrap only on the recovery-key restore path, from
+				// a role that reads the vault (an approved key: pending ones
+				// have no scopes), and never back after a removal.
+				mayWrap := principal(r).Has(protocol.ScopeVaultBlob) && !slices.Contains(cur.RemovedKeys, k) &&
+					restoreShaped(cur.Document, body, k)
+				merged, ok, err = applyOwnAccessChanges(cur.Document, body, k, mayWrap)
 				if err == nil && !ok {
 					if merged, ok, err = withdrawOwnRequest(cur.Document, body, k); ok {
 						withdrawn = k
@@ -574,14 +705,8 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 			json.Unmarshal(body, &shape)
 		}
 	}
-	next := vaultFileJSON{Revision: cur.Revision + 1, Document: body, RemovedKeys: removedKeys(cur, body)}
-	b, _ := json.Marshal(next)
-	tmp := s.Vault.path() + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		internalError(w, err)
-		return
-	}
-	if err := os.Rename(tmp, s.Vault.path()); err != nil {
+	next := vaultFileJSON{Revision: cur.Revision + 1, Document: body, RemovedKeys: removedKeys(cur, body), SavedAt: s.Clock.Now().UTC(), SavedBy: k}
+	if err := s.Vault.store(cur, next); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -623,6 +748,105 @@ func (s *Server) vaultSaved(r *http.Request, before, after []byte, revision int)
 			s.Notify.Enqueue(notify.Event{Kind: notify.KindVaultRequest, Device: q.device, KeyID: q.keyID, At: now})
 		}
 	}
+}
+
+// vaultHistory lists the earlier revisions the hub keeps (newest first),
+// without their documents.
+func (s *Server) vaultHistory(w http.ResponseWriter, r *http.Request) {
+	if s.Vault == nil {
+		writeError(w, http.StatusNotImplemented, "the vault isn't available on this hub")
+		return
+	}
+	s.Vault.mu.Lock()
+	cur, err := s.Vault.load()
+	var h vaultHistoryJSON
+	if err == nil {
+		h, err = s.Vault.loadHistory()
+	}
+	s.Vault.mu.Unlock()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := protocol.VaultHistory{Revision: cur.Revision, Revisions: []protocol.VaultRevision{}}
+	for _, f := range h.Revisions {
+		out.Revisions = append(out.Revisions, vaultRevisionInfo(f))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func vaultRevisionInfo(f vaultFileJSON) protocol.VaultRevision {
+	var d struct {
+		Items         []json.RawMessage `json:"items"`
+		Wraps         []json.RawMessage `json:"wraps"`
+		KeyGeneration int               `json:"keyGeneration"`
+	}
+	json.Unmarshal(f.Document, &d)
+	v := protocol.VaultRevision{Revision: f.Revision, Items: len(d.Items), Wraps: len(d.Wraps), KeyGeneration: d.KeyGeneration}
+	if !f.SavedAt.IsZero() {
+		at := f.SavedAt
+		v.SavedAt = &at
+	}
+	if f.SavedBy != "" {
+		by := f.SavedBy
+		v.SavedBy = &by
+	}
+	return v
+}
+
+// vaultRollback makes an earlier revision's document the vault again, as a
+// new revision (If-Match: the current one). The revision it replaces goes
+// to the history, so a rollback can be undone the same way. A device whose
+// wrap the old document has gets its access back: that is the owner's call.
+func (s *Server) vaultRollback(w http.ResponseWriter, r *http.Request) {
+	if s.Vault == nil {
+		writeError(w, http.StatusNotImplemented, "the vault isn't available on this hub")
+		return
+	}
+	base, err := strconv.Atoi(r.Header.Get("If-Match"))
+	if err != nil || base < 1 {
+		writeError(w, http.StatusPreconditionRequired, "If-Match: the current revision of the vault")
+		return
+	}
+	var req protocol.VaultRollbackRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	s.Vault.mu.Lock()
+	defer s.Vault.mu.Unlock()
+	cur, err := s.Vault.load()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if base != cur.Revision {
+		w.Header().Set("ETag", strconv.Itoa(cur.Revision))
+		writeError(w, http.StatusPreconditionFailed, "the vault changed on the hub: reload and try again")
+		return
+	}
+	h, err := s.Vault.loadHistory()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	i := slices.IndexFunc(h.Revisions, func(f vaultFileJSON) bool { return f.Revision == req.Revision })
+	if i < 0 {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("the hub doesn't keep revision %d", req.Revision))
+		return
+	}
+	old := h.Revisions[i]
+	by, _ := principal(r).Device()
+	next := vaultFileJSON{Revision: cur.Revision + 1, Document: old.Document, RemovedKeys: removedKeys(cur, old.Document),
+		SavedAt: s.Clock.Now().UTC(), SavedBy: by}
+	if err := s.Vault.store(cur, next); err != nil {
+		internalError(w, err)
+		return
+	}
+	summary := fmt.Sprintf("vault rolled back to revision %d (now revision %d)", old.Revision, next.Revision)
+	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: principal(r).Actor, Action: "vault.rollback", Targets: []string{}, Summary: &summary})
+	s.vaultSaved(r, cur.Document, next.Document, next.Revision)
+	w.Header().Set("ETag", strconv.Itoa(next.Revision))
+	writeJSON(w, http.StatusOK, map[string]int{"revision": next.Revision})
 }
 
 // vaultEvent records a reveal, copy or use (ssh-agent) of a secret: who, which item, when.

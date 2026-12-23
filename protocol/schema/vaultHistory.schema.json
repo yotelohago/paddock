@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vaultHistory.schema.json",
+  "title": "Earlier vault revisions the hub keeps (GET /api/v1/vault/history, owners only), newest first, without their documents",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "revision",
+    "revisions"
+  ],
+  "properties": {
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "the current revision"
+    },
+    "revisions": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "items",
+          "wraps",
+          "keyGeneration"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "savedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "savedBy": {
+            "type": "string",
+            "description": "admin key id of the device that saved it; absent for the static token or revisions saved before the hub kept this"
+          },
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "wraps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "keyGeneration": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

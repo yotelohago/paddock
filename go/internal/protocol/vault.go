@@ -34,6 +34,34 @@ type VaultFile struct {
 	Restricted bool            `json:"restricted,omitempty"`
 }
 
+// VaultHistory is GET /api/v1/vault/history (owners only): the earlier
+// revisions the hub keeps (newest first, at most 10), without their
+// documents, so an owner can roll back a destructive save.
+type VaultHistory struct {
+	// Revision is the current one.
+	Revision  int             `json:"revision"`
+	Revisions []VaultRevision `json:"revisions"`
+}
+
+// VaultRevision describes one kept revision.
+type VaultRevision struct {
+	Revision int        `json:"revision"`
+	SavedAt  *time.Time `json:"savedAt,omitempty"`
+	// SavedBy: the admin key id that saved it (absent: the static token, or
+	// saved before the hub kept it).
+	SavedBy       *string `json:"savedBy,omitempty"`
+	Items         int     `json:"items"`
+	Wraps         int     `json:"wraps"`
+	KeyGeneration int     `json:"keyGeneration"`
+}
+
+// VaultRollbackRequest is POST /api/v1/vault/rollback (owners only, with
+// If-Match: the current revision): store that kept revision's document
+// again, as a new revision.
+type VaultRollbackRequest struct {
+	Revision int `json:"revision"`
+}
+
 // VaultRecordSigType is the first line of a vault record's signed bytes.
 const VaultRecordSigType = "paddock.vault.record.v1"
 

@@ -317,8 +317,11 @@ func TestVaultRestrictedForDevicesWithoutAccess(t *testing.T) {
 	}
 
 	// Restoring with the recovery key: it adds its own wrap, nothing else.
+	// Its copy is the restricted one plus its wrap; only the wrap is applied
+	// (the recovery wrap it sends isn't).
 	wrap := map[string]any{"kind": "secureEnclave", "keyId": phone.keyID, "deviceName": "Alex's iPhone", "sealed": map[string]string{"box": "W3"}}
-	own := fullVault(mac.keyID, map[string]any{"items": []any{}, "wraps": []any{wrap, map[string]any{"kind": "recovery", "sealed": map[string]string{"box": "REPLACED"}}}})
+	macWrap := map[string]any{"kind": "secureEnclave", "keyId": mac.keyID, "deviceName": "Alex's Mac", "sealed": map[string]string{"box": "W1"}}
+	own := fullVault(mac.keyID, map[string]any{"items": []any{}, "wraps": []any{macWrap, wrap, map[string]any{"kind": "recovery", "sealed": map[string]string{"box": "REPLACED"}}}})
 	if c, _, _ := h.vaultReq("PUT", prPhone.AdminToken, 2, own); c != 200 {
 		t.Fatalf("own wrap: %d", c)
 	}
