@@ -538,6 +538,56 @@
       ],
       "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "error": null
+    },
+    {
+      "name": "leaving must not rename another device",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a",
+          "deviceName": "Alex's Mac"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "deviceName": "iPhone",
+          "role": "viewer"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a",
+          "deviceName": "Unknown device"
+        }
+      ],
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "leaving keeps the other devices' names",
+      "current": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a",
+          "deviceName": "Alex's Mac"
+        },
+        {
+          "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "publicKey": "PK-b",
+          "deviceName": "iPhone",
+          "role": "viewer"
+        }
+      ],
+      "next": [
+        {
+          "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publicKey": "PK-a",
+          "deviceName": "Alex's Mac"
+        }
+      ],
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": null
     }
   ]
 }

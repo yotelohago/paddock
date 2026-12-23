@@ -74,7 +74,8 @@ Hub, agents and apps apply the same rules (`protocol/fixtures/roles/keysets.json
 - a signer whose role manages access (owner) may sign any set that keeps at
   least one owner;
 - any other signer may only remove its own key (leaving a hub): the set
-  trusted now minus that key, nothing else changed;
+  trusted now minus that key, nothing else changed (every other entry keeps
+  its public key, device name and role);
 - a key that has a narrower role becomes owner only by saying `"owner"`, so
   an app too old to know roles can't silently make everyone an owner.
 

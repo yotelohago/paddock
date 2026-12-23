@@ -298,7 +298,9 @@ func CheckKeySetRoles(current, next []AdminKey, signer string) error {
 	return nil
 }
 
-// isOnlySelfRemoval: next is current minus signer, every other entry unchanged.
+// isOnlySelfRemoval: next is current minus signer, every other entry
+// unchanged (public key, device name and role), so a device that leaves
+// can't rename or re-key the others on its way out.
 func isOnlySelfRemoval(current, next []AdminKey, signer string) bool {
 	var want []AdminKey
 	for _, k := range current {
@@ -315,7 +317,7 @@ func isOnlySelfRemoval(current, next []AdminKey, signer string) bool {
 	}
 	for _, k := range want {
 		n, ok := byID[k.KeyID]
-		if !ok || n.PublicKey != k.PublicKey || EffectiveRole(n.Role) != EffectiveRole(k.Role) {
+		if !ok || n.PublicKey != k.PublicKey || n.DeviceName != k.DeviceName || EffectiveRole(n.Role) != EffectiveRole(k.Role) {
 			return false
 		}
 	}

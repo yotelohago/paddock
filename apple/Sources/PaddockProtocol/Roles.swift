@@ -184,7 +184,10 @@ public enum KeySetRules {
         let byId = Dictionary(next.map { ($0.keyId, $0) }, uniquingKeysWith: { a, _ in a })
         return want.allSatisfy { k in
             guard let n = byId[k.keyId] else { return false }
-            return n.publicKey == k.publicKey && AdminRole.effective(n.role) == AdminRole.effective(k.role)
+            // Every other entry unchanged, its name included: a device that
+            // leaves can't rename or re-key the others on its way out.
+            return n.publicKey == k.publicKey && (n.deviceName ?? "") == (k.deviceName ?? "")
+                && AdminRole.effective(n.role) == AdminRole.effective(k.role)
         }
     }
 
