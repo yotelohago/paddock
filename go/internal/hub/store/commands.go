@@ -38,6 +38,8 @@ type AdminToken struct {
 	RevokedAt *time.Time
 	// Scopes: what the hub serves this token, derived from its key's role.
 	Scopes []string
+	// Approved: its key is approved (false: pending approval).
+	Approved bool
 }
 
 type PairParams struct {
@@ -176,9 +178,9 @@ func (s *SQLite) GetAdminToken(ctx context.Context, id string) (AdminToken, erro
 	var t AdminToken
 	var created int64
 	var scopes string
-	err := s.db.QueryRowContext(ctx, `SELECT t.id, t.key_id, t.salt, t.hash, t.created_at, COALESCE(t.revoked_at, k.revoked_at), t.scopes
+	err := s.db.QueryRowContext(ctx, `SELECT t.id, t.key_id, t.salt, t.hash, t.created_at, COALESCE(t.revoked_at, k.revoked_at), t.scopes, k.approved
 		FROM admin_tokens t JOIN admin_keys k ON k.key_id = t.key_id WHERE t.id = ?`, id).
-		Scan(&t.ID, &t.KeyID, &t.Salt, &t.Hash, &created, nt{&t.RevokedAt}, &scopes)
+		Scan(&t.ID, &t.KeyID, &t.Salt, &t.Hash, &created, nt{&t.RevokedAt}, &scopes, &t.Approved)
 	t.Scopes = protocol.ParseScopes(scopes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound

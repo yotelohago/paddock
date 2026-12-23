@@ -90,6 +90,10 @@ type Principal struct {
 	// Scopes the hub serves this caller, derived from its key's role in the
 	// latest signed key set (never from anything the caller sends).
 	Scopes []string
+	// Pending: a paired device waiting for approval. It may only see what
+	// its waiting screen needs (its own status and the hub's id) and
+	// decline itself; every other admin endpoint refuses it.
+	Pending bool
 }
 
 // Has reports whether the caller has scope.
@@ -161,7 +165,7 @@ func (a *Tokens) Principal(r *http.Request) (Principal, bool) {
 	if err != nil || tok.RevokedAt != nil || !Verify(tok.TokenRecord, secret) {
 		return Principal{}, false
 	}
-	return Principal{Actor: fmt.Sprintf("admin key %s", tok.KeyID[:min(8, len(tok.KeyID))]), KeyID: tok.KeyID, Scopes: tok.Scopes}, true
+	return Principal{Actor: fmt.Sprintf("admin key %s", tok.KeyID[:min(8, len(tok.KeyID))]), KeyID: tok.KeyID, Scopes: tok.Scopes, Pending: !tok.Approved}, true
 }
 
 // crockford excludes I, L, O, U so codes are easy to read aloud and type.

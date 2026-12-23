@@ -255,6 +255,15 @@ public struct HubInfo: Codable, Sendable, Hashable {
     public var lastUpgradeCopyAt: Date?
     /// The /mcp endpoint is on (PADDOCK_MCP=on; nil on older hubs).
     public var mcpEnabled: Bool?
+    /// The caller's own access (SPEC §34.2; nil on older hubs): its key,
+    /// its role and scopes, and "pending" while it waits for approval (then
+    /// only hubId, fingerprint, adminKeyId, scopes [], status and roleHint
+    /// are sent) or "approved".
+    public var adminKeyId: String?
+    public var role: String?
+    public var scopes: [String]?
+    public var status: String?
+    public var roleHint: String?
 }
 
 /// The hub's node on the user's tailnet (GET /api/v1/tailscale).

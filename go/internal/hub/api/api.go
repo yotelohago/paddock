@@ -112,7 +112,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/v1/enrollment-tokens", s.admin(protocol.ScopeManageHub, s.createEnrollmentToken))
 	mux.Handle("GET /api/v1/enrollment-tokens", s.admin(protocol.ScopeManageHub, s.listEnrollmentTokens))
 	mux.Handle("DELETE /api/v1/enrollment-tokens/{id}", s.admin(protocol.ScopeManageHub, s.revokeEnrollmentToken))
-	mux.Handle("GET /api/v1/events", s.admin("", s.events))
+	mux.Handle("GET /api/v1/events", s.waiting(s.events))
 	mux.Handle("POST /api/v1/commands", s.admin("", s.createCommands))
 	mux.Handle("GET /api/v1/commands", s.admin(protocol.ScopeHistory, s.listCommands))
 	mux.Handle("GET /api/v1/commands/{id}", s.admin(protocol.ScopeHistory, s.getCommand))
@@ -120,7 +120,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/v1/audit", s.admin(protocol.ScopeActivity, s.audit))
 	mux.Handle("GET /api/v1/admin-keys", s.admin("", s.adminKeys))
 	mux.Handle("GET /api/v1/settings", s.admin(protocol.ScopeFleet, s.getSettings))
-	mux.Handle("GET /api/v1/hub", s.admin("", s.hubInfo))
+	mux.Handle("GET /api/v1/hub", s.waiting(s.hubInfo))
 	mux.Handle("PUT /api/v1/settings", s.admin(protocol.ScopeManageHub, s.putSettings))
 	mux.Handle("GET /api/v1/tailscale", s.admin(protocol.ScopeFleet, s.tailscaleStatus))
 	mux.Handle("POST /api/v1/tailscale/enable", s.admin(protocol.ScopeManageHub, s.tailscaleEnable))
@@ -145,11 +145,26 @@ func (s *Server) Routes() http.Handler {
 // admin requires an admin token with scope (SPEC §34.2; "" = any admin
 // token: endpoints every device needs, such as its own role, or whose
 // requests are signed and checked against the signer's role).
+// A device waiting for approval is refused everywhere except the routes
+// registered with waiting.
 func (s *Server) admin(scope string, h http.HandlerFunc) http.Handler {
+	return s.adminAuth(scope, false, h)
+}
+
+// waiting: an endpoint a device waiting for approval may use too (its own
+// status in GET /api/v1/hub, declining itself, the events stream that tells
+// it it was approved). Nothing else (SPEC §34.2).
+func (s *Server) waiting(h http.HandlerFunc) http.Handler { return s.adminAuth("", true, h) }
+
+func (s *Server) adminAuth(scope string, pendingOK bool, h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.Admin.Principal(r)
 		if !ok {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if p.Pending && !pendingOK {
+			writeError(w, http.StatusForbidden, "this device is waiting for approval")
 			return
 		}
 		if scope != "" && !p.Has(scope) {
@@ -550,8 +565,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 				}
 				p = np
 			}
-			if sc := EventScope(env.Type); sc != "" && !p.Has(sc) {
-				continue
+			if sc := EventScope(env.Type); (sc != "" && !p.Has(sc)) || p.Pending {
+				continue // a waiting device gets the first adminDevices.changed after its approval
 			}
 			b, _ := json.Marshal(env)
 			wctx, c := context.WithTimeout(ctx, 10*time.Second)
@@ -947,6 +962,22 @@ func (s *Server) agentAdminKeys(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) hubInfo(w http.ResponseWriter, r *http.Request) {
+	// A device waiting for approval sees only what its waiting screen needs:
+	// the hub's id (with its own public key, the verification code's
+	// inputs) and its own status (SPEC §34.2).
+	if p := principal(r); p.Pending {
+		info := map[string]any{"hubId": s.Commands.HubID, "fingerprint": s.Fingerprint, "adminKeys": []protocol.AdminKey{},
+			"adminKeyId": p.KeyID, "scopes": []string{}, "status": protocol.DevicePending}
+		if keys, err := s.Store.ListAdminKeys(r.Context()); err == nil {
+			for _, k := range keys {
+				if k.KeyID == p.KeyID && k.RoleHint != "" {
+					info["roleHint"] = k.RoleHint
+				}
+			}
+		}
+		writeJSON(w, http.StatusOK, info)
+		return
+	}
 	info := map[string]any{"hubId": s.Commands.HubID, "fingerprint": s.Fingerprint, "publicURL": s.PublicURL, "adminKeys": s.Commands.ApprovedKeys(r.Context()),
 		"version": s.Version, "schemaVersion": store.SchemaVersion(), "mcpEnabled": s.MCP != nil}
 	// The caller's own access (SPEC §34.2): its role in the latest signed
@@ -959,6 +990,7 @@ func (s *Server) hubInfo(w http.ResponseWriter, r *http.Request) {
 			for _, k := range keys {
 				if k.KeyID == p.KeyID && k.Approved && k.RevokedAt == nil {
 					info["role"] = protocol.EffectiveRole(k.Role)
+					info["status"] = protocol.DeviceApproved
 				}
 			}
 		}

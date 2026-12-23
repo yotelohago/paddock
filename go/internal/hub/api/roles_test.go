@@ -35,7 +35,9 @@ func TestHubScopesFollowSignedRoles(t *testing.T) {
 		{prVR.AdminToken, "GET", "/api/v1/machines", 403},
 		{prVR.AdminToken, "GET", "/api/v1/audit", 403},
 		{prPending.AdminToken, "GET", "/api/v1/machines", 403},
-		{prPending.AdminToken, "GET", "/api/v1/admin-devices", 200},
+		{prPending.AdminToken, "GET", "/api/v1/admin-devices", 403},
+		{prPending.AdminToken, "GET", "/api/v1/admin-devices/keysets", 403},
+		{prPending.AdminToken, "GET", "/api/v1/admin-keys", 403},
 		{prPending.AdminToken, "GET", "/api/v1/hub", 200},
 		{prOp.AdminToken, "GET", "/api/v1/mcp-tokens", 403},
 		{adminToken, "GET", "/api/v1/enrollment-tokens", 200},
@@ -201,5 +203,43 @@ func TestEventsFilteredByScope(t *testing.T) {
 	nextEvent(t, evs, protocol.TypeVaultChanged, &vc)
 	if EventScope("something.new") != protocol.ScopeManageHub || EventScope(protocol.TypeMachineStatus) != protocol.ScopeFleet {
 		t.Fatal("event scopes")
+	}
+}
+
+// A device waiting for approval sees only its waiting screen's inputs: the
+// hub's id and its own status (no admin devices, key sets, keys or hub
+// details), may decline itself, and on the events stream gets nothing until
+// the adminDevices.changed that approves it.
+func TestPendingDeviceSeesOnlyItsStatus(t *testing.T) {
+	h := newHarness(t)
+	owner, waiting := newSigner(t), newSigner(t)
+	prOwner, prWaiting := h.pair(t, owner, "Alex's Mac"), h.pair(t, waiting, "Alex's iPhone")
+	var info map[string]any
+	if c := h.do("GET", "/api/v1/hub", prWaiting.AdminToken, nil, &info); c != 200 {
+		t.Fatalf("hub info: %d", c)
+	}
+	keys, _ := info["adminKeys"].([]any)
+	if info["hubId"] != testHubID || info["status"] != protocol.DevicePending || info["adminKeyId"] != waiting.keyID ||
+		len(keys) != 0 || info["role"] != nil || info["version"] != nil {
+		t.Fatalf("pending hub info: %v", info)
+	}
+	if c := h.do("POST", "/api/v1/commands", prWaiting.AdminToken, protocol.CommandsRequest{}, nil); c != 403 {
+		t.Fatalf("pending device sends commands: %d", c)
+	}
+	if c := h.do("POST", "/api/v1/admin-devices/keyset", prWaiting.AdminToken, waiting.sign(t, keySet(1, h.clock.Now(), waiting)), nil); c != 403 {
+		t.Fatalf("pending device posts a key set: %d", c)
+	}
+	evs := h.dial("/api/v1/events", prWaiting.AdminToken)
+	defer evs.CloseNow()
+	other := newSigner(t)
+	h.pair(t, other, "Lab Mac") // adminDevices.changed: not for a waiting device
+	h.approve(t, owner, prOwner.AdminToken, member{owner, ""}, member{waiting, protocol.RoleViewer})
+	var d protocol.AdminDevices
+	nextEvent(t, evs, protocol.TypeAdminDevicesChanged, &d)
+	if d.KeySetVersion != 1 {
+		t.Fatalf("the first event a waiting device gets is its approval: %+v", d)
+	}
+	if c := h.do("GET", "/api/v1/hub", prWaiting.AdminToken, nil, &info); c != 200 || info["status"] != protocol.DeviceApproved || info["role"] != protocol.RoleViewer {
+		t.Fatalf("after approval: %d %v", c, info)
 	}
 }

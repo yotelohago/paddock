@@ -60,11 +60,25 @@ refuses it earlier with `403`.
 | `manageHub` | hub settings, alarm rules, notification channels and tokens, LLM tokens, enrollment tokens, machine records, AWS and Tailscale settings, backups |
 | `manageAccess` | decline another device |
 
-Every admin token may read its own hub info (`role`, `scopes`), the admin
-devices and the signed key sets, and send signed requests (commands,
-cancels, key sets, machine secrets), which are checked against the signer's
-role. Events on `/api/v1/events` go only to tokens with their scope
-(`adminDevices.changed` to every device). A pending device has no scopes.
+Every approved device's token may read its own hub info (`role`,
+`scopes`), the admin devices and the signed key sets, and send signed
+requests (commands, cancels, key sets, machine secrets), which are checked
+against the signer's role. Events on `/api/v1/events` go only to tokens with
+their scope (`adminDevices.changed` to every approved device).
+
+A **pending** device's token (paired, not approved) gets `403` everywhere
+except what its waiting screen needs:
+
+- `GET /api/v1/hub`, reduced to `{ "hubId", "fingerprint", "adminKeys": [],
+  "adminKeyId", "scopes": [], "status": "pending", "roleHint"? }` (approved
+  devices get `"status": "approved"` with their `role`);
+- `POST /api/v1/admin-devices/{its own keyId}/decline` (leaving);
+- `GET /api/v1/events`, which sends it nothing until the
+  `adminDevices.changed` that approves it (and closes when it is declined).
+
+So the app shows "Waiting for approval" from `status`, and its verification
+code from `hubId` and its own public key; it doesn't see the other devices,
+the key sets or `GET /api/v1/admin-keys` until it is approved.
 
 ## Key set rules
 
@@ -122,7 +136,7 @@ code gets it back in `pairResponse.roleHint` (to show "Expected role:
 Viewer" while it waits), and pending devices list it as `roleHint` so the
 approver's role picker can start from it. It grants nothing: the role is
 whatever the approver signs into the key set. A pending device has no scopes
-and sees nothing (no fleet, alarms, vault or vault requests).
+and sees nothing but its own status (see Hub scopes).
 
 Every pending device has a **verification code**: SHA-256 over
 `"paddock.verify.v1\n" + hubId + "\n" + the public key in DER`

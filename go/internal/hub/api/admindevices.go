@@ -26,7 +26,7 @@ import (
 func (s *Server) adminDeviceRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/admin-devices", s.admin("", s.listAdminDevices))
 	mux.Handle("POST /api/v1/admin-devices/keyset", s.admin("", s.postKeySet))
-	mux.Handle("POST /api/v1/admin-devices/{keyId}/decline", s.admin("", s.declineAdminDevice))
+	mux.Handle("POST /api/v1/admin-devices/{keyId}/decline", s.waiting(s.declineAdminDevice)) // a waiting device may decline itself
 	mux.Handle("GET /api/v1/admin-devices/keysets", s.admin("", s.listKeySets))
 	// Only a device that manages access (an owner) may let another one pair
 	// (SPEC §34.2); `paddock hub pairing-code` on the hub's machine still can.
