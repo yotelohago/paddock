@@ -57,7 +57,7 @@ func (s *Server) createPairingCode(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	summary := "pairing code"
 	if req.Role != "" {
 		summary += " (role hint " + req.Role + ")"
@@ -353,7 +353,7 @@ func (s *Server) declineAdminDevice(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	// Declining someone else needs manage access; a pending device may
 	// always decline itself (leaving a hub before it was approved).
-	if p := principal(r); p.KeyID != id && !p.Has(protocol.ScopeManageAccess) {
+	if self, _ := principal(r).Device(); self != id && !principal(r).Has(protocol.ScopeManageAccess) {
 		writeError(w, http.StatusForbidden, "only an owner can decline another device")
 		return
 	}
@@ -364,7 +364,7 @@ func (s *Server) declineAdminDevice(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	summary := "declined admin Mac " + id[:min(8, len(id))]
 	s.Store.AddAudit(ctx, store.Audit{At: s.Clock.Now(), Actor: actor, Action: "admin.decline", Targets: []string{id}, Summary: &summary})
 	s.publishAdminDevices(ctx)

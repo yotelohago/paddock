@@ -67,7 +67,7 @@ func (s *Server) watchTraffic(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	admin, _ := s.Admin.Authenticate(r)
+	admin := principal(r).Actor
 	writeJSON(w, http.StatusOK, s.Traffic.Watch(admin, req, s.agentlessReason(r)))
 }
 
@@ -85,7 +85,7 @@ func (s *Server) watchLive(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	admin, _ := s.Admin.Authenticate(r)
+	admin := principal(r).Actor
 	writeJSON(w, http.StatusOK, s.Live.Watch(admin, req, s.agentlessReason(r)))
 }
 

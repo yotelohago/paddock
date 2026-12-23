@@ -37,7 +37,7 @@ func (s *Server) putNotify(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	parts := []string{}
 	for _, c := range out.Channels {
 		state := "on"

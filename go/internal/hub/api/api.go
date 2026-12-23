@@ -161,9 +161,18 @@ func (s *Server) waiting(h http.HandlerFunc) http.Handler { return s.adminAuth("
 
 func (s *Server) adminAuth(scope string, pendingOK bool, h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p, ok := s.Admin.Principal(r)
-		if !ok {
+		// Resolved once, here: handlers read principal(r) and never look the
+		// caller up again. A lookup that fails is never the static token.
+		p, err := s.Admin.Resolve(r)
+		switch {
+		case errors.Is(err, auth.ErrUnauthorized):
 			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		case err != nil:
+			internalError(w, err)
+			return
+		case p.Kind == auth.KindNone, p.Kind == auth.KindDevice && p.KeyID == "":
+			internalError(w, errors.New("admin auth returned no identity"))
 			return
 		}
 		if p.Pending && !pendingOK {
@@ -301,7 +310,7 @@ func (s *Server) createEnrollmentToken(w http.ResponseWriter, r *http.Request) {
 	tok, rec := auth.NewToken(auth.PrefixEnrollment)
 	rec.CreatedAt = now
 	exp := now.Add(time.Duration(req.ExpiresInHours) * time.Hour)
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	var by *string
 	if actor != "" {
 		by = &actor
@@ -345,7 +354,7 @@ func (s *Server) revokeEnrollmentToken(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	name := t.ID
 	if t.Label != nil {
 		name = "“" + *t.Label + "” (" + t.ID + ")"
@@ -462,7 +471,7 @@ func (s *Server) mergeMachine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Agents.Disconnect(req.From)
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	summary := "merged " + req.From + " into " + keep
 	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "machines.merge", Targets: []string{keep, req.From}, Summary: &summary})
 	s.Bus.Publish(protocol.TypeMachineRemoved, protocol.MachineRemovedEvent{MachineID: req.From})
@@ -561,8 +570,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if env.Type == protocol.TypeAdminDevicesChanged {
-				np, ok := s.Admin.Principal(r)
-				if !ok {
+				np, err := s.Admin.Resolve(r)
+				if err != nil {
 					conn.Close(websocket.StatusPolicyViolation, "this device is no longer an admin device of this hub")
 					return
 				}
@@ -893,7 +902,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	if before.PublicIPLookup != h.PublicIPLookup {
 		go s.Agents.ResendWatches(context.Background()) // agents start or stop the lookup now
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	b, _ := json.Marshal(h)
 	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "settings.update", Targets: []string{}, Args: b})
 	writeJSON(w, http.StatusOK, h)
@@ -935,7 +944,7 @@ func (s *Server) tailscaleEnable(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "start Tailscale: "+err.Error())
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "tailscale.enable", Targets: []string{}})
 	writeJSON(w, http.StatusOK, s.Tailnet.Status())
 }
@@ -953,7 +962,7 @@ func (s *Server) tailscaleDisable(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "stop Tailscale: "+err.Error())
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	action := "tailscale.disable"
 	if req.SignOut {
 		action = "tailscale.signOut"
@@ -1001,17 +1010,17 @@ func (s *Server) hubInfo(w http.ResponseWriter, r *http.Request) {
 	// key set (absent while pending) and the scopes the hub serves it.
 	p := principal(r)
 	info["scopes"] = p.Scopes
-	if p.KeyID != "" {
-		info["adminKeyId"] = p.KeyID
+	if keyID, ok := p.Device(); ok {
+		info["adminKeyId"] = keyID
 		if keys, err := s.Store.ListAdminKeys(r.Context()); err == nil {
 			for _, k := range keys {
-				if k.KeyID == p.KeyID && k.Approved && k.RevokedAt == nil {
+				if k.KeyID == keyID && k.Approved && k.RevokedAt == nil {
 					info["role"] = protocol.EffectiveRole(k.Role)
 					info["status"] = protocol.DeviceApproved
 				}
 			}
 		}
-	} else {
+	} else if p.Static() {
 		info["role"] = protocol.RoleOwner // the static token is the hub owner's
 	}
 	if s.Vault != nil { // the data directory

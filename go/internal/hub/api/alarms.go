@@ -178,7 +178,7 @@ func (s *Server) alarmAction(w http.ResponseWriter, r *http.Request, action stri
 		writeError(w, http.StatusNotImplemented, "alarms are not available")
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	a, err := fn(req, actor)
 	switch {
 	case errors.Is(err, alarms.ErrNotFiring):
@@ -206,7 +206,7 @@ func (s *Server) alarmEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) auditAlarm(r *http.Request, action string, machineID *string, args any) {
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	targets := []string{}
 	if machineID != nil {
 		targets = append(targets, *machineID)

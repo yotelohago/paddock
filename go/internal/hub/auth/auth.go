@@ -9,11 +9,12 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
-	"github.com/yotelohago/paddock/go/internal/hub/public"
 	"net/http"
 	"strings"
 
+	"github.com/yotelohago/paddock/go/internal/hub/public"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
@@ -77,16 +78,33 @@ func BearerToken(r *http.Request) string {
 
 // Admin authenticates admin API requests.
 type Admin interface {
-	// Authenticate returns the actor name for audit logs.
-	Authenticate(r *http.Request) (actor string, ok bool)
-	// Principal returns who is calling and what the hub serves them.
-	Principal(r *http.Request) (Principal, bool)
+	// Resolve returns who is calling and what the hub serves them:
+	// ErrUnauthorized for no or a bad credential, any other error when the
+	// caller couldn't be looked up (a database error, a cancelled request).
+	// Callers must treat an error as "no one", never as the static token.
+	Resolve(r *http.Request) (Principal, error)
 }
+
+// ErrUnauthorized: no credential, or one the hub doesn't accept.
+var ErrUnauthorized = errors.New("unauthorized")
+
+// Kind is what kind of credential a caller used. There is no default that
+// means "the hub owner": a Principal that wasn't resolved is KindNone.
+type Kind uint8
+
+const (
+	KindNone   Kind = iota // not authenticated (the zero value)
+	KindStatic             // the static PADDOCK_ADMIN_TOKEN: the hub owner's credential
+	KindDevice             // a paired admin device's ad_ token (KeyID is set)
+)
 
 // Principal is an authenticated admin caller (SPEC §34.2).
 type Principal struct {
+	Kind  Kind
 	Actor string // for audit logs
-	KeyID string // the device's admin key ("" for the static token)
+	KeyID string // the device's admin key (KindDevice only)
+	// TokenID: the device's admin token id (KindDevice only).
+	TokenID string
 	// Scopes the hub serves this caller, derived from its key's role in the
 	// latest signed key set (never from anything the caller sends).
 	Scopes []string
@@ -96,8 +114,19 @@ type Principal struct {
 	Pending bool
 }
 
+// Static reports whether the caller used the static admin token.
+func (p Principal) Static() bool { return p.Kind == KindStatic }
+
+// Device returns the caller's admin key id, if it is a paired device.
+func (p Principal) Device() (keyID string, ok bool) {
+	return p.KeyID, p.Kind == KindDevice && p.KeyID != ""
+}
+
 // Has reports whether the caller has scope.
 func (p Principal) Has(scope string) bool {
+	if p.Kind == KindNone {
+		return false
+	}
 	for _, s := range p.Scopes {
 		if s == scope {
 			return true
@@ -113,13 +142,13 @@ func NewStaticAdmin(token string) *StaticAdmin {
 	return &StaticAdmin{sum: sha256.Sum256([]byte(token))}
 }
 
-// Principal: the static token is the hub owner's credential: every scope.
-func (a *StaticAdmin) Principal(r *http.Request) (Principal, bool) {
+// Resolve: the static token is the hub owner's credential: every scope.
+func (a *StaticAdmin) Resolve(r *http.Request) (Principal, error) {
 	actor, ok := a.Authenticate(r)
 	if !ok {
-		return Principal{}, false
+		return Principal{}, ErrUnauthorized
 	}
-	return Principal{Actor: actor, Scopes: protocol.HubScopes}, true
+	return Principal{Kind: KindStatic, Actor: actor, Scopes: protocol.HubScopes}, nil
 }
 
 func (a *StaticAdmin) Authenticate(r *http.Request) (string, bool) {
@@ -143,29 +172,32 @@ type Tokens struct {
 	Static *StaticAdmin // nil when PADDOCK_ADMIN_TOKEN is unset
 }
 
-func (a *Tokens) Authenticate(r *http.Request) (string, bool) {
-	p, ok := a.Principal(r)
-	return p.Actor, ok
-}
-
-func (a *Tokens) Principal(r *http.Request) (Principal, bool) {
+func (a *Tokens) Resolve(r *http.Request) (Principal, error) {
 	// The static token is a development/bootstrap shortcut: never accepted
 	// from the internet (public mode), only from LAN, VPN and tailnet.
 	if a.Static != nil && !public.FromPublic(r) {
-		if p, ok := a.Static.Principal(r); ok {
+		if p, err := a.Static.Resolve(r); err == nil {
 			p.Actor = "static admin token"
-			return p, true
+			return p, nil
 		}
 	}
 	id, secret, ok := ParseToken(PrefixAdmin, BearerToken(r))
 	if !ok {
-		return Principal{}, false
+		return Principal{}, ErrUnauthorized
 	}
 	tok, err := a.Store.GetAdminToken(r.Context(), id)
-	if err != nil || tok.RevokedAt != nil || !Verify(tok.TokenRecord, secret) {
-		return Principal{}, false
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return Principal{}, ErrUnauthorized
+	case err != nil:
+		return Principal{}, fmt.Errorf("admin token: %w", err)
+	case tok.RevokedAt != nil || !Verify(tok.TokenRecord, secret):
+		return Principal{}, ErrUnauthorized
+	case tok.KeyID == "":
+		return Principal{}, errors.New("admin token: no admin key")
 	}
-	return Principal{Actor: fmt.Sprintf("admin key %s", tok.KeyID[:min(8, len(tok.KeyID))]), KeyID: tok.KeyID, Scopes: tok.Scopes, Pending: !tok.Approved}, true
+	return Principal{Kind: KindDevice, Actor: fmt.Sprintf("admin key %s", tok.KeyID[:min(8, len(tok.KeyID))]), KeyID: tok.KeyID,
+		TokenID: tok.ID, Scopes: tok.Scopes, Pending: !tok.Approved}, nil
 }
 
 // crockford excludes I, L, O, U so codes are easy to read aloud and type.

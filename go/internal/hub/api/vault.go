@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yotelohago/paddock/go/internal/hub/auth"
 	"github.com/yotelohago/paddock/go/internal/hub/notify"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/protocol"
@@ -91,7 +90,13 @@ func (s *Server) getVault(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no vault yet")
 		return
 	}
-	if k := principal(r).KeyID; k != "" && !hasVaultAccess(f.Document, k) {
+	// Only the static token reads the stored document as is; a device
+	// needs its own wrap in it, and a caller that is neither gets nothing.
+	k, device, ok := vaultCaller(w, r)
+	if !ok {
+		return
+	}
+	if device && !hasVaultAccess(f.Document, k) {
 		doc, err := restrictedVaultDocument(f.Document)
 		if err != nil {
 			internalError(w, err)
@@ -149,10 +154,25 @@ func openRequests(doc []byte) []vaultRequest {
 	return out
 }
 
+// vaultCaller is who reads or writes the vault: a paired device (its admin
+// key id, device true) or the static admin token (device false), which isn't
+// a device: it is the hub owner's credential and keeps full access, like
+// every other admin endpoint. Anything else is refused (403), so a caller
+// that couldn't be resolved is never treated as the static token.
+func vaultCaller(w http.ResponseWriter, r *http.Request) (keyID string, device, ok bool) {
+	p := principal(r)
+	if p.Static() {
+		return "", false, true
+	}
+	if k, ok := p.Device(); ok {
+		return k, true, true
+	}
+	writeError(w, http.StatusForbidden, "no admin device behind this token")
+	return "", false, false
+}
+
 // hasVaultAccess: the stored document has a Secure Enclave wrap for this
-// device, or none at all (nothing to restrict). The static admin token
-// (keyID "") isn't a device: it is the hub owner's credential and keeps
-// full access, like every other admin endpoint.
+// device, or none at all (nothing to restrict).
 func hasVaultAccess(doc []byte, keyID string) bool {
 	var a vaultAccessShape
 	if json.Unmarshal(doc, &a) != nil {
@@ -453,22 +473,9 @@ func (s *Server) auditNoVaultAccess(r *http.Request, keyID, what string) {
 	}
 	s.Vault.noAccessAudited[keyID] = now
 	s.Vault.auditMu.Unlock()
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	summary := fmt.Sprintf("%s (device admin key %s)", what, short(keyID))
 	s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: actor, Action: "vault.noAccess", Targets: []string{}, Summary: &summary})
-}
-
-// adminKeyID: the admin key id behind a paired device's token ("" for the static token).
-func (s *Server) adminKeyID(r *http.Request) string {
-	id, secret, ok := auth.ParseToken(auth.PrefixAdmin, auth.BearerToken(r))
-	if !ok {
-		return ""
-	}
-	tok, err := s.Store.GetAdminToken(r.Context(), id)
-	if err != nil || tok.RevokedAt != nil || !auth.Verify(tok.TokenRecord, secret) {
-		return ""
-	}
-	return tok.KeyID
 }
 
 func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
@@ -510,8 +517,11 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 	// Roles (SPEC §34.2): only a token with vault-write scope saves the
 	// vault. Clients also verify each item's signature against the writer's
 	// role, so this is the second line, not the only one.
-	p := principal(r)
-	writer := p.Has(protocol.ScopeVaultWrite)
+	k, device, ok := vaultCaller(w, r)
+	if !ok {
+		return
+	}
+	writer := principal(r).Has(protocol.ScopeVaultWrite)
 	if cur.Revision == 0 && !writer {
 		writeError(w, http.StatusForbidden, "this device's role can't write the vault")
 		return
@@ -528,7 +538,7 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 		// recovery key), withdraw its own pending request, or remove its own
 		// wrap (leaving the hub): those changes are applied to the stored
 		// document; nothing else of its copy is.
-		if k := p.KeyID; k != "" && (!writer || !hasVaultAccess(cur.Document, k)) {
+		if device && (!writer || !hasVaultAccess(cur.Document, k)) {
 			var merged []byte
 			var ok bool
 			var err error
@@ -575,7 +585,7 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	action, summary := "vault.update", fmt.Sprintf("vault saved (revision %d, %d items)", next.Revision, len(shape.Items))
 	if withdrawn != "" {
 		action, summary = "vault.request.withdraw", fmt.Sprintf("vault access request withdrawn (device admin key %s, revision %d)", short(withdrawn), next.Revision)
@@ -596,7 +606,7 @@ func (s *Server) vaultSaved(r *http.Request, before, after []byte, revision int)
 	open := openRequests(after)
 	if s.Bus != nil {
 		ev := protocol.VaultChanged{Revision: revision, UpdatedAt: now, Requests: len(open)}
-		if k := s.adminKeyID(r); k != "" {
+		if k, ok := principal(r).Device(); ok {
 			ev.UpdatedBy = &k
 		}
 		s.Bus.Publish(protocol.TypeVaultChanged, ev)
@@ -663,7 +673,7 @@ func (s *Server) vaultEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "action must be reveal, copy, use, removeAccess or changeKey")
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	targets := []string{}
 	if req.MachineID != nil {
 		targets = append(targets, *req.MachineID)

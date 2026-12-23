@@ -63,7 +63,7 @@ func (s *Server) containerLogs(w http.ResponseWriter, r *http.Request) {
 		req.Since = &t
 	} else {
 		// Opening a container's logs is audited (follow-up reads with since aren't).
-		actor, _ := s.Admin.Authenticate(r)
+		actor := principal(r).Actor
 		b, _ := json.Marshal(map[string]string{"engine": req.Engine, "container": req.Container})
 		if err := s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "container.logs",
 			Targets: []string{r.PathValue("id")}, Args: b}); err != nil {

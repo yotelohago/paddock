@@ -72,7 +72,7 @@ func (s *Server) createMCPToken(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	summary := "MCP token “" + t.Name + "” (" + t.ID + "): " + strings.Join(t.Scopes, ", ")
 	if len(t.Redact) > 0 {
 		summary += "; hides " + strings.Join(t.Redact, ", ")
@@ -96,7 +96,7 @@ func (s *Server) revokeMCPToken(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	summary := "MCP token “" + t.Name + "” (" + t.ID + ")"
 	s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: actor, Action: "mcp.token.revoke", Targets: []string{}, Summary: &summary})
 	// Its pending proposals go with it: a revoked token may be a leaked one.
@@ -146,7 +146,7 @@ func (s *Server) rejectProposal(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	p, err := s.Commands.Reject(r.Context(), r.PathValue("id"), actor, strings.TrimSpace(req.Note))
 	if err != nil {
 		cmdError(w, err)

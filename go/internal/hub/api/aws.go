@@ -47,10 +47,7 @@ func (s *Server) putAWSSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	actor := "admin"
-	if id, ok := s.Admin.Authenticate(r); ok {
-		actor = id
-	}
+	actor := principal(r).Actor
 	summary := "off"
 	if v.Enabled {
 		summary = "regions " + strings.Join(v.Regions, ", ")
@@ -82,10 +79,7 @@ func (s *Server) putAWSCredentials(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &v) {
 		return
 	}
-	actor := "admin"
-	if id, ok := s.Admin.Authenticate(r); ok {
-		actor = id
-	}
+	actor := principal(r).Actor
 	prev := s.AWS.Status().HubCredentials
 	if err := s.AWS.SetCredentials(v, actor); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -108,10 +102,7 @@ func (s *Server) deleteAWSCredentials(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	actor := "admin"
-	if id, ok := s.Admin.Authenticate(r); ok {
-		actor = id
-	}
+	actor := principal(r).Actor
 	summary := "removed; back to the hub's environment or instance role"
 	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "aws.credentials", Summary: &summary})
 	writeJSON(w, http.StatusOK, s.AWS.Status())

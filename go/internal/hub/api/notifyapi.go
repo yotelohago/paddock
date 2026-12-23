@@ -217,7 +217,7 @@ func (s *Server) createNotifyToken(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	summary := "notification token “" + t.Name + "” (" + t.ID + ")"
 	s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: actor, Action: "notify.token.create", Targets: []string{}, Summary: &summary})
 	writeJSON(w, http.StatusCreated, protocol.MCPTokenCreated{Token: plain, Info: mcpTokenView(t)})
@@ -238,7 +238,7 @@ func (s *Server) revokeNotifyToken(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	summary := "notification token “" + t.Name + "” (" + t.ID + ")"
 	s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: actor, Action: "notify.token.revoke", Targets: []string{}, Summary: &summary})
 	w.WriteHeader(http.StatusNoContent)
@@ -284,7 +284,7 @@ func (s *Server) testNotification(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	res, status, msg := s.sendNotification(r, req, "", "Test ("+actor+")", actor)
 	if status != 0 {
 		writeError(w, status, msg)

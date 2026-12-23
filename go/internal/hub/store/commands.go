@@ -434,7 +434,11 @@ type Audit struct {
 	Summary *string
 }
 
+// AddAudit writes an audit line. It runs to completion even when ctx is
+// cancelled (a client that hung up after its change was made): what was
+// done must be in the log either way.
 func (s *SQLite) AddAudit(ctx context.Context, a Audit) error {
+	ctx = context.WithoutCancel(ctx)
 	targets, _ := json.Marshal(a.Targets)
 	var args any
 	if len(a.Args) > 0 {

@@ -54,10 +54,14 @@ func TestStaticAdmin(t *testing.T) {
 func TestStaticTokenRefusedOnPublicListener(t *testing.T) {
 	a := &Tokens{Static: NewStaticAdmin("s3cret-s3cret-16")}
 	var lan, pub bool
-	h := public.NewGuard().Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, pub = a.Authenticate(r) }))
+	h := public.NewGuard().Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, err := a.Resolve(r)
+		pub = err == nil
+	}))
 	r := httptest.NewRequest("GET", "/", nil)
 	r.Header.Set("Authorization", "Bearer s3cret-s3cret-16")
-	_, lan = a.Authenticate(r)
+	p, err := a.Resolve(r)
+	lan = err == nil && p.Static()
 	h.ServeHTTP(httptest.NewRecorder(), r)
 	if !lan || pub {
 		t.Fatalf("static token: LAN ok=%v (want true), public ok=%v (want false)", lan, pub)

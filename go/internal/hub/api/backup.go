@@ -49,7 +49,7 @@ func (s *Server) postBackup(w http.ResponseWriter, r *http.Request) {
 		slog.Error("hub backup failed", "err", err)
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	summary := fmt.Sprintf("exported an encrypted hub backup (%d machines)", len(ms))
 	s.Store.AddAudit(ctx, store.Audit{At: now, Actor: actor, Action: "hub.backup", Summary: &summary})
 	slog.Info("hub backup exported", "machines", len(ms))

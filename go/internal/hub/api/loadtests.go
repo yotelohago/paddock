@@ -63,7 +63,7 @@ func (s *Server) startLoadTest(w http.ResponseWriter, r *http.Request) {
 		}
 		machines = append(machines, protocol.LoadTestMachine{ID: id, Name: name})
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	t, err := s.LoadTests.Start(r.Context(), actor, req, machines)
 	if errors.Is(err, loadtest.ErrTooMany) {
 		writeError(w, http.StatusConflict, fmt.Sprintf("%d recordings are already running; stop one first", protocol.MaxRunningLoadTests))
@@ -127,7 +127,7 @@ func (s *Server) stopLoadTest(w http.ResponseWriter, r *http.Request) {
 	} else if !loadTestErr(w, err) {
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	summary := fmt.Sprintf("stopped load test %q", t.Name)
 	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "loadtest.stop", Targets: []string{}, Summary: &summary})
 	writeJSON(w, http.StatusOK, t)
@@ -145,7 +145,7 @@ func (s *Server) deleteLoadTest(w http.ResponseWriter, r *http.Request) {
 	if err := s.LoadTests.Delete(r.Context(), id); !loadTestErr(w, err) {
 		return
 	}
-	actor, _ := s.Admin.Authenticate(r)
+	actor := principal(r).Actor
 	summary := fmt.Sprintf("deleted load test %q", t.Name)
 	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "loadtest.delete", Targets: []string{}, Summary: &summary})
 	w.WriteHeader(http.StatusNoContent)
