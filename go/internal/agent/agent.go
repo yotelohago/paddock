@@ -58,6 +58,8 @@ type Agent struct {
 	services serviceWatch
 	publicIP publicIPLookup // opt-in public IP and location (watch.publicIP)
 	noSleep  *noSleep       // No Sleep session (SPEC §31)
+	// autoRestart: start up after a power failure (SPEC §31, powerSettings).
+	autoRestart *autoRestart
 
 	// Live traffic (SPEC §22): what the hub asked to watch, and where counters come from.
 	traffic    trafficWatch
@@ -123,6 +125,7 @@ func New(cfg Config, paths Paths, p platform.Platform, log *slog.Logger) (*Agent
 		invReq:      make(chan struct{}, 1),
 		hbNow:       make(chan struct{}, 1),
 		noSleep:     newNoSleep(paths),
+		autoRestart: newAutoRestart(),
 		trust:       trust,
 		tails:       map[string][]byte{},
 		replay:      openReplayCache(paths),
@@ -216,6 +219,9 @@ func (a *Agent) recordHeartbeat(ctx context.Context) {
 	cpu, mem, disks, dio := a.metrics(time.Now())
 	thermal := a.thermal()
 	noSleep := a.noSleep.status(ctx, ReadOnly)
+	if noSleep != nil {
+		noSleep.AutoRestart = a.autoRestart.status(ctx, ReadOnly)
+	}
 	_, err = a.Buffer.Add(protocol.TypeHeartbeat, func(seq int64, at time.Time) any {
 		return protocol.Heartbeat{Seq: seq, SampledAt: at, UptimeSec: s.UptimeSec, IdleSeconds: s.IdleSeconds, ConsoleUser: s.ConsoleUser,
 			Load1: s.Load1, Load5: s.Load5, Load15: s.Load15, MemoryPressure: s.MemoryPressure, DiskFreeBytes: s.DiskFreeBytes,

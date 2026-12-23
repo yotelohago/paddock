@@ -61,6 +61,8 @@ func testAgent(t *testing.T, s *signer, consoleUser *string) (*Agent, *power) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Power settings never reach this machine's pmset from a test.
+	a.autoRestart.os = fakeAutoRestartOS("darwin", nil, "", false)
 	p := &power{}
 	a.Hooks = Hooks{
 		PowerAction: func(ctx context.Context, action string) error {

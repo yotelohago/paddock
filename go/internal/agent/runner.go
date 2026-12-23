@@ -336,6 +336,22 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 			r.output(v.CommandID, "stderr", 1, "partly: "+st.Error+"\n")
 		}
 		return ok()
+
+	case protocol.KindPowerSettings:
+		args, err := protocol.ParsePowerSettingsArgs(p.Args)
+		if err != nil {
+			return failed("%v", err)
+		}
+		if err := r.a.autoRestart.set(ctx, args.AutoRestart); err != nil {
+			return failed("%v", err)
+		}
+		signal(r.a.hbNow) // the apps see it now, not at the next heartbeat
+		if args.AutoRestart {
+			r.output(v.CommandID, "stdout", 0, "Starts up automatically after a power failure: on\n")
+		} else {
+			r.output(v.CommandID, "stdout", 0, "Starts up automatically after a power failure: off\n")
+		}
+		return ok()
 	}
 	return cmdResult{status: protocol.CmdFailed, err: protocol.RejectUnsupportedKind + ": " + p.Kind}
 }

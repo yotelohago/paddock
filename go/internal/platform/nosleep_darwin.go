@@ -104,3 +104,6 @@ func HoldAwake(display, _ bool) (AwakeHold, error) {
 	}
 	return h, nil
 }
+
+// InContainer: never on macOS.
+func InContainer() bool { return false }

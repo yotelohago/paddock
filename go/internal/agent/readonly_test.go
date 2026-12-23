@@ -24,3 +24,19 @@ func TestReadOnlyAgentRefusesEveryCommand(t *testing.T) {
 		t.Fatal("inventory doesn't say read-only")
 	}
 }
+
+func TestReadOnlyAgentRefusesPowerSettings(t *testing.T) {
+	p := &fakePmset{capable: true}
+	a := &Agent{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), autoRestart: newAutoRestart()}
+	a.autoRestart.os = fakeAutoRestartOS("darwin", p, "", false)
+	a.handleCommand(protocol.Command{CommandID: "p1"})
+	if r := a.outbox[0].payload.(protocol.CommandRejected); r.Reason != protocol.RejectReadOnly {
+		t.Fatalf("%+v", r)
+	}
+	if st := a.autoRestart.status(t.Context(), ReadOnly); st.Supported || st.Reason != protocol.AutoRestartReadOnly {
+		t.Fatalf("status %+v", st)
+	}
+	if w := p.writes(); len(w) != 0 {
+		t.Fatalf("a read-only agent ran %q", w)
+	}
+}

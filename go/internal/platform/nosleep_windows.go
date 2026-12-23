@@ -83,3 +83,6 @@ func HoldAwake(display, _ bool) (AwakeHold, error) {
 	}
 	return w, nil
 }
+
+// InContainer: not detected on Windows.
+func InContainer() bool { return false }

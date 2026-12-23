@@ -203,6 +203,10 @@ type agent struct {
 	// No Sleep: the last noSleep command's session (faked, nothing held).
 	noSleepMu sync.Mutex
 	noSleep   protocol.NoSleepStatus
+	// autoRestart: start up after a power failure (powerSettings, faked);
+	// nil until set, then what the admin chose.
+	autoRestart *bool
+
 	liveMu    sync.Mutex
 	liveUntil time.Time
 	liveEvery time.Duration
@@ -628,6 +632,14 @@ func (a *agent) echoCommand(ctx context.Context, cmd protocol.Command) {
 	id := cmd.CommandID
 	a.send(ctx, protocol.TypeCommandAccepted, protocol.CommandAccepted{CommandID: id, StartedAt: start.UTC()})
 	sleepCtx(ctx, time.Duration(200+a.rng.IntN(1500))*time.Millisecond)
+	if c.Kind == protocol.KindPowerSettings {
+		args, err := protocol.ParsePowerSettingsArgs(c.Args)
+		if err == nil {
+			err = a.setAutoRestart(args.AutoRestart)
+		}
+		a.finishFake(ctx, id, start, "Power settings updated (fake: nothing changed)\n", err)
+		return
+	}
 	if c.Kind == protocol.KindNoSleep {
 		args, err := protocol.ParseNoSleepArgs(c.Args, time.Now())
 		if err == nil {

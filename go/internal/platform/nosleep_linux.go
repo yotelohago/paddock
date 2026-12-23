@@ -89,3 +89,6 @@ func HoldAwake(display, lid bool) (AwakeHold, error) {
 	}
 	return &linuxHold{f: os.NewFile(uintptr(fd), "paddock-nosleep")}, nil
 }
+
+// InContainer: the agent runs in a container (power is the host's business).
+func InContainer() bool { return inContainer() }
