@@ -18,6 +18,10 @@ A checklist for a locked-down deployment. Each item names the setting.
       `ENROLL_TOKEN`, `HUB_FINGERPRINT`/`HUB_CA`, `ADMIN_KEYS`), or
       `/etc/paddock/enroll.env` before installing the package. The token is
       deleted after use.
+- [ ] **Keep the token out of the process list** on machines other people
+      log in to: `--token-file` or `PADDOCK_ENROLL_TOKEN` rather than
+      `--token`, and `install.sh --values-file` rather than its flags (see
+      [Install](../install.md#keeping-the-token-out-of-the-process-list)).
 
 ## Hub
 

@@ -33,12 +33,15 @@ if ! enrolled && [ -r /etc/paddock/enroll.env ]; then
 		HUB_URL=""
 	fi
 	if [ -n "$HUB_URL" ] && [ -n "$ENROLL_TOKEN" ]; then
-		set -- agent enroll --hub "$HUB_URL" --token "$ENROLL_TOKEN"
+		# The token goes in paddock's environment (readable only by root), not
+		# its arguments (visible to every local user); this package's paddock
+		# reads PADDOCK_ENROLL_TOKEN.
+		set -- agent enroll --hub "$HUB_URL"
 		[ -n "$HUB_FINGERPRINT" ] && set -- "$@" --hub-fingerprint "$HUB_FINGERPRINT"
 		[ -n "$HUB_CA" ] && set -- "$@" --hub-ca "$HUB_CA"
 		[ -n "$ADMIN_KEYS" ] && set -- "$@" --admin-keys "$ADMIN_KEYS"
 		[ -n "$PROXY" ] && set -- "$@" --proxy "$PROXY"
-		if /usr/bin/paddock "$@"; then
+		if PADDOCK_ENROLL_TOKEN="$ENROLL_TOKEN" /usr/bin/paddock "$@"; then
 			rm -f /etc/paddock/enroll.env
 		else
 			echo "paddock: enrollment from /etc/paddock/enroll.env failed; run 'paddock agent enroll' by hand" >&2

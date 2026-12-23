@@ -70,6 +70,36 @@ when the installer exits, whatever the outcome.
 sudo sh install.sh --file paddock_X.Y.Z_amd64.deb --values-file /run/user/1000/paddock-enroll.env
 ```
 
+#### Keeping the token out of the process list
+
+A command's arguments are visible to every local user (`ps`,
+`/proc/*/cmdline`); its environment is readable only by its owner and root.
+So `paddock agent enroll` and `paddock agent service install` (macOS) take
+the token three ways, and refuse more than one at a time:
+
+- `PADDOCK_ENROLL_TOKEN` in the environment. `install.sh` and the deb, rpm
+  and apk packages (enrolling from `/etc/paddock/enroll.env`) pass it this
+  way. paddock removes it from its own environment once read, so programs
+  it starts don't inherit it.
+- `--token-file PATH`, a file holding only the token, for enrolling by hand
+  (Linux and macOS). Like `--values-file`, it must be a regular file (not a
+  symbolic link), mode `0600`, owned by root or the user who ran
+  `sudo`/`pkexec`. paddock doesn't delete it: remove it afterwards.
+- `--token T`, as before. Still works, but the token is visible while
+  enrollment runs.
+
+```sh
+sudo paddock agent enroll --hub https://hub.example:8080 --token-file ./enroll-token \
+  --hub-fingerprint 0ffdb443… --admin-keys 42e85a6e…
+```
+
+`install.sh` asks the binary it installs whether it knows
+`PADDOCK_ENROLL_TOKEN` (`paddock agent enroll --help`), and passes `--token`
+to older releases (`--version` with a release before this option). The
+one-line install above still has the token in `sh`'s own arguments; use
+`--values-file` when that matters. `sudo PADDOCK_ENROLL_TOKEN=… paddock …`
+puts it in `sudo`'s arguments, so use `--token-file` there.
+
 GitHub's `releases/latest` link skips pre-releases, so while only betas are
 published it returns 404. Use the release's own link instead, for example
 `https://github.com/yotelohago/paddock/releases/download/v0.3.0-beta.1/install.sh`
@@ -178,7 +208,11 @@ restarts on failure) and enrolls; the token is not written to MSI logs. A
 wrong token fails the install and rolls it back. Without the properties it
 installs the service, which starts after `paddock agent enroll …` and
 `sc start Paddock`. Upgrades keep enrollment; uninstall keeps
-`%ProgramData%\Paddock`.
+`%ProgramData%\Paddock`. The MSI still runs `paddock.exe agent enroll` (as
+LocalSystem, for a few seconds) with the token in its command line: its
+custom action can't set an environment variable for the program. Enrolling by
+hand, set `$env:PADDOCK_ENROLL_TOKEN` instead of passing `--token`
+(`--token-file` is Linux and macOS only).
 
 Without the MSI: from the release zip, in an Administrator PowerShell:
 

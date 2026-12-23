@@ -82,3 +82,107 @@ func TestInstallShValuesFile(t *testing.T) {
 		})
 	}
 }
+
+// install.sh hands the token to paddock in its environment when the binary
+// supports PADDOCK_ENROLL_TOKEN (it says so in `agent enroll --help`), and as
+// --token to older ones. The helpers are cut out of install.sh and run with
+// fake paddock binaries that record their arguments and environment.
+func TestInstallShTokenNotInArgv(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("install.sh is for Linux and macOS")
+	}
+	src, err := os.ReadFile("../../../install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const begin, end = "# --- token helpers", "# --- end of token helpers"
+	i, j := strings.Index(string(src), begin), strings.Index(string(src), end)
+	if i < 0 || j < i {
+		t.Fatal("install.sh lost its token helper markers")
+	}
+	helpers := string(src[i:j])
+
+	dir := t.TempDir()
+	// newHelp: what `agent enroll --help` prints (stderr, exit 2 like Go's flag).
+	fake := func(name, help string) string {
+		p := filepath.Join(dir, name)
+		body := "#!/bin/sh\n" +
+			"for a in \"$@\"; do case \"$a\" in -h|--help|-help) printf '%s\\n' '" + help + "' >&2; exit 2 ;; esac; done\n" +
+			"printf '%s\\n' \"$@\" > \"$0.argv\"\n" +
+			"printf '%s' \"${PADDOCK_ENROLL_TOKEN-unset}\" > \"$0.env\"\n"
+		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	newBin := fake("paddock-new", "  -token-file string\n    \tor set PADDOCK_ENROLL_TOKEN in the environment")
+	oldBin := fake("paddock-old", "  -token string\n    \tenrollment token (et_…)")
+
+	run := func(t *testing.T, script string) {
+		t.Helper()
+		full := "set -eu\nHUB=https://192.0.2.10:8080 TOKEN=" + testToken + " FP=0ffdb443 CA= KEYS=42e85a6e PROXY=\n" +
+			helpers + "\n" + script +
+			"\n[ -z \"${PADDOCK_ENROLL_TOKEN+set}\" ] || { echo 'token left in the shell environment'; exit 1; }\n"
+		sh := filepath.Join(dir, "run.sh")
+		if err := os.WriteFile(sh, []byte(full), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", sh)
+		for _, kv := range os.Environ() { // not inherited from the test's environment
+			if !strings.HasPrefix(kv, enrollTokenEnv+"=") {
+				cmd.Env = append(cmd.Env, kv)
+			}
+		}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("helpers failed: %v: %s", err, out)
+		}
+	}
+	read := func(p string) string {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	t.Run("new binary: environment", func(t *testing.T) {
+		run(t, "enroll_now "+newBin)
+		argv := read(newBin + ".argv")
+		if strings.Contains(argv, testToken) || strings.Contains(argv, "--token") {
+			t.Fatalf("token in argv: %s", argv)
+		}
+		if want := "agent\nenroll\n--hub\nhttps://192.0.2.10:8080\n--hub-fingerprint\n0ffdb443\n--admin-keys\n42e85a6e\n"; argv != want {
+			t.Fatalf("argv = %q, want %q", argv, want)
+		}
+		if env := read(newBin + ".env"); env != testToken {
+			t.Fatalf("PADDOCK_ENROLL_TOKEN = %q", env)
+		}
+	})
+	t.Run("old binary: --token", func(t *testing.T) {
+		run(t, "enroll_now "+oldBin)
+		argv := read(oldBin + ".argv")
+		if !strings.HasSuffix(argv, "--token\n"+testToken+"\n") {
+			t.Fatalf("old binary didn't get --token: %q", argv)
+		}
+		if env := read(oldBin + ".env"); env != "unset" {
+			t.Fatalf("old binary got PADDOCK_ENROLL_TOKEN = %q", env)
+		}
+	})
+	t.Run("macOS service install", func(t *testing.T) {
+		run(t, "with_token "+newBin+" agent service install --hub \"$HUB\" --replace")
+		argv := read(newBin + ".argv")
+		if strings.Contains(argv, testToken) || argv != "agent\nservice\ninstall\n--hub\nhttps://192.0.2.10:8080\n--replace\n" {
+			t.Fatalf("argv = %q", argv)
+		}
+		if env := read(newBin + ".env"); env != testToken {
+			t.Fatalf("PADDOCK_ENROLL_TOKEN = %q", env)
+		}
+	})
+	t.Run("no hub: no enrollment", func(t *testing.T) {
+		os.Remove(newBin + ".argv")
+		run(t, "HUB=\nenroll_now "+newBin)
+		if _, err := os.Stat(newBin + ".argv"); err == nil {
+			t.Fatal("enroll_now ran paddock without --hub")
+		}
+	})
+}

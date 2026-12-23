@@ -189,15 +189,32 @@ write_enroll_env() {
 	} > /etc/paddock/enroll.env
 }
 
+# --- token helpers (go/cmd/paddock/installsh_test.go runs these with fake paddocks)
+# The token is handed to paddock in its environment, which only root can read,
+# rather than in its arguments, which every local user can see (ps,
+# /proc/*/cmdline). Releases older than this option only take --token: they
+# don't mention PADDOCK_ENROLL_TOKEN in their help, and get --token as before.
+token_from_env() { # paddock binary
+	"$1" agent enroll --help 2>&1 | grep -q PADDOCK_ENROLL_TOKEN
+}
+with_token() { # paddock binary, arguments…: runs it with the token
+	if token_from_env "$1"; then
+		PADDOCK_ENROLL_TOKEN="$TOKEN" "$@"
+	else
+		"$@" --token "$TOKEN"
+	fi
+}
+
 enroll_now() { # paddock binary
 	[ -n "$HUB" ] || return 0
-	set -- "$1" agent enroll --hub "$HUB" --token "$TOKEN"
+	set -- "$1" agent enroll --hub "$HUB"
 	if [ -n "$FP" ]; then set -- "$@" --hub-fingerprint "$FP"; fi
 	if [ -n "$CA" ]; then set -- "$@" --hub-ca "$CA"; fi
 	if [ -n "$KEYS" ]; then set -- "$@" --admin-keys "$KEYS"; fi
 	if [ -n "$PROXY" ]; then set -- "$@" --proxy "$PROXY"; fi
-	"$@"
+	with_token "$@"
 }
+# --- end of token helpers
 
 # No service manager running (a container): systemd isn't PID 1 and OpenRC
 # didn't boot this system.
@@ -278,12 +295,12 @@ Darwin)
 	# Copies the binary to /Library/Application Support/Paddock/bin, writes the
 	# LaunchDaemon, enrolls (when --hub is given) and starts the agent.
 	set -- "$TMP/paddock" agent service install
-	if [ -n "$HUB" ]; then set -- "$@" --hub "$HUB" --token "$TOKEN"; fi
+	if [ -n "$HUB" ]; then set -- "$@" --hub "$HUB"; fi
 	if [ -n "$FP" ]; then set -- "$@" --hub-fingerprint "$FP"; fi
 	if [ -n "$CA" ]; then set -- "$@" --hub-ca "$CA"; fi
 	if [ -n "$KEYS" ]; then set -- "$@" --admin-keys "$KEYS"; fi
 	if [ -n "$REPLACE" ]; then set -- "$@" --replace; fi
-	"$@"
+	if [ -n "$HUB" ]; then with_token "$@"; else "$@"; fi
 	;;
 	*) die "unsupported OS $OS (Windows: use the MSI or 'paddock.exe agent service install')" ;;
 esac
