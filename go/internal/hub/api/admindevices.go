@@ -200,8 +200,11 @@ func (s *Server) listAdminDevices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, d)
 }
 
-// publishAdminDevices tells admin apps the list changed (a Mac paired, was approved or removed).
+// publishAdminDevices tells admin apps the list changed (a Mac paired, was
+// approved or removed), and makes every open event socket check its token
+// again, even if the event can't be built: a removed device's stream ends.
 func (s *Server) publishAdminDevices(ctx context.Context) {
+	s.recheckSockets()
 	if d, err := s.adminDevices(ctx); err == nil {
 		s.Bus.Publish(protocol.TypeAdminDevicesChanged, d)
 	}

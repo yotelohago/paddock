@@ -92,6 +92,15 @@ type Server struct {
 	pairMu       sync.Mutex
 	pairFailures []time.Time // for rate limiting POST /pair
 
+	// Open admin event sockets, so a change to admin devices (a key set,
+	// a decline, a device pairing again) checks every one of them again at
+	// once. EventsRecheck is how often each checks itself anyway, for
+	// changes made outside this process (`paddock hub admins reset`);
+	// 0 = 30 s.
+	socketsMu     sync.Mutex
+	sockets       map[chan struct{}]struct{}
+	EventsRecheck time.Duration
+
 	notifyLimit notifyLimiter // POST /api/v1/notify, per token
 }
 
@@ -555,27 +564,50 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	// Roles (SPEC §34.2): each event goes only to callers with its scope.
 	// The caller's scopes are read again whenever the admin devices change
 	// (a new role, or this device removed: then the stream ends).
+	// They are also read again when the hub changes admin devices, and
+	// every EventsRecheck: a token that no longer resolves (revoked,
+	// declined, removed) closes the stream.
 	p := principal(r)
 	ch, cancel := s.Bus.Subscribe(1024)
 	defer cancel()
+	recheck := s.addSocket()
+	defer s.removeSocket(recheck)
 	ping := time.NewTicker(30 * time.Second)
 	defer ping.Stop()
+	every := s.EventsRecheck
+	if every <= 0 {
+		every = 30 * time.Second
+	}
+	again := time.NewTicker(every)
+	defer again.Stop()
+	refresh := func() bool {
+		np, err := s.Admin.Resolve(r.WithContext(ctx))
+		if err != nil {
+			conn.Close(websocket.StatusPolicyViolation, "this device is no longer an admin device of this hub")
+			return false
+		}
+		p = np
+		return true
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-recheck:
+			if !refresh() {
+				return
+			}
+		case <-again.C:
+			if !refresh() {
+				return
+			}
 		case env, ok := <-ch:
 			if !ok {
 				conn.Close(websocket.StatusTryAgainLater, "too slow")
 				return
 			}
-			if env.Type == protocol.TypeAdminDevicesChanged {
-				np, err := s.Admin.Resolve(r)
-				if err != nil {
-					conn.Close(websocket.StatusPolicyViolation, "this device is no longer an admin device of this hub")
-					return
-				}
-				p = np
+			if env.Type == protocol.TypeAdminDevicesChanged && !refresh() {
+				return
 			}
 			if sc := EventScope(env.Type); (sc != "" && !p.Has(sc)) || p.Pending {
 				continue // a waiting device gets the first adminDevices.changed after its approval
@@ -594,6 +626,36 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return
 			}
+		}
+	}
+}
+
+func (s *Server) addSocket() chan struct{} {
+	c := make(chan struct{}, 1)
+	s.socketsMu.Lock()
+	defer s.socketsMu.Unlock()
+	if s.sockets == nil {
+		s.sockets = map[chan struct{}]struct{}{}
+	}
+	s.sockets[c] = struct{}{}
+	return c
+}
+
+func (s *Server) removeSocket(c chan struct{}) {
+	s.socketsMu.Lock()
+	delete(s.sockets, c)
+	s.socketsMu.Unlock()
+}
+
+// recheckSockets makes every open admin event socket resolve its token
+// again now (after admin devices changed), without blocking.
+func (s *Server) recheckSockets() {
+	s.socketsMu.Lock()
+	defer s.socketsMu.Unlock()
+	for c := range s.sockets {
+		select {
+		case c <- struct{}{}:
+		default: // one is already pending
 		}
 	}
 }
