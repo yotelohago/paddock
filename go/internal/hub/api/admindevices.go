@@ -120,11 +120,24 @@ func (s *Server) listKeySets(w http.ResponseWriter, r *http.Request) {
 }
 
 // currentKeys is the key set trusted now: the latest signed set's keys, or
-// (before any) the approved keys, which are owners.
+// (before any) the approved keys, which are owners. After `paddock hub
+// admins reset` (approved keys marked reset_at, until the next signed set)
+// it is the approved keys with their roles (the reset ones are owners): the
+// last signed set may not contain any kept key, and the hub's owner chose
+// them. Nothing else makes the hub check against anything but signed sets.
 func (s *Server) currentKeys(ctx context.Context) ([]protocol.AdminKey, error) {
 	_, signed, err := s.Store.CurrentKeySet(ctx)
 	if err != nil {
 		return nil, err
+	}
+	rows, err := s.Store.ListAdminKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range rows {
+		if k.Approved && k.RevokedAt == nil && k.ResetAt != nil {
+			return s.Commands.ApprovedKeys(ctx), nil
+		}
 	}
 	if signed != nil {
 		if p, err := keySetPayload(*signed); err == nil {

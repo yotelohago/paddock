@@ -203,10 +203,9 @@ func TestMigrationSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pretend the database is one migration behind (undo the newest,
-	// migration 17), then reopen: it's copied first.
+	// migration 18), then reopen: it's copied first.
 	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
-	for _, q := range []string{`ALTER TABLE admin_keys DROP COLUMN role`, `ALTER TABLE admin_keys DROP COLUMN role_hint`,
-		`ALTER TABLE admin_tokens DROP COLUMN scopes`, `ALTER TABLE pairing_codes DROP COLUMN role`} {
+	for _, q := range []string{`ALTER TABLE admin_keys DROP COLUMN reset_at`} {
 		if _, err := s.db.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)
 		}
@@ -348,7 +347,7 @@ func TestMigration17FromV16(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)`); err != nil {
 		t.Fatal(err)
 	}
-	if len(migrations) != 17 {
+	if len(migrations) < 17 {
 		t.Fatalf("this test is for migration 17; there are %d", len(migrations))
 	}
 	for i, m := range migrations[:16] {

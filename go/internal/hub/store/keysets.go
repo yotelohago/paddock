@@ -73,6 +73,10 @@ func (s *SQLite) ApplyKeySet(ctx context.Context, version int, sg protocol.Signe
 	if err := revokeTokensOfRevokedKeysTx(ctx, tx, now); err != nil {
 		return err
 	}
+	// A signed set ends a recovery reset (see ResetAdminKeys).
+	if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET reset_at = NULL WHERE reset_at IS NOT NULL`); err != nil {
+		return err
+	}
 	if err := setRolesTx(ctx, tx, roles); err != nil {
 		return err
 	}
@@ -202,7 +206,16 @@ func (s *SQLite) ResetAdminKeys(ctx context.Context, keep []string, now time.Tim
 		return err
 	}
 	// The hub's owner recovers it: the kept keys are owners of the hub's
-	// own data. Agents still decide for themselves (trust reset).
+	// own data, and until the next signed set the hub checks key sets
+	// against them (reset_at) rather than the last signed set, which may
+	// not contain any of them. Agents still decide for themselves (trust
+	// reset).
+	if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET reset_at = NULL`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET reset_at = ? WHERE key_id IN (`+ph+`)`, append([]any{ms(now)}, args...)...); err != nil {
+		return err
+	}
 	roles := map[string]string{}
 	for _, k := range keep {
 		roles[k] = protocol.RoleOwner

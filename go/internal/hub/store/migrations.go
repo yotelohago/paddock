@@ -461,4 +461,12 @@ UPDATE admin_keys SET role = 'owner' WHERE approved = 1 AND revoked_at IS NULL;
 UPDATE admin_tokens SET scopes = 'fleet,alarms,history,activity,vaultBlob,vaultWrite,operate,manageHub,manageAccess'
 	WHERE revoked_at IS NULL AND key_id IN (SELECT key_id FROM admin_keys WHERE role = 'owner');
 `,
+	// 18: recovery resets (SPEC §34.2). When `paddock hub admins reset` keeps
+	// a key, admin_keys.reset_at records it until the next signed key set:
+	// meanwhile the hub checks key sets against the approved keys (the reset
+	// ones, owners) rather than the last signed set, which no kept key may be
+	// in. Additive; NULL everywhere = no reset pending.
+	`
+ALTER TABLE admin_keys ADD COLUMN reset_at INTEGER;
+`,
 }

@@ -287,3 +287,47 @@ func TestRepairedKeyKeepsOldTokensRevoked(t *testing.T) {
 		}
 	}
 }
+
+// After `paddock hub admins reset`, the kept key isn't in the last signed
+// set (only A and B are), yet it must be able to sign the next one: the hub
+// checks key sets against the reset keys until a signed set ends the reset.
+func TestKeySetAfterResetAccepted(t *testing.T) {
+	h := newHarness(t)
+	a, b, c := newSigner(t), newSigner(t), newSigner(t)
+	prA := h.pair(t, a, "Air")
+	h.pair(t, b, "Mini")
+	h.approve(t, a, prA.AdminToken, member{a, ""}, member{b, protocol.RoleViewer})
+	prC := h.pair(t, c, "New Mac")
+	if code := h.postKeySet(t, c, prC.AdminToken, member{c, ""}); code != 403 {
+		t.Fatalf("a pending key signs a set before any reset: %d", code)
+	}
+	ctx := context.Background()
+	if err := h.st.ResetAdminKeys(ctx, []string{c.keyID}, h.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.api.SyncRoles(ctx); err != nil { // the hub restarts after a reset
+		t.Fatal(err)
+	}
+	var info map[string]any
+	if code := h.do("GET", "/api/v1/hub", prC.AdminToken, nil, &info); code != 200 || info["role"] != protocol.RoleOwner {
+		t.Fatalf("reset key's role: %d %v", code, info["role"])
+	}
+	if code := h.postKeySet(t, c, prC.AdminToken, member{c, ""}, member{b, protocol.RoleViewer}); code != 400 {
+		t.Fatalf("a set with a removed key: %d", code) // b was revoked by the reset
+	}
+	var d protocol.AdminDevices
+	p := keySet(2, h.clock.Now(), c)
+	if code := h.do("POST", "/api/v1/admin-devices/keyset", prC.AdminToken, c.sign(t, p), &d); code != 200 || d.KeySetVersion != 2 {
+		t.Fatalf("v2 signed by the reset key: %d %+v", code, d)
+	}
+	// The signed set ends the reset: from now on only signed sets count.
+	rows, _ := h.st.ListAdminKeys(ctx)
+	for _, k := range rows {
+		if k.ResetAt != nil {
+			t.Fatalf("%s still marked reset", k.DeviceName)
+		}
+	}
+	if code := h.postKeySet(t, b, prC.AdminToken, member{b, ""}); code != 403 {
+		t.Fatalf("a set signed by a key the reset removed: %d", code)
+	}
+}

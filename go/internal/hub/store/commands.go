@@ -26,6 +26,10 @@ type AdminKey struct {
 	// RoleHint: the role its pairing code was made for ("" none). Kept
 	// while pending, for the approver; never a grant.
 	RoleHint string
+	// ResetAt: kept by `paddock hub admins reset` and not yet in a signed
+	// key set (nil otherwise). While any approved key has it, the hub checks
+	// key sets against the approved keys rather than the last signed set.
+	ResetAt *time.Time
 }
 
 type AdminToken struct {
@@ -150,7 +154,7 @@ func (s *SQLite) Pair(ctx context.Context, p PairParams) (approved bool, roleHin
 }
 
 func (s *SQLite) ListAdminKeys(ctx context.Context) ([]AdminKey, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT key_id, public_key, device_name, approved, created_at, revoked_at, COALESCE(role, ''), COALESCE(role_hint, '') FROM admin_keys ORDER BY created_at`)
+	rows, err := s.db.QueryContext(ctx, `SELECT key_id, public_key, device_name, approved, created_at, revoked_at, COALESCE(role, ''), COALESCE(role_hint, ''), reset_at FROM admin_keys ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +163,7 @@ func (s *SQLite) ListAdminKeys(ctx context.Context) ([]AdminKey, error) {
 	for rows.Next() {
 		var k AdminKey
 		var created int64
-		if err := rows.Scan(&k.KeyID, &k.PublicKey, &k.DeviceName, &k.Approved, &created, nt{&k.RevokedAt}, &k.Role, &k.RoleHint); err != nil {
+		if err := rows.Scan(&k.KeyID, &k.PublicKey, &k.DeviceName, &k.Approved, &created, nt{&k.RevokedAt}, &k.Role, &k.RoleHint, nt{&k.ResetAt}); err != nil {
 			return nil, err
 		}
 		k.CreatedAt = time.UnixMilli(created).UTC()

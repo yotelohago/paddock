@@ -112,3 +112,14 @@ owner checks all four groups match. If they differ, the hub (or something
 between) swapped the key: decline. The hub also returns `verificationCode` for pending
 devices, but apps compute it from `publicKey` themselves: a hub that swapped
 the key could just as well send the real device's code.
+
+## Recovery
+
+`paddock hub admins reset --approve KEYID` (on the hub's machine) makes the
+given paired keys the only approved ones, as owners, and marks them
+(`admin_keys.reset_at`, migration 18) until the next signed key set: until
+then the hub checks a new set against those keys rather than the last
+signed set, which may not contain any of them, so the kept device can sign
+the next version. Nothing else makes the hub check against anything but the
+signed sets. Each machine still needs `paddock agent trust reset
+--admin-keys KEYID` (as root): the hub can't make an agent trust a key.
