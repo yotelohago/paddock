@@ -448,9 +448,14 @@ ALTER TABLE metric_hours ADD COLUMN io_write_ops REAL NOT NULL DEFAULT 0;
 	// removed), and each admin token's hub scopes, derived from that role
 	// (comma-separated; '' = none). Additive. Keys approved before roles are
 	// owners, so nothing changes until roles are assigned; the hub derives
-	// both again from the latest signed set at every start.
+	// both again from the latest signed set at every start. A pairing code
+	// may carry a role hint (pairing_codes.role), which a device paired with
+	// it keeps while it waits (admin_keys.role_hint): shown to the approver,
+	// never a grant.
 	`
 ALTER TABLE admin_keys ADD COLUMN role TEXT;
+ALTER TABLE admin_keys ADD COLUMN role_hint TEXT;
+ALTER TABLE pairing_codes ADD COLUMN role TEXT;
 ALTER TABLE admin_tokens ADD COLUMN scopes TEXT NOT NULL DEFAULT '';
 UPDATE admin_keys SET role = 'owner' WHERE approved = 1 AND revoked_at IS NULL;
 UPDATE admin_tokens SET scopes = 'fleet,alarms,history,activity,vaultBlob,vaultWrite,operate,manageHub,manageAccess'

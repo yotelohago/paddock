@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yotelohago/paddock/go/internal/hub/auth"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 	"github.com/yotelohago/paddock/go/internal/signing"
@@ -27,6 +28,42 @@ func (s *Server) adminDeviceRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/admin-devices/keyset", s.admin("", s.postKeySet))
 	mux.Handle("POST /api/v1/admin-devices/{keyId}/decline", s.admin("", s.declineAdminDevice))
 	mux.Handle("GET /api/v1/admin-devices/keysets", s.admin("", s.listKeySets))
+	// Only a device that manages access (an owner) may let another one pair
+	// (SPEC §34.2); `paddock hub pairing-code` on the hub's machine still can.
+	mux.Handle("POST /api/v1/admin-devices/pairing-code", s.admin(protocol.ScopeManageAccess, s.createPairingCode))
+}
+
+// PairingCodeTTL is how long a pairing code is valid (SPEC §4.1).
+const PairingCodeTTL = 15 * time.Minute
+
+// createPairingCode makes a one-time pairing code, optionally with a role
+// hint that the paired device shows while it waits and that the approver's
+// role picker starts from. The hint grants nothing: the role is whatever the
+// approver signs into the key set.
+func (s *Server) createPairingCode(w http.ResponseWriter, r *http.Request) {
+	var req protocol.PairingCodeRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.Role != "" && !protocol.KnownRole(req.Role) {
+		writeError(w, http.StatusBadRequest, "unknown role "+strconv.Quote(req.Role))
+		return
+	}
+	code, rec := auth.NewPairingCode(s.Fingerprint)
+	now := s.Clock.Now()
+	rec.CreatedAt = now
+	expires := now.Add(PairingCodeTTL)
+	if err := s.Store.CreatePairingCode(r.Context(), rec, expires, req.Role); err != nil {
+		internalError(w, err)
+		return
+	}
+	actor, _ := s.Admin.Authenticate(r)
+	summary := "pairing code"
+	if req.Role != "" {
+		summary += " (role hint " + req.Role + ")"
+	}
+	s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: actor, Action: "admin.pairingCode", Targets: []string{}, Summary: &summary})
+	writeJSON(w, http.StatusCreated, protocol.PairingCode{Code: code, ExpiresAt: expires, Role: req.Role})
 }
 
 func (s *Server) adminDevices(ctx context.Context) (protocol.AdminDevices, error) {
@@ -50,8 +87,12 @@ func (s *Server) adminDevices(ctx context.Context) (protocol.AdminDevices, error
 		}
 		d := protocol.AdminDevice{KeyID: k.KeyID, PublicKey: k.PublicKey, DeviceName: k.DeviceName,
 			Status: st, CreatedAt: k.CreatedAt, RevokedAt: k.RevokedAt}
-		if st == protocol.DeviceApproved {
+		switch st {
+		case protocol.DeviceApproved:
 			d.Role = protocol.EffectiveRole(k.Role)
+		case protocol.DevicePending:
+			d.VerificationCode = signing.VerificationCode(s.Commands.HubID, k.PublicKey)
+			d.RoleHint = k.RoleHint
 		}
 		out.Devices = append(out.Devices, d)
 	}

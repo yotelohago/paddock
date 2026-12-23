@@ -23,12 +23,14 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/server"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/platform"
+	"github.com/yotelohago/paddock/go/internal/protocol"
 	"github.com/yotelohago/paddock/go/internal/tlspin"
 )
 
 const usage = `usage:
   paddock hub run                       run the hub (config from PADDOCK_* env vars)
-  paddock hub pairing-code              print a one-time code to pair an admin Mac (valid 15 min)
+  paddock hub pairing-code [--role R]   print a one-time code to pair an admin device (valid 15 min);
+                                        R (owner, admin, operator, viewer, vaultReader) is a hint for its approver
   paddock hub fingerprint [--raw]       print the hub's TLS key fingerprint (pin it on agents)
   paddock hub healthcheck               exit 0 if the hub on this machine is ready (container HEALTHCHECK)
   paddock hub enroll-token [--uses N] [--hours H]   print an enrollment token and the agent's enroll flags
@@ -67,7 +69,7 @@ func main() {
 	case "hub run":
 		err = hubRun(ctx)
 	case "hub pairing-code":
-		err = hubPairingCode(ctx)
+		err = hubPairingCode(ctx, os.Args[3:])
 	case "hub fingerprint":
 		err = hubFingerprint(os.Args[3:])
 	case "hub healthcheck":
@@ -187,7 +189,15 @@ func loadHubEnv(path string) error {
 	return nil
 }
 
-func hubPairingCode(ctx context.Context) error {
+func hubPairingCode(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("hub pairing-code", flag.ContinueOnError)
+	role := fs.String("role", "", "role hint shown on the paired device and preselected when approving it (never a grant)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *role != "" && !protocol.KnownRole(*role) {
+		return fmt.Errorf("unknown role %q (one of %s)", *role, strings.Join(protocol.Roles, ", "))
+	}
 	dbPath := hubDBPath()
 	st, err := store.OpenSQLite(ctx, dbPath)
 	if err != nil {
@@ -202,10 +212,13 @@ func hubPairingCode(ctx context.Context) error {
 	}
 	code, rec := auth.NewPairingCode(fp)
 	rec.CreatedAt = time.Now().UTC()
-	if err := st.CreatePairingCode(ctx, rec, rec.CreatedAt.Add(15*time.Minute)); err != nil {
+	if err := st.CreatePairingCode(ctx, rec, rec.CreatedAt.Add(15*time.Minute), *role); err != nil {
 		return err
 	}
 	fmt.Printf("Pairing code: %s\nValid for 15 minutes, one use. In the admin app click + (Add Hub) in the hub rail and enter it.\n", code)
+	if *role != "" {
+		fmt.Printf("Role hint: %s (an approver still picks the role).\n", *role)
+	}
 	return nil
 }
 

@@ -205,7 +205,8 @@ func TestMigrationSafety(t *testing.T) {
 	// Pretend the database is one migration behind (undo the newest,
 	// migration 17), then reopen: it's copied first.
 	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
-	for _, q := range []string{`ALTER TABLE admin_keys DROP COLUMN role`, `ALTER TABLE admin_tokens DROP COLUMN scopes`} {
+	for _, q := range []string{`ALTER TABLE admin_keys DROP COLUMN role`, `ALTER TABLE admin_keys DROP COLUMN role_hint`,
+		`ALTER TABLE admin_tokens DROP COLUMN scopes`, `ALTER TABLE pairing_codes DROP COLUMN role`} {
 		if _, err := s.db.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)
 		}

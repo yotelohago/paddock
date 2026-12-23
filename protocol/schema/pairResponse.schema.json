@@ -25,6 +25,16 @@
     "approved": {
       "type": "boolean",
       "description": "false when another admin Mac must approve this key first (M5)"
+    },
+    "roleHint": {
+      "enum": [
+        "owner",
+        "admin",
+        "operator",
+        "viewer",
+        "vaultReader"
+      ],
+      "description": "the pairing code's role hint (pending devices): shown while waiting for approval. A hint only; the approver picks the role"
     }
   }
 }

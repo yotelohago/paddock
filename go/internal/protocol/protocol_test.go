@@ -102,6 +102,10 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &PairRequest{}
 			case "pairResponse":
 				v = &PairResponse{}
+			case "pairingCodeRequest":
+				v = &PairingCodeRequest{}
+			case "pairingCode":
+				v = &PairingCode{}
 			case "commandRecord":
 				v = &CommandRecord{}
 			case "commandDetail":

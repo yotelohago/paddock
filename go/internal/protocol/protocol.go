@@ -501,6 +501,9 @@ type PairResponse struct {
 	AdminKeyID string `json:"adminKeyId"`
 	HubID      string `json:"hubId"`
 	Approved   bool   `json:"approved"`
+	// The role hint of the pairing code (pending devices), shown while
+	// waiting: "Expected role: Viewer". A hint only; the approver decides.
+	RoleHint string `json:"roleHint,omitempty"`
 }
 
 // Command statuses (commandRecord.schema.json).

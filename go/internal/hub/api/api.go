@@ -721,7 +721,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	}
 	token, rec := auth.NewToken(auth.PrefixAdmin)
 	now := s.Clock.Now()
-	approved, err := s.Store.Pair(r.Context(), store.PairParams{
+	approved, roleHint, err := s.Store.Pair(r.Context(), store.PairParams{
 		Now: now, VerifyCode: func(c store.TokenRecord) bool { return auth.VerifyCode(c, req.Code) },
 		Key: store.AdminKey{KeyID: keyID, PublicKey: req.AdminPublicKey, DeviceName: name}, Token: rec,
 	})
@@ -740,7 +740,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 	s.Store.AddAudit(r.Context(), store.Audit{At: now, Actor: fmt.Sprintf("%s (%s)", name, keyID[:8]), Action: "admin.pair", Targets: []string{}, Summary: &summary})
 	slog.Info("admin device paired", "device", name, "keyId", keyID, "approved", approved)
 	s.publishAdminDevices(r.Context())
-	writeJSON(w, http.StatusCreated, protocol.PairResponse{AdminToken: token, AdminKeyID: keyID, HubID: s.Commands.HubID, Approved: approved})
+	writeJSON(w, http.StatusCreated, protocol.PairResponse{AdminToken: token, AdminKeyID: keyID, HubID: s.Commands.HubID, Approved: approved, RoleHint: roleHint})
 }
 
 func (s *Server) adminKeys(w http.ResponseWriter, r *http.Request) {

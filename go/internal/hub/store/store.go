@@ -256,8 +256,8 @@ type Store interface {
 	PruneStatusEvents(ctx context.Context, before time.Time) error
 
 	// Pairing and admin keys (M3).
-	CreatePairingCode(ctx context.Context, rec TokenRecord, expires time.Time) error
-	Pair(ctx context.Context, p PairParams) (approved bool, err error)
+	CreatePairingCode(ctx context.Context, rec TokenRecord, expires time.Time, roleHint string) error
+	Pair(ctx context.Context, p PairParams) (approved bool, roleHint string, err error)
 	ListAdminKeys(ctx context.Context) ([]AdminKey, error)
 	GetAdminToken(ctx context.Context, id string) (AdminToken, error)
 

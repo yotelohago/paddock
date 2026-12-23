@@ -23,6 +23,9 @@ type AdminKey struct {
 	// Role in the latest accepted signed key set (SPEC §34.2); "" when the
 	// key isn't in it (pending or removed).
 	Role string
+	// RoleHint: the role its pairing code was made for ("" none). Kept
+	// while pending, for the approver; never a grant.
+	RoleHint string
 }
 
 type AdminToken struct {
@@ -42,45 +45,57 @@ type PairParams struct {
 
 var ErrDuplicate = errors.New("already exists")
 
-func (s *SQLite) CreatePairingCode(ctx context.Context, rec TokenRecord, expires time.Time) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO pairing_codes(id, salt, hash, expires_at, created_at) VALUES (?,?,?,?,?)`,
-		rec.ID, rec.Salt, rec.Hash, ms(expires), ms(rec.CreatedAt))
+// CreatePairingCode stores a pairing code's hash, with an optional role hint
+// ("" none) that the device pairing with it keeps while it waits.
+func (s *SQLite) CreatePairingCode(ctx context.Context, rec TokenRecord, expires time.Time, roleHint string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO pairing_codes(id, salt, hash, expires_at, created_at, role) VALUES (?,?,?,?,?,?)`,
+		rec.ID, rec.Salt, rec.Hash, ms(expires), ms(rec.CreatedAt), nullStr(roleHint))
 	return err
+}
+
+func nullStr(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 // Pair consumes a matching pairing code and stores the admin key and token in one
 // transaction. The first key ever paired is approved; later ones need approval.
-func (s *SQLite) Pair(ctx context.Context, p PairParams) (approved bool, err error) {
+// It also returns the role hint the device keeps while it waits (its code's;
+// "" for none, or when approved).
+func (s *SQLite) Pair(ctx context.Context, p PairParams) (approved bool, roleHint string, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT id, salt, hash FROM pairing_codes WHERE used_at IS NULL AND expires_at > ?`, ms(p.Now))
+	rows, err := tx.QueryContext(ctx, `SELECT id, salt, hash, COALESCE(role, '') FROM pairing_codes WHERE used_at IS NULL AND expires_at > ?`, ms(p.Now))
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
-	var match string
+	var match, hint string
 	for rows.Next() {
 		var r TokenRecord
-		if err := rows.Scan(&r.ID, &r.Salt, &r.Hash); err != nil {
+		var role string
+		if err := rows.Scan(&r.ID, &r.Salt, &r.Hash, &role); err != nil {
 			rows.Close()
-			return false, err
+			return false, "", err
 		}
 		if match == "" && p.VerifyCode(r) {
-			match = r.ID
+			match, hint = r.ID, role
 		}
 	}
 	rows.Close()
 	if match == "" {
-		return false, ErrTokenInvalid
+		return false, "", ErrTokenInvalid
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE pairing_codes SET used_at = ? WHERE id = ?`, ms(p.Now), match); err != nil {
-		return false, err
+		return false, "", err
 	}
 	var n int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM admin_keys WHERE approved = 1 AND revoked_at IS NULL`).Scan(&n); err != nil {
-		return false, err
+		return false, "", err
 	}
 	approved = n == 0
 	var exists int
@@ -91,17 +106,25 @@ func (s *SQLite) Pair(ctx context.Context, p PairParams) (approved bool, err err
 		tx.QueryRowContext(ctx, `SELECT approved FROM admin_keys WHERE key_id = ?`, p.Key.KeyID).Scan(&a)
 		approved = a == 1
 		if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET device_name = ?, revoked_at = NULL WHERE key_id = ?`, p.Key.DeviceName, p.Key.KeyID); err != nil {
-			return false, err
+			return false, "", err
+		}
+		if !approved {
+			// A pending device pairing again takes the new code's hint.
+			if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET role_hint = ? WHERE key_id = ?`, nullStr(hint), p.Key.KeyID); err != nil {
+				return false, "", err
+			}
 		}
 	} else {
 		// The first key ever is approved without a signed set: an owner.
-		var role any
+		var role, roleHint any
 		if approved {
 			role = protocol.RoleOwner
+		} else {
+			roleHint = nullStr(hint)
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO admin_keys(key_id, public_key, device_name, approved, created_at, role) VALUES (?,?,?,?,?,?)`,
-			p.Key.KeyID, p.Key.PublicKey, p.Key.DeviceName, approved, ms(p.Now), role); err != nil {
-			return false, err
+		if _, err := tx.ExecContext(ctx, `INSERT INTO admin_keys(key_id, public_key, device_name, approved, created_at, role, role_hint) VALUES (?,?,?,?,?,?,?)`,
+			p.Key.KeyID, p.Key.PublicKey, p.Key.DeviceName, approved, ms(p.Now), role, roleHint); err != nil {
+			return false, "", err
 		}
 	}
 	// The token's scopes come from the key's role (none while pending).
@@ -113,13 +136,16 @@ func (s *SQLite) Pair(ctx context.Context, p PairParams) (approved bool, err err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO admin_tokens(id, key_id, salt, hash, created_at, scopes) VALUES (?,?,?,?,?,?)`,
 		p.Token.ID, p.Key.KeyID, p.Token.Salt, p.Token.Hash, ms(p.Now), scopes); err != nil {
-		return false, err
+		return false, "", err
 	}
-	return approved, tx.Commit()
+	if approved {
+		hint = ""
+	}
+	return approved, hint, tx.Commit()
 }
 
 func (s *SQLite) ListAdminKeys(ctx context.Context) ([]AdminKey, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT key_id, public_key, device_name, approved, created_at, revoked_at, COALESCE(role, '') FROM admin_keys ORDER BY created_at`)
+	rows, err := s.db.QueryContext(ctx, `SELECT key_id, public_key, device_name, approved, created_at, revoked_at, COALESCE(role, ''), COALESCE(role_hint, '') FROM admin_keys ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +154,7 @@ func (s *SQLite) ListAdminKeys(ctx context.Context) ([]AdminKey, error) {
 	for rows.Next() {
 		var k AdminKey
 		var created int64
-		if err := rows.Scan(&k.KeyID, &k.PublicKey, &k.DeviceName, &k.Approved, &created, nt{&k.RevokedAt}, &k.Role); err != nil {
+		if err := rows.Scan(&k.KeyID, &k.PublicKey, &k.DeviceName, &k.Approved, &created, nt{&k.RevokedAt}, &k.Role, &k.RoleHint); err != nil {
 			return nil, err
 		}
 		k.CreatedAt = time.UnixMilli(created).UTC()

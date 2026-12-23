@@ -44,6 +44,13 @@ type AdminDevice struct {
 	// Role in the latest signed key set (approved devices only; absent
 	// otherwise). An approved device of a hub without a signed set is owner.
 	Role string `json:"role,omitempty"`
+	// Pending devices: the 6-digit verification code of the key and this
+	// hub (signing.VerificationCode), for clients that can't compute it.
+	// Apps compute it themselves from PublicKey instead of trusting this.
+	VerificationCode string `json:"verificationCode,omitempty"`
+	// Pending devices: the role the owner who made the pairing code had in
+	// mind (a hint for the approver's role picker, never a grant).
+	RoleHint string `json:"roleHint,omitempty"`
 }
 
 // AdminDevices is GET /api/v1/admin-devices and the adminDevices.changed event.
@@ -61,6 +68,19 @@ type AdminDevices struct {
 // the last set it verified.
 type KeySets struct {
 	KeySets []Signed `json:"keySets"`
+}
+
+// PairingCodeRequest is POST /api/v1/admin-devices/pairing-code (manageAccess
+// only): a one-time code to pair another device, with an optional role hint.
+type PairingCodeRequest struct {
+	Role string `json:"role,omitempty"`
+}
+
+// PairingCode is its answer. Code is shown once (only a salted hash is kept).
+type PairingCode struct {
+	Code      string    `json:"code"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Role      string    `json:"role,omitempty"`
 }
 
 // PublishedTestKeyIDs are the admin keys of the signing test vectors in

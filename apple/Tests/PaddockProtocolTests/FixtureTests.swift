@@ -44,6 +44,8 @@ final class FixtureTests: XCTestCase {
             case "adminKey": try assertRoundTrip(try decode(AdminKey.self, data, url), data, url)
             case "pairRequest": try assertRoundTrip(try decode(PairRequest.self, data, url), data, url)
             case "pairResponse": try assertRoundTrip(try decode(PairResponse.self, data, url), data, url)
+            case "pairingCodeRequest": try assertRoundTrip(try decode(PairingCodeRequest.self, data, url), data, url)
+            case "pairingCode": try assertRoundTrip(try decode(PairingCode.self, data, url), data, url)
             case "commandRecord": try assertRoundTrip(try decode(CommandRecord.self, data, url), data, url)
             case "commandDetail": try assertRoundTrip(try decode(CommandDetail.self, data, url), data, url)
             case "commandsRequest": try assertRoundTrip(try decode(CommandsRequest.self, data, url), data, url)

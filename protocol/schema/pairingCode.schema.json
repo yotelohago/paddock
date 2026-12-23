@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pairingCode.schema.json",
+  "title": "POST /api/v1/admin-devices/pairing-code response (201)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "code",
+    "expiresAt"
+  ],
+  "properties": {
+    "code": {
+      "type": "string",
+      "description": "one-time code SSSS-SSSS-PPPP-PPPP (SPEC §4.1); shown once, the hub keeps only a salted hash"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "role": {
+      "enum": [
+        "owner",
+        "admin",
+        "operator",
+        "viewer",
+        "vaultReader"
+      ],
+      "description": "the role hint, if one was asked for"
+    }
+  }
+}

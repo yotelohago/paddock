@@ -63,6 +63,21 @@
               "vaultReader"
             ],
             "description": "approved devices: the role in the latest signed key set (owner when there is none yet). Informational: apps verify roles from keySet"
+          },
+          "verificationCode": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "description": "pending devices: the 6-digit verification code of publicKey and this hub (fixture roles/verification-codes.json). Informational: apps compute it from publicKey themselves"
+          },
+          "roleHint": {
+            "enum": [
+              "owner",
+              "admin",
+              "operator",
+              "viewer",
+              "vaultReader"
+            ],
+            "description": "pending devices: the role the pairing code was made for. A hint for the approver's role picker, never a grant"
           }
         }
       }

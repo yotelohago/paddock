@@ -63,7 +63,7 @@ func TestSignedCommandEndToEnd(t *testing.T) {
 	}
 	code, rec := auth.NewPairingCode(hubFingerprint)
 	rec.CreatedAt = time.Now().UTC()
-	st.CreatePairingCode(context.Background(), rec, rec.CreatedAt.Add(time.Minute))
+	st.CreatePairingCode(context.Background(), rec, rec.CreatedAt.Add(time.Minute), "")
 	st.Close()
 
 	// 2. The admin Mac pairs (a software P-256 key stands in for the Secure Enclave).
@@ -140,7 +140,7 @@ func TestSignedCommandEndToEnd(t *testing.T) {
 	st, _ = store.OpenSQLite(context.Background(), db)
 	code2, rec2 := auth.NewPairingCode(hubFingerprint)
 	rec2.CreatedAt = time.Now().UTC()
-	st.CreatePairingCode(context.Background(), rec2, rec2.CreatedAt.Add(time.Minute))
+	st.CreatePairingCode(context.Background(), rec2, rec2.CreatedAt.Add(time.Minute), "")
 	st.Close()
 	key2, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	raw2 := elliptic.Marshal(elliptic.P256(), key2.X, key2.Y)

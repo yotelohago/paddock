@@ -47,7 +47,7 @@ func (h *harness) pairingCode(t *testing.T) string {
 	code, rec := auth.NewPairingCode("")
 	rec.CreatedAt = h.clock.Now()
 	st := h.srvStore()
-	if err := st.CreatePairingCode(context.Background(), rec, h.clock.Now().Add(15*time.Minute)); err != nil {
+	if err := st.CreatePairingCode(context.Background(), rec, h.clock.Now().Add(15*time.Minute), ""); err != nil {
 		t.Fatal(err)
 	}
 	return code

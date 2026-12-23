@@ -44,7 +44,7 @@ func TestMachineSecretEndToEnd(t *testing.T) {
 	}
 	code, rec := auth.NewPairingCode(hubFingerprint)
 	rec.CreatedAt = time.Now().UTC()
-	st.CreatePairingCode(context.Background(), rec, rec.CreatedAt.Add(time.Minute))
+	st.CreatePairingCode(context.Background(), rec, rec.CreatedAt.Add(time.Minute), "")
 	st.Close()
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	raw := elliptic.Marshal(elliptic.P256(), key.X, key.Y)

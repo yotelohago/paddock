@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pairingCodeRequest.schema.json",
+  "title": "POST /api/v1/admin-devices/pairing-code (admin token with manageAccess: an owner's device)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "role": {
+      "enum": [
+        "owner",
+        "admin",
+        "operator",
+        "viewer",
+        "vaultReader"
+      ],
+      "description": "optional role hint stored with the code and shown on the device that pairs with it, and preselected when approving it. Never a grant: the approver signs the role"
+    }
+  }
+}

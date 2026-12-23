@@ -33,15 +33,24 @@ public struct AdminDevice: Codable, Sendable, Hashable, Identifiable {
     /// reports it (informational: verify `AdminDevices.keySet` for anything
     /// that matters). Older hubs leave it out (= owner).
     public var role: String?
+    /// Pending devices: the hub's verification code for this key (SPEC
+    /// §34.2). Informational: show `VerificationCode.of` computed from
+    /// `publicKey` instead, so a hub can't pair a swapped key with the real code.
+    public var verificationCode: String?
+    /// Pending devices: the role its pairing code was made for (a hint for
+    /// the approver's picker, never a grant).
+    public var roleHint: String?
 
     public var id: String { keyId }
     public var isApproved: Bool { status == "approved" }
     public var isPending: Bool { status == "pending" }
     public var adminKey: AdminKey { AdminKey(keyId: keyId, publicKey: publicKey, deviceName: deviceName, role: role == AdminRole.owner ? nil : role) }
 
-    public init(keyId: String, publicKey: String, deviceName: String, status: String, createdAt: Date, revokedAt: Date? = nil, role: String? = nil) {
+    public init(keyId: String, publicKey: String, deviceName: String, status: String, createdAt: Date, revokedAt: Date? = nil, role: String? = nil,
+                verificationCode: String? = nil, roleHint: String? = nil) {
         self.keyId = keyId; self.publicKey = publicKey; self.deviceName = deviceName; self.status = status
         self.createdAt = createdAt; self.revokedAt = revokedAt; self.role = role
+        self.verificationCode = verificationCode; self.roleHint = roleHint
     }
 }
 

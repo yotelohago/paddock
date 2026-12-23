@@ -18,6 +18,15 @@
       "role": "viewer"
     },
     {
+      "keyId": "9c2e4d6f8a0b1c3e5f7a9b0c2d4e6f80",
+      "publicKey": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=",
+      "deviceName": "Sam's iPhone",
+      "status": "pending",
+      "createdAt": "2026-12-23T09:30:00Z",
+      "verificationCode": "073315",
+      "roleHint": "operator"
+    },
+    {
       "keyId": "0123456789abcdef0123456789abcdef",
       "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
       "deviceName": "Old iMac",

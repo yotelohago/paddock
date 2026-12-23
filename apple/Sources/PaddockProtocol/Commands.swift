@@ -83,6 +83,28 @@ public struct PairResponse: Codable, Sendable, Hashable {
     public var adminKeyId: String
     public var hubId: String
     public var approved: Bool
+    /// The pairing code's role hint (pending devices; SPEC §34.2). A hint only.
+    public var roleHint: String?
+
+    public init(adminToken: String, adminKeyId: String, hubId: String, approved: Bool, roleHint: String? = nil) {
+        self.adminToken = adminToken; self.adminKeyId = adminKeyId; self.hubId = hubId; self.approved = approved; self.roleHint = roleHint
+    }
+}
+
+/// POST /api/v1/admin-devices/pairing-code (an owner's device; SPEC §34.2).
+public struct PairingCodeRequest: Codable, Sendable, Hashable {
+    /// A role hint shown on the device that pairs with the code and
+    /// preselected when approving it. Never a grant.
+    public var role: String?
+    public init(role: String? = nil) { self.role = role }
+}
+
+/// Its answer: the one-time code (shown once) and when it expires.
+public struct PairingCode: Codable, Sendable, Hashable {
+    public var code: String
+    public var expiresAt: Date
+    public var role: String?
+    public init(code: String, expiresAt: Date, role: String? = nil) { self.code = code; self.expiresAt = expiresAt; self.role = role }
 }
 
 public struct CommandRecord: Codable, Sendable, Hashable, Identifiable {

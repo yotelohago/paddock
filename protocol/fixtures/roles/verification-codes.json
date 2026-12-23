@@ -1,0 +1,12 @@
+{
+  "description": "Verification codes (SPEC §34.2, 'Adding a device'): SHA-256 over 'paddock.verify.v1\\n' + hubId + '\\n' + the 65-byte X9.63 public key; the first 8 bytes as a big-endian unsigned integer mod 1000000, as 6 digits with leading zeros. Shown to people as '073 315'. Invalid keys have no code ('').",
+  "type": "paddock.verify.v1",
+  "cases": [
+    { "hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=", "code": "156246", "display": "156 246" },
+    { "hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=", "code": "073315", "display": "073 315" },
+    { "hubId": "hub_0a1b2c3d4e5f6a7b", "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=", "code": "081325", "display": "081 325" },
+    { "hubId": "", "publicKey": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=", "code": "152513", "display": "152 513" },
+    { "hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "not base64!", "code": "", "display": "" },
+    { "hubId": "hub_7f3c9a1e2b4d4e6f", "publicKey": "AAEC", "code": "", "display": "" }
+  ]
+}

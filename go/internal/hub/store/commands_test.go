@@ -12,29 +12,29 @@ func TestPairing(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)
 	code := TokenRecord{ID: "p1", Salt: []byte("s"), Hash: []byte("h"), CreatedAt: t0}
-	if err := s.CreatePairingCode(ctx, code, t0.Add(15*time.Minute)); err != nil {
+	if err := s.CreatePairingCode(ctx, code, t0.Add(15*time.Minute), ""); err != nil {
 		t.Fatal(err)
 	}
 	match := func(r TokenRecord) bool { return r.ID == "p1" }
-	approved, err := s.Pair(ctx, PairParams{Now: t0, VerifyCode: match, Key: AdminKey{KeyID: "k1", PublicKey: "pk1", DeviceName: "Mac A"},
+	approved, _, err := s.Pair(ctx, PairParams{Now: t0, VerifyCode: match, Key: AdminKey{KeyID: "k1", PublicKey: "pk1", DeviceName: "Mac A"},
 		Token: TokenRecord{ID: "t1", Salt: []byte{}, Hash: []byte{}}})
 	if err != nil || !approved {
 		t.Fatalf("first pair: %v %v", approved, err)
 	}
 	// Codes are single-use.
-	if _, err := s.Pair(ctx, PairParams{Now: t0, VerifyCode: match, Key: AdminKey{KeyID: "k2"}, Token: TokenRecord{ID: "t2", Salt: []byte{}, Hash: []byte{}}}); !errors.Is(err, ErrTokenInvalid) {
+	if _, _, err := s.Pair(ctx, PairParams{Now: t0, VerifyCode: match, Key: AdminKey{KeyID: "k2"}, Token: TokenRecord{ID: "t2", Salt: []byte{}, Hash: []byte{}}}); !errors.Is(err, ErrTokenInvalid) {
 		t.Fatalf("reuse: %v", err)
 	}
 	// A second device needs approval.
-	s.CreatePairingCode(ctx, TokenRecord{ID: "p2", Salt: []byte{}, Hash: []byte{}, CreatedAt: t0}, t0.Add(time.Minute))
-	approved, err = s.Pair(ctx, PairParams{Now: t0, VerifyCode: func(r TokenRecord) bool { return r.ID == "p2" },
+	s.CreatePairingCode(ctx, TokenRecord{ID: "p2", Salt: []byte{}, Hash: []byte{}, CreatedAt: t0}, t0.Add(time.Minute), "")
+	approved, _, err = s.Pair(ctx, PairParams{Now: t0, VerifyCode: func(r TokenRecord) bool { return r.ID == "p2" },
 		Key: AdminKey{KeyID: "k2", PublicKey: "pk2", DeviceName: "Mac B"}, Token: TokenRecord{ID: "t2", Salt: []byte{}, Hash: []byte{}}})
 	if err != nil || approved {
 		t.Fatalf("second pair: %v %v", approved, err)
 	}
 	// Expired codes don't work.
-	s.CreatePairingCode(ctx, TokenRecord{ID: "p3", Salt: []byte{}, Hash: []byte{}, CreatedAt: t0}, t0.Add(time.Minute))
-	if _, err := s.Pair(ctx, PairParams{Now: t0.Add(2 * time.Minute), VerifyCode: func(r TokenRecord) bool { return true }, Key: AdminKey{KeyID: "k3"},
+	s.CreatePairingCode(ctx, TokenRecord{ID: "p3", Salt: []byte{}, Hash: []byte{}, CreatedAt: t0}, t0.Add(time.Minute), "")
+	if _, _, err := s.Pair(ctx, PairParams{Now: t0.Add(2 * time.Minute), VerifyCode: func(r TokenRecord) bool { return true }, Key: AdminKey{KeyID: "k3"},
 		Token: TokenRecord{ID: "t3", Salt: []byte{}, Hash: []byte{}}}); !errors.Is(err, ErrTokenInvalid) {
 		t.Fatalf("expired: %v", err)
 	}

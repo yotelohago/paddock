@@ -77,3 +77,28 @@ Apps verify roles from the signed sets (`keySet` in
 fields. Agents that enforce roles report the capability `roles` in
 `agentInstall.capabilities`; older agents treat every approved key as an
 owner.
+
+## Adding a device
+
+Only a device whose role manages access (an owner) can let another device
+pair: `POST /api/v1/admin-devices/pairing-code` (`{ "role": "viewer" }`
+optional) returns a one-time code (`pairingCode.schema.json`, valid 15
+minutes), and `paddock hub pairing-code [--role R]` does the same on the
+hub's own machine. The role is a **hint**: the device that pairs with the
+code gets it back in `pairResponse.roleHint` (to show "Expected role:
+Viewer" while it waits), and pending devices list it as `roleHint` so the
+approver's role picker can start from it. It grants nothing: the role is
+whatever the approver signs into the key set. A pending device has no scopes
+and sees nothing (no fleet, alarms, vault or vault requests).
+
+Every pending device has a **verification code**: SHA-256 over
+`"paddock.verify.v1\n" + hubId + "\n" + the 65-byte X9.63 public key`, the
+first 8 bytes as a big-endian unsigned integer mod 1,000,000, as 6 digits
+with leading zeros (shown as `073 315`; fixture
+`protocol/fixtures/roles/verification-codes.json`; Go
+`signing.VerificationCode`, Swift `VerificationCode.of`). The waiting device
+shows the code of its own key; the approver's device shows the code of the
+key the hub lists. If they differ, the hub (or something between) swapped
+the key: decline. The hub also returns `verificationCode` for pending
+devices, but apps compute it from `publicKey` themselves: a hub that swapped
+the key could just as well send the real device's code.
