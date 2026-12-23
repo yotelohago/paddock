@@ -17,7 +17,10 @@ to fix the issue before you disclose it publicly.
 
 - Agents pin the hub's TLS public key, on every address the hub has.
 - Commands are signed by admin keys held in the Secure Enclave of the admin's
-  Mac. Agents check the signature, the target, the time window and replay
-  protection before running anything. A compromised hub can't run commands.
+  Mac. Agents check the signature, the target, the time window (a signed
+  batch is valid for at most 24 hours) and replay protection before running
+  anything. Replay entries expire against the newest signed time a machine
+  has accepted, not its clock, so setting the clock back can't make an old
+  command run again. A compromised hub can't run commands.
 - Tokens are stored as salted hashes. Tokens and scripts are never logged.
 - Nothing is sent to anyone but your own hub. There's no telemetry.

@@ -92,6 +92,16 @@ func TestCheckWindow(t *testing.T) {
 	if r := CheckWindow(now.Add(6*time.Minute), now.Add(10*time.Minute), now); r != protocol.RejectNotYetValid {
 		t.Fatal(r)
 	}
+	// Valid for longer than MaxLifetime, or ending before it starts: malformed.
+	if r := CheckWindow(issued, issued.Add(MaxLifetime), now); r != "" {
+		t.Fatalf("exactly MaxLifetime: %s", r)
+	}
+	if r := CheckWindow(issued, issued.Add(MaxLifetime+time.Second), now); r != protocol.RejectMalformed {
+		t.Fatalf("longer than MaxLifetime: %q", r)
+	}
+	if r := CheckWindow(now.Add(time.Minute), now.Add(-time.Minute), now); r != protocol.RejectMalformed {
+		t.Fatalf("expires before issued: %q", r)
+	}
 }
 
 func TestKeySetVector(t *testing.T) {

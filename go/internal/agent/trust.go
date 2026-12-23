@@ -147,34 +147,71 @@ func RolesUnverified(keys []protocol.AdminKey) bool {
 }
 
 // replayCache remembers executed command ids until their batch expires.
+//
+// Expiry is judged against the newest issuedAt of any command this machine
+// accepted (latest, persisted, only ever moving forward), not against the
+// machine's clock: if the clock is set back, entries pruned under the later
+// time would otherwise be forgotten while their batches look valid again.
+// A batch that expired (with skew) before latest is refused as stale, and
+// only such entries are pruned, so a pruned id can never run twice.
 type replayCache struct {
-	mu   sync.Mutex
-	path string
-	seen map[string]time.Time // commandId -> expiresAt
+	mu     sync.Mutex
+	path   string
+	seen   map[string]time.Time // commandId -> expiresAt
+	latest time.Time            // newest accepted issuedAt (signed)
+}
+
+type replayFile struct {
+	Seen   map[string]time.Time `json:"seen"`
+	Latest time.Time            `json:"latest"`
 }
 
 func openReplayCache(p Paths) *replayCache {
 	r := &replayCache{path: filepath.Join(p.StateDir, "replay.json"), seen: map[string]time.Time{}}
-	if b, err := os.ReadFile(r.path); err == nil {
-		json.Unmarshal(b, &r.seen)
+	b, err := os.ReadFile(r.path)
+	if err != nil {
+		return r
+	}
+	var f replayFile
+	if json.Unmarshal(b, &f) == nil && f.Seen != nil {
+		r.seen, r.latest = f.Seen, f.Latest
+		return r
+	}
+	json.Unmarshal(b, &r.seen) // the format before latest: {commandId: expiresAt}
+	if r.seen == nil {
+		r.seen = map[string]time.Time{}
+	}
+	for _, exp := range r.seen { // no command in it can be older than this
+		if t := exp.Add(-signing.MaxLifetime); t.After(r.latest) {
+			r.latest = t
+		}
 	}
 	return r
 }
 
+// errStale: the batch expired before a newer command this machine accepted.
+var errStale = errors.New("stale")
+
 // claim records id; false if it was already used. Persisted before execution.
-func (r *replayCache) claim(id string, expires, now time.Time) (bool, error) {
+func (r *replayCache) claim(id string, issued, expires time.Time) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for k, exp := range r.seen {
-		if now.After(exp.Add(signing.ClockSkew)) {
-			delete(r.seen, k)
-		}
+	if expires.Add(signing.ClockSkew).Before(r.latest) {
+		return false, errStale
 	}
 	if _, dup := r.seen[id]; dup {
 		return false, nil
 	}
+	if issued.After(r.latest) {
+		r.latest = issued
+	}
+	for k, exp := range r.seen {
+		if exp.Add(signing.ClockSkew).Before(r.latest) {
+			delete(r.seen, k)
+		}
+	}
 	r.seen[id] = expires
-	b, _ := json.Marshal(r.seen)
+	b, _ := json.Marshal(replayFile{Seen: r.seen, Latest: r.latest})
 	return true, writeFileAtomic(r.path, b, 0o600)
 }
 
@@ -242,7 +279,10 @@ func (a *Agent) verifyCommand(c protocol.Command, now time.Time) (verified, erro
 	if class := protocol.CommandClass(p.Kind, p.Args); !protocol.RightsOf(role).AllowsCommand(class) {
 		return verified{}, reject(protocol.RejectRole, "key %s has role %s, which can't run %s commands (%s)", short(c.Batch.KeyID), role, class, p.Kind)
 	}
-	ok, err := a.replay.claim(c.CommandID, p.ExpiresAt, now)
+	ok, err := a.replay.claim(c.CommandID, p.IssuedAt, p.ExpiresAt)
+	if errors.Is(err, errStale) {
+		return verified{}, reject(protocol.RejectExpired, "command %s expired before a newer command this machine already ran (is the clock right?)", c.CommandID)
+	}
 	if err != nil {
 		return verified{}, reject(protocol.RejectMalformed, "replay cache: %v", err)
 	}

@@ -153,9 +153,18 @@ func (kr Keyring) VerifyKeySet(s protocol.Signed) (protocol.KeySetPayload, error
 // ClockSkew is tolerated on issuedAt (SPEC §10).
 const ClockSkew = 5 * time.Minute
 
-// CheckWindow reports expired / not-yet-valid payloads.
+// MaxLifetime caps expiresAt − issuedAt of a signed batch or cancel (SPEC
+// §10: 10 minutes, or up to the offline queue's TTL). A longer one is
+// malformed: a leaked or recorded signature must not stay usable for long,
+// and replay entries are kept only until expiry.
+const MaxLifetime = 24 * time.Hour
+
+// CheckWindow reports expired / not-yet-valid payloads, and ones valid for
+// longer than MaxLifetime (malformed).
 func CheckWindow(issued, expires, now time.Time) string {
 	switch {
+	case expires.Before(issued) || expires.Sub(issued) > MaxLifetime:
+		return protocol.RejectMalformed
 	case now.After(expires):
 		return protocol.RejectExpired
 	case now.Add(ClockSkew).Before(issued):
