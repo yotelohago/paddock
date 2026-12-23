@@ -169,6 +169,32 @@ between) swapped the key: decline. The hub also returns `verificationCode` for p
 devices, but apps compute it from `publicKey` themselves: a hub that swapped
 the key could just as well send the real device's code.
 
+## Apps sign only what they verified
+
+`GET /api/v1/admin-devices` is unsigned: a compromised hub can list a key of
+its own as "approved". So an app builds every key set it signs (approve,
+remove, change role, leave a hub) **only** from the latest set it verified
+from its pin (`KeySetVerifier` along `…/keysets?after=N`), never from the
+device list, which is for display. The only key a new set may add is the
+waiting device being approved, and only when its listed key gives the
+verification code the person compared (and its key id). A hub with no
+signed set yet (version 0) gets a first set of the approving device and the
+approved one; the hub's other "approved" entries are left out. A hub that
+has signed sets but doesn't send them is refused. The confirmation before
+signing, and the Touch ID / Face ID prompt, name the change ("Adds: Sam's
+Pixel 9 (Operator) · code 7ABB-B521-7BCE-3A1D", "Removes: …"). The
+`--admin-keys` an app puts in an enrollment one-liner come from the same
+verified set (its owners and its signer), never from `GET /api/v1/info`.
+
+An app's pin starts from trust on first use: the first self-signed set in
+the chain that lists the device. The hub chooses what a newly approved
+device sees first, so that set is only a claim: the app shows "Approved by
+Alex's MacBook Pro · code …" (the code of the key that signed it), the
+approving device shows its own code for the hub, and the person confirms the
+two match. Until then the device views and acts within its role but signs no
+key set and gives no enrollment keys. A set the device signed itself (the
+first device on a hub) needs no check.
+
 ## Recovery
 
 `paddock hub admins reset --approve KEYID` (on the hub's machine) makes the
