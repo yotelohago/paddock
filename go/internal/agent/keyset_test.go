@@ -1,6 +1,10 @@
 package agent
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -9,10 +13,12 @@ import (
 	"log/slog"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/coder/websocket"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
+	"github.com/yotelohago/paddock/go/internal/signing"
 )
 
 type keySetVector struct {
@@ -87,4 +93,54 @@ func TestReplacedByOther(t *testing.T) {
 	if replacedByOther(websocket.CloseError{Code: websocket.StatusGoingAway, Reason: "shutting down"}) || replacedByOther(errors.New("eof")) {
 		t.Fatal("other errors detected as replaced")
 	}
+}
+
+// Leaving a hub: a key set signed by the key it removes is valid, because that
+// key is trusted when the set is checked. Afterwards the removed key can't
+// sign another set.
+func TestApplySelfRemovalKeySet(t *testing.T) {
+	const hub = "hub_7f3c9a1e2b4d4e6f"
+	stay, leave := newTestKey(t), newTestKey(t)
+	a := agentTrusting(t, hub, stay.admin, leave.admin)
+	a.trust.KeySetVersion = 1
+
+	set := func(version int, keys ...protocol.AdminKey) protocol.KeySetPayload {
+		return protocol.KeySetPayload{T: protocol.KeySetPayloadType, HubID: hub, Version: version, Keys: keys, IssuedAt: time.Now()}
+	}
+	if !a.applyKeySet(leave.sign(t, set(2, stay.admin))) {
+		t.Fatal("a self-removal signed by the leaving key was rejected")
+	}
+	if len(a.trust.AdminKeys) != 1 || a.trust.AdminKeys[0].KeyID != stay.admin.KeyID || a.trust.KeySetVersion != 2 {
+		t.Fatalf("trust after: %+v", a.trust)
+	}
+	if a.applyKeySet(leave.sign(t, set(3, stay.admin, leave.admin))) {
+		t.Fatal("the removed key signed itself back in")
+	}
+	if !a.applyKeySet(stay.sign(t, set(3, stay.admin))) {
+		t.Fatal("the remaining key can't sign the next set")
+	}
+}
+
+type testKey struct {
+	key   *ecdsa.PrivateKey
+	admin protocol.AdminKey
+}
+
+func newTestKey(t *testing.T) testKey {
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := elliptic.Marshal(elliptic.P256(), k.X, k.Y)
+	return testKey{key: k, admin: protocol.AdminKey{KeyID: signing.KeyID(raw), PublicKey: base64.StdEncoding.EncodeToString(raw)}}
+}
+
+func (k testKey) sign(t *testing.T, payload any) protocol.Signed {
+	raw, _ := json.Marshal(payload)
+	sum := sha256.Sum256(raw)
+	sig, err := ecdsa.SignASN1(rand.Reader, k.key, sum[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return protocol.Signed{Payload: base64.StdEncoding.EncodeToString(raw), KeyID: k.admin.KeyID, Signature: base64.StdEncoding.EncodeToString(sig)}
 }

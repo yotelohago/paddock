@@ -189,3 +189,64 @@ func TestPairRefusesPublishedTestKey(t *testing.T) {
 		t.Fatalf("pairing the published test key: %d", c)
 	}
 }
+
+// Leaving a hub: an approved device removes itself with a key set signed by
+// the very key it removes. The hub accepts it (the key is trusted when the set
+// is checked), relays it to agents, marks the key revoked and ends its admin
+// token. A pending device declines itself with its own token.
+func TestAdminDeviceRemovesItself(t *testing.T) {
+	h := newHarness(t)
+	a, b, tab := newSigner(t), newSigner(t), newSigner(t)
+	prA := h.pair(t, a, "Air")
+	prB := h.pair(t, b, "Phone")
+	prC := h.pair(t, tab, "Tablet")
+
+	enr := enrollMachine(t, h, "HW-L")
+	agent := h.dial("/agent/v1/connect", enr.AgentToken)
+	defer agent.CloseNow()
+	send(t, agent, protocol.TypeHello, protocol.Hello{Epoch: "e1", OS: "linux"})
+	var w protocol.Welcome
+	readUntil(t, agent, protocol.TypeWelcome, &w)
+
+	var d protocol.AdminDevices
+	now := h.clock.Now()
+	if c := h.do("POST", "/api/v1/admin-devices/keyset", prA.AdminToken, a.sign(t, keySet(1, now, a, b)), &d); c != 200 {
+		t.Fatalf("approve B: %d", c)
+	}
+	var upd protocol.AdminKeysUpdate
+	readUntil(t, agent, protocol.TypeAdminKeys, &upd)
+
+	// B leaves: the set lists every approved key except B's, signed by B.
+	leave := b.sign(t, keySet(2, now, a))
+	if c := h.do("POST", "/api/v1/admin-devices/keyset", prB.AdminToken, leave, &d); c != 200 || d.KeySetVersion != 2 {
+		t.Fatalf("self-removal: %d %+v", c, d)
+	}
+	for _, dev := range d.Devices {
+		want := map[string]string{a.keyID: "approved", b.keyID: "revoked", tab.keyID: "pending"}[dev.KeyID]
+		if dev.Status != want {
+			t.Fatalf("%s: %s, want %s", dev.DeviceName, dev.Status, want)
+		}
+	}
+	readUntil(t, agent, protocol.TypeAdminKeys, &upd)
+	if upd.KeySet != leave {
+		t.Fatal("agent got a different key set than the self-removal")
+	}
+	if c := h.do("GET", "/api/v1/machines", prB.AdminToken, nil, nil); c != 401 {
+		t.Fatalf("the removed device's token still works: %d", c)
+	}
+	// B's key is no longer trusted: it can't sign another set.
+	if c := h.do("POST", "/api/v1/admin-devices/keyset", prA.AdminToken, b.sign(t, keySet(3, now, a)), nil); c != 403 {
+		t.Fatalf("a set signed by the removed key: %d", c)
+	}
+
+	// The pending C declines itself with its own token, then that token stops working.
+	if c := h.do("POST", "/api/v1/admin-devices/"+tab.keyID+"/decline", prC.AdminToken, nil, &d); c != 200 {
+		t.Fatalf("self-decline: %d", c)
+	}
+	if c := h.do("GET", "/api/v1/machines", prC.AdminToken, nil, nil); c != 401 {
+		t.Fatalf("the declined device's token still works: %d", c)
+	}
+	if c := h.do("GET", "/api/v1/admin-devices", prA.AdminToken, nil, &d); c != 200 || d.KeySetVersion != 2 {
+		t.Fatalf("A after: %d %+v", c, d)
+	}
+}
