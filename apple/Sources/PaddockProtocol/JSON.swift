@@ -1,7 +1,7 @@
 import Foundation
 
-/// JSON coding configured for the Paddock wire format (RFC 3339 dates, with or
-/// without fractional seconds; Go emits up to nanosecond precision).
+/// JSON coding configured for the Paddock wire format (RFC 3339 dates written
+/// the way Go writes them; see `PaddockDate`).
 public enum PaddockJSON {
     public static func makeDecoder() -> JSONDecoder {
         let d = JSONDecoder()
@@ -27,6 +27,16 @@ public enum PaddockJSON {
     }
 }
 
+/// RFC 3339 dates as Go writes them (`time.Time` JSON, i.e. RFC3339Nano):
+/// UTC with a `Z`, and the fractional seconds only when non-zero, with trailing
+/// zeros dropped ("…00Z", "…00.25Z", "…00.004Z", "…00.123456Z").
+///
+/// A `Date` is a `Double`, about 0.1 µs apart in this century, so it can't
+/// hold Go's nanoseconds: `format` rounds to the microsecond. Every date Go
+/// sends with up to six fractional digits (the hub keeps milliseconds, macOS
+/// clocks give microseconds) comes back as the same string; a nanosecond one
+/// comes back rounded to the nearest microsecond. The vectors in
+/// protocol/fixtures/dates pin this for both Go and Swift.
 public enum PaddockDate {
     /// Parses RFC 3339 ("2026-12-07T22:00:00Z", "…00.123456789Z", "…00-06:00").
     public static func parse(_ s: String) -> Date? {
@@ -41,16 +51,26 @@ public enum PaddockDate {
             base = String(s[..<dot]) + String(s[end...])
         }
         guard let d = try? Date(base, strategy: Date.ISO8601FormatStyle()) else { return nil }
-        return d.addingTimeInterval(fraction)
+        // One rounding: the whole seconds are exact, the fraction is added once.
+        return Date(timeIntervalSinceReferenceDate: d.timeIntervalSinceReferenceDate.rounded() + fraction)
     }
 
     public static func format(_ date: Date) -> String {
-        let whole = date.timeIntervalSince1970.rounded(.down)
-        let fraction = date.timeIntervalSince1970 - whole
-        if fraction < 0.0005 {
-            return Date(timeIntervalSince1970: whole).formatted(Date.ISO8601FormatStyle())
+        // Split on the reference date (fewer bits used than since 1970), then
+        // round the fraction to whole microseconds, carrying into the seconds.
+        let t = date.timeIntervalSinceReferenceDate
+        var whole = t.rounded(.down)
+        var micros = Int(((t - whole) * 1_000_000).rounded())
+        if micros == 1_000_000 {
+            whole += 1
+            micros = 0
         }
-        return date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let seconds = Date(timeIntervalSinceReferenceDate: whole).formatted(Date.ISO8601FormatStyle())
+        guard micros > 0, seconds.hasSuffix("Z") else { return seconds }
+        var digits = String(micros)
+        digits = String(repeating: "0", count: 6 - digits.count) + digits
+        while digits.hasSuffix("0") { digits.removeLast() }
+        return seconds.dropLast() + "." + digits + "Z"
     }
 }
 

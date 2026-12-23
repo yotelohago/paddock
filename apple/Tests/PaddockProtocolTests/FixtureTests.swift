@@ -115,7 +115,37 @@ final class FixtureTests: XCTestCase {
             XCTAssertEqual(d.timeIntervalSince1970, want, accuracy: 0.000_01, s)
         }
         XCTAssertNil(PaddockDate.parse("yesterday"))
+        XCTAssertNil(PaddockDate.parse("2026-12-07T22:00:00.Z"))
         XCTAssertEqual(PaddockDate.format(Date(timeIntervalSince1970: 1_796_680_800)), "2026-12-07T22:00:00Z")
+        // Milliseconds that aren't exact in binary must not be truncated (.004 → .003).
+        XCTAssertEqual(PaddockDate.format(Date(timeIntervalSince1970: 1_796_680_800.004)), "2026-12-07T22:00:00.004Z")
+        XCTAssertEqual(PaddockDate.format(Date(timeIntervalSince1970: 1_796_680_800.0004)), "2026-12-07T22:00:00.0004Z")
+        XCTAssertEqual(PaddockDate.format(Date(timeIntervalSince1970: 1_796_680_800.123456)), "2026-12-07T22:00:00.123456Z")
+    }
+
+    /// The RFC 3339 vectors shared with the Go tests: Swift writes each date
+    /// back exactly as Go does, or, below a microsecond, as the vector's
+    /// "swift" form (the Go time rounded to the microsecond).
+    func testDateVectors() throws {
+        struct Vectors: Decodable {
+            struct Vector: Decodable { let `in`: String; let go: String; let swift: String? }
+            let vectors: [Vector]
+        }
+        let url = Self.fixtures.appendingPathComponent("dates/rfc3339.json")
+        let f = try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
+        XCTAssertFalse(f.vectors.isEmpty)
+        for v in f.vectors {
+            let d = try XCTUnwrap(PaddockDate.parse(v.in), v.in)
+            let want = v.swift ?? v.go
+            XCTAssertEqual(PaddockDate.format(d), want, v.in)
+            // Writing and reading again is stable.
+            XCTAssertEqual(PaddockDate.format(try XCTUnwrap(PaddockDate.parse(want))), want, v.in)
+            // And through the JSON coders.
+            let encoded = try PaddockJSON.makeEncoder().encode([d])
+            XCTAssertEqual(String(decoding: encoded, as: UTF8.self), "[\"\(want)\"]", v.in)
+            XCTAssertEqual(try PaddockJSON.makeDecoder().decode([Date].self, from: encoded), [PaddockDate.parse(want)!], v.in)
+            if v.swift == nil { XCTAssertEqual(PaddockDate.parse(want), d, "exact round trip: \(v.in)") }
+        }
     }
 
     func testUnknownEnumValuesDoNotFail() throws {
@@ -143,7 +173,8 @@ final class FixtureTests: XCTestCase {
         }
     }
 
-    /// Returns the first differing path, treating null == absent and comparing dates by instant.
+    /// Returns the first differing path, treating null == absent and comparing dates by instant
+    /// (to the microsecond a `Date` keeps: "…00.120Z" and "…00.12Z" are equal).
     static func diff(_ a: Any?, _ b: Any?, path: String) -> String? {
         let a = a is NSNull ? nil : a, b = b is NSNull ? nil : b
         switch (a, b) {
@@ -159,7 +190,7 @@ final class FixtureTests: XCTestCase {
             return nil
         case let (x as String, y as String):
             if x == y { return nil }
-            if let dx = PaddockDate.parse(x), let dy = PaddockDate.parse(y), abs(dx.timeIntervalSince(dy)) < 0.001 { return nil }
+            if let dx = PaddockDate.parse(x), let dy = PaddockDate.parse(y), abs(dx.timeIntervalSince(dy)) < 0.000_000_5 { return nil }
             return path
         case let (x as NSNumber, y as NSNumber):
             return x == y ? nil : path

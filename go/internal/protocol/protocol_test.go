@@ -230,3 +230,47 @@ func TestULID(t *testing.T) {
 		t.Fatalf("timestamp prefix not increasing: %s %s", a, b)
 	}
 }
+
+// The RFC 3339 vectors shared with the Swift tests: Go writes each date back
+// as "go" (time.Time JSON in UTC: fractional seconds trimmed of zeros).
+func TestDateVectors(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(fixturesDir, "dates", "rfc3339.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Description string `json:"description"`
+		Vectors     []struct {
+			In    string `json:"in"`
+			Go    string `json:"go"`
+			Swift string `json:"swift"`
+		} `json:"vectors"`
+	}
+	decodeStrict(t, data, &f)
+	if len(f.Vectors) == 0 {
+		t.Fatal("no date vectors")
+	}
+	for _, v := range f.Vectors {
+		var tm time.Time
+		if err := json.Unmarshal([]byte(`"`+v.In+`"`), &tm); err != nil {
+			t.Errorf("%s: %v", v.In, err)
+			continue
+		}
+		out, err := json.Marshal(tm.UTC())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Trim(string(out), `"`); got != v.Go {
+			t.Errorf("%s: Go writes %s, vector says %s", v.In, got, v.Go)
+		}
+		if v.Swift != "" {
+			// Swift's Date holds microseconds: its form is the Go time rounded to µs.
+			want := tm.UTC().Round(time.Microsecond)
+			if s, _ := time.Parse(time.RFC3339Nano, v.Swift); !s.Equal(want) {
+				t.Errorf("%s: swift form %s is not the time rounded to µs (%s)", v.In, v.Swift, want.Format(time.RFC3339Nano))
+			}
+		} else if tm.Nanosecond()%1000 != 0 {
+			t.Errorf("%s: below a microsecond, so Swift can't write it back: add a swift form", v.In)
+		}
+	}
+}
