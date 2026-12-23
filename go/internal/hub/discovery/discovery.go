@@ -1,7 +1,7 @@
 // Package discovery announces the hub on the local network as `_paddock._tcp`
 // (SPEC §8.4) using the OS's own mDNS service: mDNSResponder on macOS (dns_sd),
-// Avahi over D-Bus on Linux. Discovery is only a hint; trust comes from the
-// pinned hub key and the pairing code.
+// Avahi over D-Bus on Linux, the DNS-SD API in dnsapi.dll on Windows. Discovery
+// is only a hint; trust comes from the pinned hub key and the pairing code.
 package discovery
 
 import (

@@ -26,7 +26,7 @@ flowchart LR
 | Hub | — | — | — | **The hub never connects to agents or Macs** |
 | Hub | Tailscale coordination servers | 443 | HTTPS / DERP | Only after an admin turns Tailscale on; impossible with `PADDOCK_OFFLINE=on` |
 | Hub | Let's Encrypt | 443 out, 443 in | ACME TLS-ALPN-01 | Only in public mode (`PADDOCK_PUBLIC_DOMAIN`); refused with `PADDOCK_OFFLINE=on` |
-| Hub | LAN | 5353 UDP | mDNS (Bonjour) | Announces itself on the local network unless `PADDOCK_BONJOUR=off` |
+| Hub | LAN | 5353 UDP | mDNS (Bonjour) | Announces itself on the local network unless `PADDOCK_BONJOUR=off`, through the OS's own mDNS service (mDNSResponder on macOS, Avahi on Linux, the built-in DNS-SD API on Windows 10+); a loopback-only hub is not announced on the LAN |
 | Agent | the machine itself (127.0.0.1 / ::1) | ports you choose | TCP connect | Only for port checks in alarm rules; never other hosts |
 
 Agents need **no inbound ports**. Firewalls only need to allow agents and
