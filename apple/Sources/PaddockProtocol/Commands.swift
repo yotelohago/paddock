@@ -19,8 +19,63 @@ public struct Target: Codable, Sendable, Hashable {
     public init(machineId: String, commandId: String) { self.machineId = machineId; self.commandId = commandId }
 }
 
-public enum CommandKind: String, Codable, Sendable, CaseIterable {
+/// A command's kind. Decoding never fails: a kind this version doesn't know
+/// (a newer hub or agent) decodes as `.unknown(name)`, so one new kind can't
+/// break a list that contains it. `init?(rawValue:)` still accepts only the
+/// known kinds (for parsing input); `init(wire:)` takes anything.
+public enum CommandKind: Sendable, Hashable, CaseIterable, RawRepresentable, Codable {
     case shell, refreshInventory, checkUpdates, installUpdates, reboot, shutdown, lockScreen, limaCtl, setConfig, resetConfig, installSSHKey, killProcess, updateAgent, container, wakeOnLan, noSleep, powerSettings
+    /// A kind this version doesn't know (never sent by this version).
+    case unknown(String)
+
+    /// The known kinds.
+    public static let allCases: [CommandKind] = [.shell, .refreshInventory, .checkUpdates, .installUpdates, .reboot, .shutdown, .lockScreen, .limaCtl,
+                                                 .setConfig, .resetConfig, .installSSHKey, .killProcess, .updateAgent, .container, .wakeOnLan,
+                                                 .noSleep, .powerSettings]
+    private static let byName: [String: CommandKind] = Dictionary(uniqueKeysWithValues: allCases.map { ($0.rawValue, $0) })
+
+    /// Known kinds only.
+    public init?(rawValue: String) {
+        guard let k = Self.byName[rawValue] else { return nil }
+        self = k
+    }
+
+    /// Any kind: unknown names become `.unknown`.
+    public init(wire: String) { self = Self.byName[wire] ?? .unknown(wire) }
+
+    public var rawValue: String {
+        switch self {
+        case .shell: "shell"
+        case .refreshInventory: "refreshInventory"
+        case .checkUpdates: "checkUpdates"
+        case .installUpdates: "installUpdates"
+        case .reboot: "reboot"
+        case .shutdown: "shutdown"
+        case .lockScreen: "lockScreen"
+        case .limaCtl: "limaCtl"
+        case .setConfig: "setConfig"
+        case .resetConfig: "resetConfig"
+        case .installSSHKey: "installSSHKey"
+        case .killProcess: "killProcess"
+        case .updateAgent: "updateAgent"
+        case .container: "container"
+        case .wakeOnLan: "wakeOnLan"
+        case .noSleep: "noSleep"
+        case .powerSettings: "powerSettings"
+        case .unknown(let name): name
+        }
+    }
+
+    public var isKnown: Bool { if case .unknown = self { false } else { true } }
+
+    public init(from decoder: Decoder) throws {
+        self.init(wire: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
 }
 
 public struct BatchPayload: Codable, Sendable, Hashable {

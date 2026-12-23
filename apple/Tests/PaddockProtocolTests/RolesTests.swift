@@ -72,3 +72,19 @@ final class RolesTests: XCTestCase {
         XCTAssertEqual(old.approved.map(\.adminKey.role), [nil])
     }
 }
+
+/// A kind this version doesn't know decodes (as .unknown) instead of failing
+/// the whole list, and is classified as shell.
+final class CommandKindTests: XCTestCase {
+    func testUnknownKindDecodes() throws {
+        let kinds = try JSONDecoder().decode([CommandKind].self, from: Data(#"["reboot","teleport"]"#.utf8))
+        XCTAssertEqual(kinds, [.reboot, .unknown("teleport")])
+        XCTAssertFalse(kinds[1].isKnown)
+        XCTAssertEqual(String(data: try JSONEncoder().encode(kinds), encoding: .utf8), #"["reboot","teleport"]"#)
+        XCTAssertNil(CommandKind(rawValue: "teleport"))
+        XCTAssertEqual(CommandKind(rawValue: "powerSettings"), .powerSettings)
+        XCTAssertEqual(CommandKind(wire: "teleport"), .unknown("teleport"))
+        XCTAssertFalse(CommandKind.allCases.contains(.unknown("teleport")))
+        XCTAssertEqual(CommandClass.of(kind: CommandKind.unknown("teleport").rawValue, args: nil), CommandClass.shell)
+    }
+}
