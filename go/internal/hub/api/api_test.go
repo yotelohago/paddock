@@ -439,6 +439,23 @@ func (f *fakeTailnet) Disable(_ context.Context, signOut bool) error {
 	return nil
 }
 
+// Whoever opens the Tailscale login URL first adds the hub to their
+// tailnet: only devices that manage the hub see it.
+func TestTailscaleLoginURLOnlyForManageHub(t *testing.T) {
+	h := newHarness(t)
+	h.api.Tailnet = &fakeTailnet{st: protocol.TailscaleStatus{Enabled: true, State: "needsLogin", LoginURL: "https://login.tailscale.com/a/x"}}
+	owner, viewer := newSigner(t), newSigner(t)
+	prOwner, prViewer := h.pair(t, owner, "Alex's Mac"), h.pair(t, viewer, "Alex's iPhone")
+	h.approve(t, owner, prOwner.AdminToken, member{owner, ""}, member{viewer, protocol.RoleViewer})
+	var st protocol.TailscaleStatus
+	if code := h.do("GET", "/api/v1/tailscale", prViewer.AdminToken, nil, &st); code != 200 || st.LoginURL != "" || st.State != "needsLogin" {
+		t.Fatalf("viewer: %d %+v", code, st)
+	}
+	if code := h.do("GET", "/api/v1/tailscale", prOwner.AdminToken, nil, &st); code != 200 || st.LoginURL == "" {
+		t.Fatalf("owner: %d %+v", code, st)
+	}
+}
+
 func TestTailscaleEndpoints(t *testing.T) {
 	h := newHarness(t)
 	var st protocol.TailscaleStatus

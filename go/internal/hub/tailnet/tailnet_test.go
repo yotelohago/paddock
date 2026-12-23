@@ -1,7 +1,10 @@
 package tailnet
 
 import (
+	"bytes"
+	"log/slog"
 	"os"
+	"strings"
 	"testing"
 
 	"tailscale.com/envknob"
@@ -21,5 +24,17 @@ func TestNodeTurnsOffLogUploads(t *testing.T) {
 	}
 	if !envknob.NoLogsNoSupport() || os.Getenv("TS_NO_LOGS_NO_SUPPORT") != "true" {
 		t.Fatal("the tsnet node would upload logs to log.tailscale.com")
+	}
+}
+
+// The login URL adds the hub to whoever's tailnet opens it first: never logged.
+func TestLoginURLNotLogged(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	logState("needsLogin", "https://login.tailscale.com/a/0123456789ab", "")
+	if strings.Contains(buf.String(), "login.tailscale.com") || buf.Len() == 0 {
+		t.Fatalf("log: %q", buf.String())
 	}
 }

@@ -186,14 +186,7 @@ func (n *Node) watch(ctx context.Context, s *tsnet.Server) {
 		state, url, dns := n.status.State, n.status.LoginURL, n.status.URL
 		n.mu.Unlock()
 		if state != lastState || url != lastURL {
-			switch {
-			case state == "needsLogin" && url != "":
-				slog.Info("tailscale: sign in to add the hub to your tailnet", "url", url)
-			case state == "running":
-				slog.Info("tailscale: hub is on your tailnet", "url", dns)
-			case state == "needsApproval":
-				slog.Info("tailscale: approve the hub in your Tailscale admin console")
-			}
+			logState(state, url, dns)
 			lastState, lastURL = state, url
 		}
 		select {
@@ -201,6 +194,20 @@ func (n *Node) watch(ctx context.Context, s *tsnet.Server) {
 			return
 		case <-t.C:
 		}
+	}
+}
+
+// logState logs a state change. Never the login URL: whoever opens it
+// first adds the hub to their tailnet, so it goes only to admins who manage
+// the hub (GET /api/v1/tailscale), not into logs.
+func logState(state, loginURL, url string) {
+	switch {
+	case state == "needsLogin" && loginURL != "":
+		slog.Info("tailscale: sign in from the admin app (hub settings, Tailscale) to add the hub to your tailnet, or set TS_AUTHKEY")
+	case state == "running":
+		slog.Info("tailscale: hub is on your tailnet", "url", url)
+	case state == "needsApproval":
+		slog.Info("tailscale: approve the hub in your Tailscale admin console")
 	}
 }
 

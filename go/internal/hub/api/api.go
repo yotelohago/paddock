@@ -992,7 +992,13 @@ func (s *Server) tailscaleStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, protocol.TailscaleStatus{State: "off"})
 		return
 	}
-	writeJSON(w, http.StatusOK, s.Tailnet.Status())
+	st := s.Tailnet.Status()
+	// Whoever opens the login URL first adds the hub to their tailnet:
+	// only for devices that manage the hub.
+	if !principal(r).Has(protocol.ScopeManageHub) {
+		st.LoginURL = ""
+	}
+	writeJSON(w, http.StatusOK, st)
 }
 
 func (s *Server) tailscaleEnable(w http.ResponseWriter, r *http.Request) {
