@@ -370,11 +370,17 @@ func (a *Agent) handleCommand(c protocol.Command) {
 }
 
 func (a *Agent) handleCancel(c protocol.Cancel) {
-	if err := a.verifyCancel(c, time.Now().UTC()); err != nil {
+	role, err := a.verifyCancel(c, time.Now().UTC())
+	if err != nil {
 		a.Log.Warn("rejected cancel", "command", c.CommandID, "err", err)
 		return
 	}
-	if !a.run.cancel(c.CommandID) {
+	found, permitted := a.run.cancel(c.CommandID, protocol.RightsOf(role).AllowsCommand)
+	if !permitted {
+		a.Log.Warn("rejected cancel: the signer's role can't run this command", "command", c.CommandID, "role", role)
+		return
+	}
+	if !found {
 		a.Log.Info("cancel for a command that is not running", "command", c.CommandID)
 	}
 }

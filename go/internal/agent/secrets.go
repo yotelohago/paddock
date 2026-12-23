@@ -171,6 +171,12 @@ func (s *secretStore) apply(ctx context.Context, deliveries []protocol.SecretDel
 			s.a.Log.Warn("secrets: bundle for another hub refused", "name", p.Name)
 			continue
 		}
+		// Roles (SPEC §34.2): placing a secret needs vault read and the
+		// destructive command class. Never stored, so never restored.
+		if role, _ := protocol.KeyRole(trust.AdminKeys, b.KeyID); !protocol.RightsOf(role).AllowsSecretDelivery() {
+			s.a.Log.Warn("secrets: bundle refused: the signer's role can't place secrets", "name", p.Name, "key", short(b.KeyID), "role", role)
+			continue
+		}
 		t, ok := p.Target(s.a.Creds.AgentID)
 		if !ok {
 			continue

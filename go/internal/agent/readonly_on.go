@@ -21,7 +21,7 @@ func newRunner(a *Agent) *runner { return &runner{a: a} }
 
 func (r *runner) start(context.Context, verified) {}
 
-func (r *runner) cancel(string) bool { return false }
+func (r *runner) cancel(string, func(class string) bool) (bool, bool) { return false, true }
 
 // refuseReadOnly answers every command without looking at it.
 func (a *Agent) refuseReadOnly(c protocol.Command) {

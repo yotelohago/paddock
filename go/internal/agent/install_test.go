@@ -60,11 +60,11 @@ func TestClassifyInstall(t *testing.T) {
 		if c.f.BinaryReadOnly && !strings.Contains(got.Reason, "read-only") {
 			t.Errorf("%s: reason %q", c.name, got.Reason)
 		}
-		wantCaps := 4
+		wantCaps := 5
 		if c.f.ReadOnly {
-			wantCaps = 0
+			wantCaps = 1
 		}
-		if len(got.Capabilities) != wantCaps || (wantCaps == 4 && (got.Capabilities[0] != protocol.KindUpdateAgent ||
+		if len(got.Capabilities) != wantCaps || got.Capabilities[wantCaps-1] != protocol.CapabilityRoles || (wantCaps == 5 && (got.Capabilities[0] != protocol.KindUpdateAgent ||
 			got.Capabilities[1] != protocol.KindWakeOnLan || got.Capabilities[2] != protocol.KindNoSleep ||
 			got.Capabilities[3] != protocol.KindPowerSettings)) {
 			t.Errorf("%s: capabilities %v", c.name, got.Capabilities)

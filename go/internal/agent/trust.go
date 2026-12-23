@@ -162,6 +162,13 @@ func (a *Agent) verifyCommand(c protocol.Command, now time.Time) (verified, erro
 	if r := signing.CheckWindow(p.IssuedAt, p.ExpiresAt, now); r != "" {
 		return verified{}, reject(r, "valid %s – %s, agent time %s", p.IssuedAt.Format(time.RFC3339), p.ExpiresAt.Format(time.RFC3339), now.Format(time.RFC3339))
 	}
+	// Roles (SPEC §34.2): the signer's role in the key set this machine
+	// trusts must allow the command's class. Keys without a role are owners,
+	// so sets from before roles behave as they always did.
+	role, _ := protocol.KeyRole(trust.AdminKeys, c.Batch.KeyID)
+	if class := protocol.CommandClass(p.Kind, p.Args); !protocol.RightsOf(role).AllowsCommand(class) {
+		return verified{}, reject(protocol.RejectRole, "key %s has role %s, which can't run %s commands (%s)", short(c.Batch.KeyID), role, class, p.Kind)
+	}
 	ok, err := a.replay.claim(c.CommandID, p.ExpiresAt, now)
 	if err != nil {
 		return verified{}, reject(protocol.RejectMalformed, "replay cache: %v", err)
@@ -172,26 +179,28 @@ func (a *Agent) verifyCommand(c protocol.Command, now time.Time) (verified, erro
 	return verified{CommandID: c.CommandID, Batch: p, KeyID: c.Batch.KeyID}, nil
 }
 
-// verifyCancel checks a signed cancel the same way.
-func (a *Agent) verifyCancel(c protocol.Cancel, now time.Time) error {
+// verifyCancel checks a signed cancel the same way. It returns the signer's
+// role: the caller checks it may run the cancelled command's class.
+func (a *Agent) verifyCancel(c protocol.Cancel, now time.Time) (string, error) {
 	a.mu.Lock()
 	trust := a.trust
 	a.mu.Unlock()
 	kr, err := signing.NewKeyring(trust.AdminKeys)
 	if err != nil {
-		return err
+		return "", err
 	}
 	p, err := kr.VerifyCancel(c.Cancel)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if p.HubID != trust.HubID || p.CommandID != c.CommandID {
-		return errors.New("cancel is for another hub or command")
+		return "", errors.New("cancel is for another hub or command")
 	}
 	if r := signing.CheckWindow(p.IssuedAt, p.ExpiresAt, now); r != "" {
-		return errors.New("cancel " + r)
+		return "", errors.New("cancel " + r)
 	}
-	return nil
+	role, _ := protocol.KeyRole(trust.AdminKeys, c.Cancel.KeyID)
+	return role, nil
 }
 
 // applyWelcomeTrust pins the hub id and, only when nothing is pinned yet, the
@@ -253,6 +262,12 @@ func (a *Agent) applyKeySet(s protocol.Signed) bool {
 	if p.Version <= a.trust.KeySetVersion {
 		return false // already applied (sent again on every connect) or an old one replayed
 	}
+	// Roles (SPEC §34.2): only a key that may manage access signs a set,
+	// except one that only removes its own key; an owner always remains.
+	if err := protocol.CheckKeySetRoles(a.trust.AdminKeys, p.Keys, s.KeyID); err != nil {
+		a.Log.Error("rejected admin key set", "err", err, "signedBy", s.KeyID, "version", p.Version)
+		return false
+	}
 	before := keyIDs(a.trust.AdminKeys)
 	a.trust.AdminKeys, a.trust.KeySetVersion, a.trust.KeySet = p.Keys, p.Version, &s
 	if err := SaveTrust(a.Paths, a.trust); err != nil {
@@ -277,6 +292,8 @@ func keySetVersion(s protocol.Signed) (int, bool) {
 	}
 	return p.Version, true
 }
+
+func short(id string) string { return id[:min(8, len(id))] }
 
 func keyIDs(ks []protocol.AdminKey) []string {
 	out := make([]string, len(ks))
