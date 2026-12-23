@@ -36,13 +36,13 @@ const usage = `usage:
   paddock hub restore [--force] FILE    restore a backup into the data directory (hub stopped)
   paddock hub admins [reset --approve ID]   list admin Macs; recovery: make ID the only approved one
   paddock agent run [--dir D]           run the agent
-  paddock agent enroll --hub URL --token T [--hub-fingerprint FP | --hub-ca system|FILE] [--admin-keys ID,ID] [--proxy URL] [--dir D]
+  paddock agent enroll --hub URL --token-file F|--token T [--hub-fingerprint FP | --hub-ca system|FILE] [--admin-keys ID,ID] [--proxy URL] [--dir D]
   paddock agent proxy [URL | --clear] [--dir D]   show or set how the agent reaches its hub (http:// or socks5://host:port)
   paddock agent status [--dir D]        show config, enrollment and buffer state
   paddock agent collect [--json]        collect and print inventory
   paddock agent trust reset --admin-keys ID   recovery: trust only these admin keys (from this machine's hub)
   paddock agent service install|uninstall|start|stop|status   (Windows, macOS) install and manage the agent service
-      macOS: install [--hub URL --token T …] also enrolls; uninstall [--forget] also drops the enrollment
+      macOS: install [--hub URL --token-file F …] also enrolls; uninstall [--forget] also drops the enrollment
   paddock mcp --hub URL [--hub-fingerprint FP | --hub-ca system|FILE] [--token-file F]
                                         stdio MCP bridge to the hub's /mcp for LLM clients (token: mt_…)
   paddock aws credentials --profile P   AWS CLI credential_process for profiles the Paddock app manages (macOS)
@@ -349,11 +349,11 @@ func applyHubTrust(cfg *agent.Config, paths agent.Paths, hub, fp, ca string) err
 }
 
 func agentEnroll(ctx context.Context, args []string) error {
-	var hub, token, keys, hubFP, hubCA, proxy string
+	var hub, token, tokenFile, keys, hubFP, hubCA, proxy string
 	paths, err := agentFlags("enroll", args, func(fs *flag.FlagSet) {
 		fs.StringVar(&proxy, "proxy", "", "reach the hub and releases through this proxy (http://host:port or socks5://host:port), e.g. Tailscale's userspace proxy in a container; saved in agent.json")
 		fs.StringVar(&hub, "hub", "", "hub URL, e.g. http://mini-01.local:8080")
-		fs.StringVar(&token, "token", "", "enrollment token (et_…)")
+		tokenFlags(fs, &token, &tokenFile)
 		fs.StringVar(&keys, "admin-keys", "", "comma-separated admin key ids to trust (from the admin app); empty = trust the hub's current keys")
 		fs.StringVar(&hubFP, "hub-fingerprint", "", "hub TLS key fingerprint to pin (from the admin app or `paddock hub fingerprint`)")
 		fs.StringVar(&hubCA, "hub-ca", "", "trust the hub by certificate authority instead: system (the OS store) or a PEM file (corporate certificate, or TLS ended at a load balancer)")
@@ -362,8 +362,11 @@ func agentEnroll(ctx context.Context, args []string) error {
 		return err
 	}
 	setupLog(false, "info")
+	if token, err = enrollToken(token, tokenFile); err != nil {
+		return err
+	}
 	if hub == "" || token == "" {
-		return fmt.Errorf("--hub and --token are required")
+		return fmt.Errorf("--hub and a token (--token-file, %s or --token) are required", enrollTokenEnv)
 	}
 	if err := agent.SecureDataDir(paths); err != nil {
 		return fmt.Errorf("secure data directory: %w", err)

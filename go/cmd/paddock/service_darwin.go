@@ -36,7 +36,7 @@ func runService() {}
 
 func agentService(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: paddock agent service install [--hub URL --token T [--hub-fingerprint FP] [--admin-keys ID,ID]] | uninstall | start | stop | status [--json]")
+		return errors.New("usage: paddock agent service install [--hub URL --token-file F|--token T [--hub-fingerprint FP] [--admin-keys ID,ID]] | uninstall | start | stop | status [--json]")
 	}
 	switch args[0] {
 	case "install":
@@ -105,7 +105,8 @@ func daemonPlistXML() []byte {
 `)
 }
 
-// paddock agent service install [--hub … --token … …]
+// paddock agent service install [--hub … --token-file … …] (or the token in
+// PADDOCK_ENROLL_TOKEN, or --token)
 //
 // Installs (or updates) the binary and the LaunchDaemon, enrolls when --hub
 // and --token are given and this Mac isn't enrolled yet, and starts the agent
@@ -113,7 +114,8 @@ func daemonPlistXML() []byte {
 func daemonInstall(args []string) error {
 	fs := flag.NewFlagSet("agent service install", flag.ContinueOnError)
 	hub := fs.String("hub", "", "hub URL to enroll with")
-	token := fs.String("token", "", "enrollment token (et_…)")
+	var token, tokenFile string
+	tokenFlags(fs, &token, &tokenFile)
 	hubFP := fs.String("hub-fingerprint", "", "hub TLS key fingerprint to pin")
 	keys := fs.String("admin-keys", "", "admin key ids to trust (comma-separated)")
 	hubCA := fs.String("hub-ca", "", "trust the hub by certificate authority: system or a PEM file")
@@ -121,8 +123,12 @@ func daemonInstall(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if (*hub == "") != (*token == "") {
-		return errors.New("--hub and --token go together")
+	token, err := enrollToken(token, tokenFile)
+	if err != nil {
+		return err
+	}
+	if (*hub == "") != (token == "") {
+		return errors.New("--hub and the token go together")
 	}
 	if err := needRoot(); err != nil {
 		return err
@@ -179,7 +185,7 @@ func daemonInstall(args []string) error {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		creds, err := agent.Enroll(ctx, paths, cfg, *hub, *token, splitIDs(*keys), platform.New())
+		creds, err := agent.Enroll(ctx, paths, cfg, *hub, token, splitIDs(*keys), platform.New())
 		if err != nil {
 			return fmt.Errorf("enroll: %w", err)
 		}
