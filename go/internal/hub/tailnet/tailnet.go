@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
+	"tailscale.com/envknob"
+	"tailscale.com/logtail"
 	"tailscale.com/tsnet"
 )
 
@@ -85,13 +87,7 @@ func (n *Node) Start(ctx context.Context) error {
 	if err := os.MkdirAll(n.Dir, 0o700); err != nil {
 		return err
 	}
-	s := &tsnet.Server{
-		Dir:      n.Dir,
-		Hostname: n.Hostname,
-		AuthKey:  config.Getenv("TS_AUTHKEY"), // optional; otherwise interactive login
-		Logf:     func(string, ...any) {},     // tsnet is chatty; state is reported via Status
-		UserLogf: func(format string, args ...any) { slog.Debug("tailscale: " + fmt.Sprintf(format, args...)) },
-	}
+	s := n.newServer()
 	if err := s.Start(); err != nil {
 		return err
 	}
@@ -112,6 +108,28 @@ func (n *Node) Start(ctx context.Context) error {
 	}()
 	go n.watch(ctx, s)
 	return nil
+}
+
+// noLogs turns off Tailscale's log uploads (logtail to log.tailscale.com)
+// for the whole process, before any tsnet node starts: Paddock sends
+// nothing to anyone but the user's own hub and tailnet. Tailscale calls
+// this "no logs, no support"; a tailnet with network flow logs turned on
+// refuses such nodes (docs/security/network.md).
+func noLogs() {
+	envknob.SetNoLogsNoSupport()
+	logtail.Disable()
+}
+
+// newServer is the hub's tsnet node, with log uploads off.
+func (n *Node) newServer() *tsnet.Server {
+	noLogs()
+	return &tsnet.Server{
+		Dir:      n.Dir,
+		Hostname: n.Hostname,
+		AuthKey:  config.Getenv("TS_AUTHKEY"), // optional; otherwise interactive login
+		Logf:     func(string, ...any) {},     // tsnet is chatty; state is reported via Status
+		UserLogf: func(format string, args ...any) { slog.Debug("tailscale: " + fmt.Sprintf(format, args...)) },
+	}
 }
 
 // watch keeps Status current and logs the login URL once.
