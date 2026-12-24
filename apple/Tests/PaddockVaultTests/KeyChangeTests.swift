@@ -114,10 +114,13 @@ final class KeyChangeTests: XCTestCase {
         // Mac B still has generation 0 open and edits an item.
         var stale = try macB.open(original.document)
         try stale.put(VaultItem(id: "pw", kind: .password, machineId: "m1", meta: .init(label: "sudo"), secret: "changed"), by: macB.keyId)
-        // Saving means merging the hub's copy first: refused, in both directions.
+        // Saving means merging the hub's copy first: refused, in both
+        // directions (an older generation is a rollback, not a key change).
         XCTAssertThrowsError(try stale.merge(rekeyed.document)) { XCTAssertEqual($0 as? VaultError, .keyChanged) }
         var fresh = try macA.open(rekeyed.document)
-        XCTAssertThrowsError(try fresh.merge(stale.document)) { XCTAssertEqual($0 as? VaultError, .keyChanged) }
+        XCTAssertThrowsError(try fresh.merge(stale.document)) {
+            guard case .rolledBack = $0 as? VaultError else { return XCTFail("\($0)") }
+        }
         XCTAssertEqual(try fresh.revealSecret(id: "pw"), "hunter2")
         // A generation-0 wrap moved into the new document doesn't open it.
         var mixed = rekeyed.document

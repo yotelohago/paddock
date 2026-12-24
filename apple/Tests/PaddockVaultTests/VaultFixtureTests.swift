@@ -117,4 +117,31 @@ final class VaultFixtureTests: XCTestCase {
             XCTAssertEqual(VaultAccessCode.display(code), c.display)
         }
     }
+
+    struct Rollback: Decodable {
+        struct Doc: Decodable {
+            struct Item: Decodable { var id: String; var revision: Int }
+            struct Holder: Decodable { var keyId: String; var revision: Int }
+            var vaultId: String; var keyGeneration: Int?; var items: [Item]; var holders: [Holder]?
+        }
+        struct Case: Decodable { var name: String; var document: Doc; var accepted: Bool; var after: VaultHighWater? }
+        var seen: VaultHighWater; var cases: [Case]
+    }
+
+    func testRollback() throws {
+        let f = try load("rollback.json", as: Rollback.self)
+        let box = Sealed(box: "")
+        for c in f.cases {
+            var doc = VaultDocument(vaultId: c.document.vaultId, updatedAt: .now)
+            doc.keyGeneration = c.document.keyGeneration
+            doc.items = c.document.items.map { VaultRecord(id: $0.id, revision: $0.revision, updatedAt: .now, updatedBy: "k") }
+            doc.holders = c.document.holders?.map { VaultHolder(keyId: $0.keyId, revision: $0.revision, updatedAt: .now, updatedBy: "k", sealed: box) }
+            XCTAssertEqual((try? f.seen.check(doc)) != nil, c.accepted, c.name)
+            if let after = c.after {
+                var marks = f.seen
+                marks.record(doc)
+                XCTAssertEqual(marks, after, c.name)
+            }
+        }
+    }
 }

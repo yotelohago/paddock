@@ -178,14 +178,35 @@ From generation 1 on, the wrap additional data ends in `|g<generation>`, and
 so does the item additional data. A wrap or item copied from an older
 generation doesn't open. Copies of different generations never merge: an app
 that still has the old generation open gets a "key changed" error on its next
-save, locks, and opens the vault again (if it still can). Generation 0 keeps
-the original binding, so vaults written before this field existed open
-unchanged.
+save, locks, and opens the vault again (if it still can). An app with the new
+generation open that is sent an older one gets a "rolled back" error instead,
+and doesn't reopen anything (see Rollback). Generation 0 keeps the original
+binding, so vaults written before this field existed open unchanged.
 
 Both are AES-256-GCM with a random nonce and the additional data
 `paddock.vault.item.v1|<vault id>|<item id>|<meta or secret>|<revision>`, so
-the hub can't swap parts between items, or roll an item back to an older
-revision, without the Mac noticing.
+the hub can't swap parts between items, or move a part to another revision,
+without the Mac noticing.
+
+## Rollback
+
+The hub can serve any copy it ever stored, and each old copy is genuine: an
+older generation still opens on a device whose old wrap is in it (and what it
+saves there is readable to every device that had the old key, a lost one
+included), an older revision of an item brings back an old password or a
+deleted key, and an older device-list entry brings back a removed device.
+So each device keeps the highest vault id, key generation, and revision of
+each item and device entry it has seen (`VaultHighWater`; kept in a file per
+hub by `VaultHighWaterFile`), checks every copy it fetches before opening or
+merging it, and refuses one that is older: another vault id, a lower
+generation, or, in the same generation, a lower revision. A higher generation
+starts the marks over; entries a copy doesn't have aren't checked (a
+restricted copy has no items). Only copies the hub stored are recorded (one
+fetched and accepted, one saved), never unsaved local changes. The marks are
+forgotten only when the person sets up a new vault or removes the hub, never
+because the hub says there is no vault. A device that never saw the vault
+has nothing to compare: it trusts the first copy. Test vectors:
+`protocol/fixtures/vault/rollback.json`.
 
 ## Vaults from before the device list
 

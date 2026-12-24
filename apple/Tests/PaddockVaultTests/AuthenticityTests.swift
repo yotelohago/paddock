@@ -6,7 +6,7 @@ import XCTest
 
 /// What a hub (or a device that still has the vault key, like a lost one)
 /// can't do to the vault: get a new key wrapped to itself, get its own key
-/// allowed, or delete items (docs/vault.md).
+/// allowed, roll the vault back, or delete items (docs/vault.md).
 final class AuthenticityTests: XCTestCase {
     let macA = TestDevice("Mac A")
     let macB = TestDevice("Mac B", role: AdminRole.admin)
@@ -150,6 +150,49 @@ final class AuthenticityTests: XCTestCase {
         XCTAssertThrowsError(try mine.grant(newcomer.request(mine.document.vaultId), keySet: keySet + [op.adminKey, newcomer.adminKey], by: op.keyId))
         // The codes differ when the key isn't the device's.
         XCTAssertNotEqual(swapped.accessCode(vaultId: mine.document.vaultId), try macB.request(mine.document.vaultId).accessCode(vaultId: mine.document.vaultId))
+    }
+
+    // MARK: rollback
+
+    /// After a key change, the hub serves the old generation again: the old
+    /// wrap still opens it, and anything saved there is readable to the lost
+    /// device. A device that saw generation 1 refuses it.
+    func testOldGenerationStillOpensAndAcceptsWrites() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let marks = VaultHighWaterFile(url: dir.appendingPathComponent("vault-high-water.json"))
+        var v = try await vault()
+        let gen0 = v.document
+        try marks.check(gen0)
+        try marks.record(gen0)
+        v.removeAccess(keyId: lost.keyId, by: macA.keyId)
+        try v.changeKey(newRecoveryKey: .generate(), by: macA.keyId, keySet: keySet)
+        try await v.signRecords(by: macA.keyId, signAll: macA.signAll)
+        try marks.check(v.document)
+        try marks.record(v.document) // saved
+
+        // The old copy opens, which is why the check has to come first.
+        XCTAssertNoThrow(try macA.open(gen0))
+        // The app restarted: the marks are on disk.
+        let again = VaultHighWaterFile(url: marks.url)
+        XCTAssertThrowsError(try again.check(gen0)) { guard case .rolledBack = $0 as? VaultError else { return XCTFail("\($0)") } }
+        // An open vault refuses to merge it too (not "key changed": that would lock and reopen the old copy).
+        XCTAssertThrowsError(try v.merge(gen0)) { guard case .rolledBack = $0 as? VaultError else { return XCTFail("\($0)") } }
+
+        // In one generation: an older revision of an item, or of a device entry.
+        var edited = v
+        try edited.put(VaultItem(id: "pw", kind: .password, meta: .init(label: "router"), secret: "new"), by: macA.keyId)
+        try marks.record(edited.document)
+        XCTAssertThrowsError(try marks.check(v.document))
+        var removed = edited
+        removed.removeAccess(keyId: macB.keyId, by: macA.keyId)
+        try marks.record(removed.document)
+        XCTAssertThrowsError(try marks.check(edited.document), "Mac B's entry from before its removal")
+        XCTAssertNoThrow(try marks.check(removed.document))
+        // Another vault in place of this one.
+        XCTAssertThrowsError(try marks.check(UnlockedVault.create().document))
+        try marks.forget()
+        XCTAssertNoThrow(try marks.check(UnlockedVault.create().document))
     }
 
     // MARK: deletions

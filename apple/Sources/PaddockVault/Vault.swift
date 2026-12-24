@@ -29,6 +29,9 @@ public enum VaultError: Error, Equatable, LocalizedError {
     /// The vault key was changed (on another device) since this copy was opened:
     /// lock and open it again.
     case keyChanged
+    /// The hub served an older copy than this device has already seen (an
+    /// older key generation, or an older revision of an item or device entry).
+    case rolledBack(String)
     /// An access change this device won't make: the device isn't in the
     /// verified key set, its role doesn't allow it, its request isn't signed…
     case notAllowed(String)
@@ -40,6 +43,7 @@ public enum VaultError: Error, Equatable, LocalizedError {
         case .badRecoveryKey: "That isn't a valid recovery key (13 groups of 4 characters)."
         case .malformed(let s): "The vault is damaged: \(s)"
         case .keyChanged: "The vault key was changed on another device: open the vault again."
+        case .rolledBack(let s): "The hub sent an older copy of the vault than this device has already seen (\(s)). Nothing was changed."
         case .notAllowed(let s): s
         }
     }
@@ -289,6 +293,9 @@ public struct UnlockedVault: Sendable {
     @discardableResult
     public mutating func mergeReport(_ other: VaultDocument, writers: VaultWriters?) throws -> MergeReport {
         guard other.vaultId == document.vaultId else { throw VaultError.malformed("a different vault") }
+        if other.generation < document.generation {
+            throw VaultError.rolledBack("key generation \(other.generation), this copy has \(document.generation)")
+        }
         guard other.generation == document.generation else { throw VaultError.keyChanged }
         var report = MergeReport()
         let vaultId = document.vaultId, generation = document.generation
