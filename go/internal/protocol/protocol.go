@@ -641,6 +641,10 @@ type HubSettings struct {
 	// with a third-party service (ipapi.co). Off by default: agents then
 	// contact nothing but the hub.
 	PublicIPLookup bool `json:"publicIPLookup,omitempty"`
+	// NotifyLocalNetwork: notification channels may connect to loopback,
+	// private and CGNAT addresses (a self-hosted ntfy or mail relay). Off by
+	// default; only an owner changes it. Link-local never.
+	NotifyLocalNetwork bool `json:"notifyLocalNetwork,omitempty"`
 }
 
 // NotifiesVaultRequests: the setting with its default (on).

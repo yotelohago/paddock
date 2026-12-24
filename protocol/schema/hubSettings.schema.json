@@ -66,6 +66,12 @@
       "title": "Look up public IP and location",
       "default": false,
       "description": "Each agent asks ipapi.co, a third-party service (no account), for its public IP address and approximate location (city, region, country, network provider, time zone), at most every 6 hours. ipapi.co sees each machine's public address. Off: agents contact nothing but this hub."
+    },
+    "notifyLocalNetwork": {
+      "type": "boolean",
+      "title": "Notifications may reach the local network",
+      "default": false,
+      "description": "Let notification channels (ntfy, webhooks, email) connect to this machine, the local network and the tailnet (loopback, private and carrier-grade NAT addresses), for a self-hosted ntfy server or mail relay. Off: they connect only to public addresses. Link-local and cloud metadata addresses are refused either way. Only an owner can change it."
     }
   }
 }

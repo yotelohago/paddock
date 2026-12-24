@@ -1,6 +1,7 @@
 package api
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ func TestNotifySettingsNeverReturnSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	n.AllowLocal = func() bool { return true } // test servers are on loopback
 	h.api.Notify = n
 	key := "aaaaaaaaaabbbbbbbbbbcccccccccc" // secret-scan:allow (fake 30-character key)
 	in := protocol.NotifySettings{Channels: []protocol.NotifyChannel{{Name: "Phone", Type: protocol.ChannelPushover, Enabled: true,
@@ -58,5 +60,39 @@ func TestNotifySettingsNeverReturnSecrets(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("no notify.settings audit entry")
+	}
+}
+
+// Letting notifications reach the local network is an owner's decision:
+// an admin can change other settings but not that one.
+func TestNotifyLocalNetworkIsAnOwnersSetting(t *testing.T) {
+	h := newHarness(t)
+	owner, adm := newSigner(t), newSigner(t)
+	prOwner, prAdm := h.pair(t, owner, "Alex's Mac"), h.pair(t, adm, "Alex's iPhone")
+	h.approve(t, owner, prOwner.AdminToken, member{owner, ""}, member{adm, protocol.RoleAdmin})
+	var cur protocol.HubSettings
+	h.do("GET", "/api/v1/settings", prAdm.AdminToken, nil, &cur)
+	on := cur
+	on.NotifyLocalNetwork = true
+	if c := h.do("PUT", "/api/v1/settings", prAdm.AdminToken, on, nil); c != http.StatusForbidden {
+		t.Fatalf("admin turns it on: %d", c)
+	}
+	other := cur
+	other.AuditRetentionDays = 30
+	if c := h.do("PUT", "/api/v1/settings", prAdm.AdminToken, other, nil); c != http.StatusOK {
+		t.Fatalf("admin changes another setting: %d", c)
+	}
+	on.AuditRetentionDays = 30
+	if c := h.do("PUT", "/api/v1/settings", prOwner.AdminToken, on, nil); c != http.StatusOK {
+		t.Fatalf("owner turns it on: %d", c)
+	}
+	// The admin can save other settings while it stays on, but not turn it off.
+	on.AuditRetentionDays = 60
+	if c := h.do("PUT", "/api/v1/settings", prAdm.AdminToken, on, nil); c != http.StatusOK {
+		t.Fatalf("admin saves with it on: %d", c)
+	}
+	on.NotifyLocalNetwork = false
+	if c := h.do("PUT", "/api/v1/settings", prAdm.AdminToken, on, nil); c != http.StatusForbidden {
+		t.Fatalf("admin turns it off: %d", c)
 	}
 }

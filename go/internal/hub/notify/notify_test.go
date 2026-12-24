@@ -46,6 +46,7 @@ func newService(t *testing.T) *Service {
 	}
 	s.HubName = "lab-hub"
 	s.MachineName = func(context.Context, string) string { return "web-01" }
+	s.AllowLocal = func() bool { return true } // the test servers are on loopback
 	return s
 }
 

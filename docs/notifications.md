@@ -51,7 +51,29 @@ the vault. Turn these off in the hub's settings
 - At most 20 messages per channel per minute. If more alarms fire at once
   (a network outage taking many machines offline), the rest are counted
   and one summary follows: “12 more alarm notifications”.
-- The last success or error shows under each channel in the app.
+- The last success or error shows under each channel in the app. An HTTP
+  error shows its status code only, never the remote's own text.
+
+## Where notifications may connect
+
+Whoever configures a channel chooses its host, so the hub checks every
+address it actually dials (after DNS, so a name whose answer changes can't
+get round it):
+
+- **Public addresses**: always.
+- **This machine, the local network and the tailnet** (loopback,
+  `10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `fc00::/7`): only when an
+  owner turns on the hub setting *Notifications may reach the local network*
+  (`notifyLocalNetwork`), for a self-hosted ntfy server or mail relay. An
+  admin can't change it.
+- **Link-local and cloud metadata addresses** (`169.254/16`, `fe80::/10`,
+  `100.100.100.200`, `fd00:ec2::254`), multicast and unspecified addresses:
+  never.
+
+Redirects aren't followed: a webhook or ntfy server that answers `3xx` is
+an error. A proxy the hub was started with (`HTTPS_PROXY`) is the
+operator's choice and is used as configured; what it reaches is then up to
+the proxy.
 
 ## Privacy and secrets
 

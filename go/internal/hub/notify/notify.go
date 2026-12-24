@@ -58,6 +58,9 @@ type Service struct {
 	PushoverURL string
 	HTTP        *http.Client
 	SendMail    func(c protocol.NotifyChannel, msg []byte) error
+	// AllowLocal: the owner lets notifications reach this machine and the
+	// local network (HubSettings.notifyLocalNetwork); nil: they may not.
+	AllowLocal func() bool
 
 	path    string
 	offline bool
@@ -78,8 +81,9 @@ type chanStatus struct {
 
 func New(dir string, offline bool) (*Service, error) {
 	s := &Service{path: filepath.Join(dir, "notify.json"), offline: offline, queue: make(chan Event, queueSize),
-		Now: time.Now, PushoverURL: "https://api.pushover.net/1/messages.json", HTTP: &http.Client{Timeout: 15 * time.Second},
+		Now: time.Now, PushoverURL: "https://api.pushover.net/1/messages.json",
 		status: map[string]*chanStatus{}, MachineName: func(context.Context, string) string { return "" }}
+	s.HTTP = s.httpClient()
 	s.SendMail = s.smtpSend
 	b, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {

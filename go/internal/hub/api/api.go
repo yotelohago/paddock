@@ -1051,6 +1051,10 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := s.Settings.Get()
+	if before.NotifyLocalNetwork != h.NotifyLocalNetwork && !principal(r).Has(protocol.ScopeManageAccess) {
+		writeError(w, http.StatusForbidden, "only an owner can change whether notifications may reach the local network")
+		return
+	}
 	if err := s.Settings.Put(h); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

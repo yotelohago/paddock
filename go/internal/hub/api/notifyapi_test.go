@@ -61,6 +61,7 @@ func notifyHarness(t *testing.T) (*harness, *fakeNtfy, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	n.AllowLocal = func() bool { return true } // test servers are on loopback
 	n.Now = h.clock.Now
 	ntfy := newFakeNtfy(t)
 	if _, err := n.Put([]protocol.NotifyChannel{

@@ -297,6 +297,10 @@ public struct HubSettings: Codable, Sendable, Hashable {
     /// Agents look up their public IP and location with ipapi.co (nil: off).
     public var publicIPLookup: Bool?
     public var looksUpPublicIP: Bool { publicIPLookup ?? false }
+    /// Notification channels may reach loopback, private and CGNAT addresses
+    /// (nil: off). Only an owner can change it.
+    public var notifyLocalNetwork: Bool?
+    public var notifiesLocalNetwork: Bool { notifyLocalNetwork ?? false }
     public init(unresponsiveAfterSec: Int, offlineAfterSec: Int, disconnectGraceSec: Int, commandRetentionDays: Int = 0, auditRetentionDays: Int = 0) {
         self.unresponsiveAfterSec = unresponsiveAfterSec; self.offlineAfterSec = offlineAfterSec; self.disconnectGraceSec = disconnectGraceSec
         self.commandRetentionDays = commandRetentionDays; self.auditRetentionDays = auditRetentionDays
@@ -311,6 +315,7 @@ public struct HubSettings: Codable, Sendable, Hashable {
         auditRetentionDays = try c.decodeIfPresent(Int.self, forKey: .auditRetentionDays) ?? 0
         vaultRequestNotifications = try c.decodeIfPresent(Bool.self, forKey: .vaultRequestNotifications)
         publicIPLookup = try c.decodeIfPresent(Bool.self, forKey: .publicIPLookup)
+        notifyLocalNetwork = try c.decodeIfPresent(Bool.self, forKey: .notifyLocalNetwork)
     }
 }
 

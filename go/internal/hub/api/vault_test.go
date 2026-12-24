@@ -104,6 +104,7 @@ func TestVaultChangedEventAndRequestNotification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	n.AllowLocal = func() bool { return true } // test servers are on loopback
 	n.HubName, n.Now, n.HTTP = "lab-hub", time.Now, ntfy.Client()
 	n.Put([]protocol.NotifyChannel{{Name: "Phone", Type: protocol.ChannelNtfy, Server: ntfy.URL, Topic: "t", Enabled: true, MinSeverity: "critical"}})
 	ctx, cancel := context.WithCancel(context.Background())

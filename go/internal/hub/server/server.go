@@ -196,6 +196,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		}
 		return m.Hostname
 	}
+	notifySvc.AllowLocal = func() bool { return hubSettings.Get().NotifyLocalNetwork }
 	srv.Notify = notifySvc
 	go notifySvc.Run(ctx)
 	// Live traffic (SPEC §22): agents stream only while an admin watches.

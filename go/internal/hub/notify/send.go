@@ -185,7 +185,8 @@ func (s *Service) post(ctx context.Context, rawURL, contentType string, body []b
 	defer resp.Body.Close()
 	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%s answered %s", hostOf(rawURL), resp.Status)
+		// The code only: the reason text is the remote's own.
+		return fmt.Errorf("%s answered HTTP %d", hostOf(rawURL), resp.StatusCode)
 	}
 	return nil
 }
@@ -307,7 +308,7 @@ func (s *Service) smtpSend(c protocol.NotifyChannel, msg []byte) error {
 	tc := &tls.Config{ServerName: c.SMTPHost, MinVersion: tls.VersionTLS12}
 	var cl *smtp.Client
 	if c.TLS == protocol.SMTPTLS {
-		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 15 * time.Second}, "tcp", addr, tc)
+		conn, err := tls.DialWithDialer(s.dialer(), "tcp", addr, tc)
 		if err != nil {
 			return fmt.Errorf("couldn't connect to %s: %v", addr, err)
 		}
@@ -316,7 +317,7 @@ func (s *Service) smtpSend(c protocol.NotifyChannel, msg []byte) error {
 			return err
 		}
 	} else {
-		conn, err := net.DialTimeout("tcp", addr, 15*time.Second)
+		conn, err := s.dialer().Dial("tcp", addr)
 		if err != nil {
 			return fmt.Errorf("couldn't connect to %s: %v", addr, err)
 		}
