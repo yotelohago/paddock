@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "type": "commandResult",
+  "id": "01JEKZ0000000000000000CR03",
+  "ts": "2026-12-07T22:00:02Z",
+  "payload": { "commandId": "01JEKZ00000000000000000C03", "exitCode": 3221225477, "durationMs": 1830, "status": "failed", "error": "exit status 3221225477", "stdoutTruncated": false, "stderrTruncated": false }
+}

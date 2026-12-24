@@ -158,6 +158,24 @@ final class FixtureTests: XCTestCase {
         }
     }
 
+    /// Windows exit codes are unsigned 32-bit (0xC0000005 is 3221225477): kept whole.
+    func testWindowsExitCode() throws {
+        let want = 3_221_225_477
+        let ws = Self.fixtures.appendingPathComponent("ws")
+        var url = ws.appendingPathComponent("commandResult.windows-crash.json")
+        guard case .commandResult(let r) = try decode(Envelope.self, Data(contentsOf: url), url).message else {
+            return XCTFail("not a commandResult")
+        }
+        XCTAssertEqual(r.exitCode, want)
+        url = ws.appendingPathComponent("command.result.windows-crash.json")
+        guard case .commandResultEvent(let e) = try decode(Envelope.self, Data(contentsOf: url), url).message else {
+            return XCTFail("not a command.result")
+        }
+        XCTAssertEqual(e.command.exitCode, want)
+        url = Self.fixtures.appendingPathComponent("http/commandRecord.windows-crash.json")
+        XCTAssertEqual(try decode(CommandRecord.self, Data(contentsOf: url), url).exitCode, want)
+    }
+
     func testUnknownEnumValuesDoNotFail() throws {
         let json = #"{"machineId":"m","from":"hibernating","to":"online","at":"2026-12-07T22:00:00Z","reason":"x"}"#
         let e = try PaddockJSON.makeDecoder().decode(StatusEvent.self, from: Data(json.utf8))

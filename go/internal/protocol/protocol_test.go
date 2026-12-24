@@ -222,6 +222,32 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 
 var ulidRe = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
 
+// Windows exit codes are unsigned 32-bit (0xC0000005, an access violation, is
+// 3221225477): the result and the record must carry them whole.
+func TestWindowsExitCode(t *testing.T) {
+	const want = 3221225477
+	var res CommandResult
+	var env Envelope
+	data, _ := os.ReadFile(filepath.Join(fixturesDir, "ws", "commandResult.windows-crash.json"))
+	decodeStrict(t, data, &env)
+	decodeStrict(t, env.Payload, &res)
+	if res.ExitCode == nil || int64(*res.ExitCode) != want {
+		t.Fatalf("commandResult exitCode %v", res.ExitCode)
+	}
+	var ev CommandResultEvent
+	data, _ = os.ReadFile(filepath.Join(fixturesDir, "ws", "command.result.windows-crash.json"))
+	decodeStrict(t, data, &env)
+	decodeStrict(t, env.Payload, &ev)
+	var rec CommandRecord
+	data, _ = os.ReadFile(filepath.Join(fixturesDir, "http", "commandRecord.windows-crash.json"))
+	decodeStrict(t, data, &rec)
+	for _, c := range []*CommandRecord{&ev.Command, &rec} {
+		if c.ExitCode == nil || int64(*c.ExitCode) != want {
+			t.Fatalf("commandRecord exitCode %v", c.ExitCode)
+		}
+	}
+}
+
 func TestULID(t *testing.T) {
 	now := time.Date(2026, 12, 7, 22, 0, 0, 0, time.UTC)
 	a, b := NewULID(now), NewULID(now.Add(time.Millisecond))
