@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strconv"
 	"syscall"
+
+	"github.com/yotelohago/paddock/go/internal/platform"
 )
 
 type credential = syscall.Credential
@@ -64,9 +66,24 @@ func giveTo(cred *credential, paths ...string) error {
 
 func rootDir() string { return "/" }
 
-func baseEnv(home, uname string) []string {
-	return []string{"PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "LANG=" + utf8Locale(),
-		"HOME=" + home, "USER=" + uname, "LOGNAME=" + uname}
+// baseEnv: a command's environment. Root's PATH has only directories root
+// alone can change (platform.RootPATH): a user's Homebrew there would run
+// that user's code as root. Other users get their own tools too.
+func baseEnv(home, uname string, asRoot bool) []string {
+	path := platform.UserPATH()
+	if asRoot {
+		path = platform.RootPATH()
+	}
+	return []string{"PATH=" + path, "LANG=" + utf8Locale(), "HOME=" + home, "USER=" + uname, "LOGNAME=" + uname}
+}
+
+// runsAsRoot: a command with these credentials (nil: the agent's own) has
+// root's rights.
+func runsAsRoot(cred *credential) bool {
+	if cred == nil {
+		return os.Geteuid() == 0
+	}
+	return cred.Uid == 0
 }
 
 func setProcAttr(cmd *exec.Cmd, cred *credential) {

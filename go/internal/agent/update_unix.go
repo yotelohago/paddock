@@ -63,7 +63,7 @@ func (r *runner) installUpdate(ctx context.Context, inst protocol.AgentInstall, 
 			ictx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 			defer cancel()
 			cmd := exec.CommandContext(ictx, argv[0], argv[1:]...)
-			cmd.Env = append(baseEnv("/", "root"), "DEBIAN_FRONTEND=noninteractive")
+			cmd.Env = append(baseEnv("/", "root", true), "DEBIAN_FRONTEND=noninteractive")
 			cmd.Dir = "/"
 			if out, err := cmd.CombinedOutput(); err != nil {
 				return installStep{}, fmt.Errorf("%s: %v\n%s", filepath.Base(tool), err, lastLines(out, 20))
@@ -124,7 +124,7 @@ func startDetached(argv []string, logPath string) error {
 	}
 	defer log.Close()
 	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Env = append(baseEnv("/", "root"), "DEBIAN_FRONTEND=noninteractive")
+	cmd.Env = append(baseEnv("/", "root", true), "DEBIAN_FRONTEND=noninteractive")
 	cmd.Dir = "/"
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

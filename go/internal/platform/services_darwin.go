@@ -96,12 +96,12 @@ func darwinSoftware(opts Options, brewPrefix string) func(ctx context.Context) (
 				list = append(list, protocol.Software{Name: name, Version: v, Source: "app", ID: p.ID})
 			}
 		}
-		if hasBrew() {
-			u := opts.BrewUser
-			if u == "" {
-				u = ownerOf(brewPrefix)
-			}
-			if u != "" && u != "root" {
+		u := opts.BrewUser
+		if u == "" {
+			u = ownerOf(brewPrefix)
+		}
+		if u != "" && u != "root" {
+			if _, _, err := LookPathAs(u, "brew"); err == nil { // the owner's brew, run as the owner
 				if out, err := Run(ctx, u, "brew", "list", "--versions", "--formula"); err == nil {
 					list = append(list, ParseBrewVersions(out, "brew")...)
 				}
@@ -113,5 +113,3 @@ func darwinSoftware(opts Options, brewPrefix string) func(ctx context.Context) (
 		return list, nil
 	}
 }
-
-func hasBrew() bool { _, err := LookPath("brew"); return err == nil }

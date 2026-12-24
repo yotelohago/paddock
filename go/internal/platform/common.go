@@ -149,15 +149,20 @@ func (u *UpdatesCollector) Collect(ctx context.Context, inv *protocol.Inventory)
 // Skipped silently when Lima is not installed.
 func limaCollector(opts Options, consoleUser func() string) Collector {
 	return collector{"limaVMs", defaultTimeout, func(ctx context.Context, inv *protocol.Inventory) error {
-		if _, err := LookPath("limactl"); err != nil {
-			return nil
-		}
+		// limactl is the user's own tool (Homebrew): it's looked up and run
+		// as that user, never as root.
 		u := opts.LimaUser
 		if u == "" {
 			u = consoleUser()
 		}
 		if u == "" {
+			if !HasUserTool("limactl") {
+				return nil
+			}
 			return errors.New("no limaUser configured and nobody logged in")
+		}
+		if _, _, err := LookPathAs(u, "limactl"); err != nil {
+			return nil
 		}
 		out, err := Run(ctx, u, "limactl", "list", "--json")
 		if err != nil {
@@ -172,15 +177,19 @@ func limaCollector(opts Options, consoleUser func() string) Collector {
 // owner of the Homebrew prefix (brew refuses to run as root).
 func brewCollector(opts Options, prefix string) Collector {
 	return collector{"homebrew", 60 * time.Second, func(ctx context.Context, inv *protocol.Inventory) error {
-		if _, err := LookPath("brew"); err != nil {
-			return nil
-		}
+		// brew is looked up and run as its owner, never as root.
 		u := opts.BrewUser
 		if u == "" {
 			u = ownerOf(prefix)
 		}
 		if u == "" || u == "root" {
+			if !HasUserTool("brew") {
+				return nil
+			}
 			return errors.New("set brewUser: cannot determine the Homebrew owner")
+		}
+		if _, _, err := LookPathAs(u, "brew"); err != nil {
+			return nil
 		}
 		out, err := Run(ctx, u, "brew", "outdated", "--json=v2")
 		if err != nil {

@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/yotelohago/paddock/go/internal/platform"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
@@ -20,7 +21,7 @@ func (r *runner) installUpdate(ctx context.Context, inst protocol.AgentInstall, 
 	if inst.Kind != protocol.InstallMSI {
 		return installStep{}, fmt.Errorf("no update method for a %s install on Windows", inst.Kind)
 	}
-	msiexec := filepath.Join(systemRoot(), "System32", "msiexec.exe")
+	msiexec := filepath.Join(platform.SystemDir(), "msiexec.exe")
 	if _, err := os.Stat(msiexec); err != nil {
 		return installStep{}, err
 	}

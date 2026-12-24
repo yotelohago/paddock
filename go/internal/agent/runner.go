@@ -292,6 +292,10 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 				u = *s.ConsoleUser
 			}
 		}
+		if u == "" {
+			// limactl is a user's tool (Homebrew): it never runs as root.
+			return failed("no limaUser configured and nobody is logged in: limactl runs as the user who owns the VMs")
+		}
 		switch action {
 		case "start", "stop":
 			return r.runArgv(ctx, v, u, []string{"limactl", action, vm})
@@ -489,6 +493,15 @@ func (r *runner) runScript(ctx context.Context, v verified, script, shell string
 	if res != nil {
 		return *res
 	}
+	exe := shell
+	if runsAsRoot(cred) {
+		// Not a shell a user could replace (e.g. Homebrew's bash).
+		real, err := platform.RootExecutable(shell)
+		if err != nil {
+			return failed("%v", err)
+		}
+		exe = real
+	}
 	// The script goes to a private temp file and is passed as an argument: never
 	// interpolated into a command line (SPEC §6, §10).
 	dir, err := privateTempDir()
@@ -503,7 +516,9 @@ func (r *runner) runScript(ctx context.Context, v verified, script, shell string
 	if err := giveTo(cred, dir, path); err != nil {
 		return failed("%v", err)
 	}
-	return r.runCmd(ctx, v, scriptCommand(shell, path), cred, home, uname, nil)
+	cmd := scriptCommand(shell, path)
+	cmd.Path = exe // argv[0] stays the shell's name
+	return r.runCmd(ctx, v, cmd, cred, home, uname, nil)
 }
 
 func (r *runner) runArgv(ctx context.Context, v verified, asUser string, argv []string) cmdResult {
@@ -511,10 +526,6 @@ func (r *runner) runArgv(ctx context.Context, v verified, asUser string, argv []
 }
 
 func (r *runner) runArgvEnv(ctx context.Context, v verified, asUser string, argv []string, env []string) cmdResult {
-	path, err := platform.LookPath(argv[0])
-	if err != nil {
-		return failed("%v", err)
-	}
 	runAs := "root"
 	if asUser != "" {
 		runAs = asUser
@@ -523,12 +534,20 @@ func (r *runner) runArgvEnv(ctx context.Context, v verified, asUser string, argv
 	if res != nil {
 		return *res
 	}
-	return r.runCmd(ctx, v, exec.Command(path, argv[1:]...), cred, home, uname, env)
+	// Root takes tools only from directories root alone can change; a user
+	// may use their own (platform.LookPathAs).
+	exe, argv0, err := platform.LookPathAs(asUser, argv[0])
+	if err != nil {
+		return failed("%v", err)
+	}
+	cmd := exec.Command(exe, argv[1:]...)
+	cmd.Args[0] = argv0
+	return r.runCmd(ctx, v, cmd, cred, home, uname, env)
 }
 
 func (r *runner) runCmd(ctx context.Context, v verified, cmd *exec.Cmd, cred *credential, home, uname string, env []string) cmdResult {
 	setProcAttr(cmd, cred)
-	cmd.Env = append(baseEnv(home, uname), env...)
+	cmd.Env = append(baseEnv(home, uname, runsAsRoot(cred)), env...)
 	if st, err := os.Stat(home); err == nil && st.IsDir() {
 		cmd.Dir = home
 	} else {

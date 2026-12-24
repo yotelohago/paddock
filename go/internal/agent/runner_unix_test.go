@@ -5,6 +5,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -114,5 +115,32 @@ func TestRunAs(t *testing.T) {
 	run(b, s, batch("u3", "shell", map[string]string{"script": "id -un", "shell": "/bin/sh"}, "consoleUser", 10))
 	if r := waitResult(t, b, "u3"); r.Status != protocol.CmdSucceeded || output(b, "u3", "stdout") != name+"\n" {
 		t.Fatalf("%+v %q", r, output(b, "u3", "stdout"))
+	}
+}
+
+// Root's commands never get a user's tool directories on PATH (a user's
+// Homebrew there ran their code as root); other users still do.
+func TestBaseEnvRootPATH(t *testing.T) {
+	path := func(env []string) string {
+		for _, e := range env {
+			if v, ok := strings.CutPrefix(e, "PATH="); ok {
+				return v
+			}
+		}
+		return ""
+	}
+	root := path(baseEnv("/var/root", "root", true))
+	for _, dir := range strings.Split(root, ":") {
+		switch dir {
+		case "/usr/sbin", "/usr/bin", "/sbin", "/bin", "/usr/local/sbin", "/usr/local/bin":
+		default:
+			t.Fatalf("root's PATH has %s: %s", dir, root)
+		}
+		if runtime.GOOS == "darwin" && strings.HasPrefix(dir, "/usr/local") {
+			t.Fatalf("root's PATH on macOS has %s", dir)
+		}
+	}
+	if user := path(baseEnv("/Users/alex", "alex", false)); !strings.Contains(user, "/opt/homebrew/bin") {
+		t.Fatalf("a user's PATH: %s", user)
 	}
 }

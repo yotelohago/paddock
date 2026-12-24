@@ -5,24 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 )
 
-// LookPath finds a tool on PATH or in common install locations.
+// LookPath finds a tool for running as the agent itself (LookPathAs with
+// no user): the file to execute.
 func LookPath(name string) (string, error) {
-	if p, err := exec.LookPath(name); err == nil {
-		return p, nil
-	}
-	for _, dir := range extraPath {
-		p := filepath.Join(dir, name+exeSuffix)
-		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && executable(st) {
-			return p, nil
-		}
-	}
-	return "", fmt.Errorf("%s not found", name)
+	exe, _, err := LookPathAs("", name)
+	return exe, err
 }
 
 // ExitError carries a non-zero exit with captured stderr.
@@ -35,16 +26,27 @@ func (e *ExitError) Error() string {
 	return fmt.Sprintf("exit %d: %s", e.Code, strings.TrimSpace(e.Stderr))
 }
 
+// Command is argv[0] resolved with LookPathAs for asUser (exe executed,
+// argv0 kept as the name it was found by), never through a shell.
+func command(ctx context.Context, asUser, name string, args ...string) (*exec.Cmd, error) {
+	exe, argv0, err := LookPathAs(asUser, name)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.Args[0] = argv0
+	if err := prepare(cmd, asUser); err != nil {
+		return nil, err
+	}
+	return cmd, nil
+}
+
 // Run executes argv (never through a shell) and returns stdout. If asUser is
 // non-empty and differs from the current user, the process runs as that user
 // (requires root). Timeouts come from ctx.
 func Run(ctx context.Context, asUser string, name string, args ...string) ([]byte, error) {
-	path, err := LookPath(name)
+	cmd, err := command(ctx, asUser, name, args...)
 	if err != nil {
-		return nil, err
-	}
-	cmd := exec.CommandContext(ctx, path, args...)
-	if err := prepare(cmd, asUser); err != nil {
 		return nil, err
 	}
 	var stdout, stderr bytes.Buffer

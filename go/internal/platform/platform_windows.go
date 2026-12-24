@@ -469,7 +469,7 @@ $out = @(foreach ($u in $r.Updates) {
 ConvertTo-Json -InputObject $out -Compress`
 
 func windowsUpdates(ctx context.Context) ([]protocol.SoftwareUpdate, error) {
-	out, err := Run(ctx, "", "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", windowsUpdatesScript)
+	out, err := Run(ctx, "", PowerShellExe(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", windowsUpdatesScript)
 	if err != nil {
 		return nil, err
 	}

@@ -24,7 +24,7 @@ func powerArgv(action string) []string {
 		flag = "/s"
 	}
 	// /d p:0:0 = "Other (Planned)", recorded in the system event log.
-	return []string{"shutdown", flag, "/t", "0", "/d", "p:0:0", "/c", "Paddock: requested by an admin"}
+	return []string{filepath.Join(platform.SystemDir(), "shutdown.exe"), flag, "/t", "0", "/d", "p:0:0", "/c", "Paddock: requested by an admin"}
 }
 
 // restartSelf exits; the service's recovery actions start it again.
@@ -33,16 +33,7 @@ func restartSelf() {
 	os.Exit(75)
 }
 
-func systemRoot() string {
-	if r := os.Getenv("SystemRoot"); r != "" {
-		return r
-	}
-	return `C:\Windows`
-}
-
-func defaultShell() string {
-	return filepath.Join(systemRoot(), `System32\WindowsPowerShell\v1.0\powershell.exe`)
-}
+func defaultShell() string { return platform.PowerShellExe() }
 
 func privateTempDir() (string, error) { return os.MkdirTemp("", "paddock-cmd-") }
 
@@ -107,7 +98,10 @@ func rootDir() string {
 	return d + `\`
 }
 
-func baseEnv(home, uname string) []string { return os.Environ() }
+func baseEnv(home, uname string, asRoot bool) []string { return os.Environ() }
+
+// runsAsRoot: every command runs as LocalSystem.
+func runsAsRoot(*credential) bool { return true }
 
 const createNoWindow = 0x08000000
 
