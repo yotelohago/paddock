@@ -105,7 +105,7 @@
           "command": {
             "type": "string",
             "maxLength": 512,
-            "description": "executable path and arguments, truncated (Windows: the path only)"
+            "description": "executable path and arguments, truncated (Windows: the path only). Values that look like secrets are replaced with [redacted]: of options and environment assignments named …password, …token, …secret, …api-key and similar (--password=x, --token x, DB_PASSWORD=x), and the password in a URL (https://alex:x@host)."
           },
           "user": {
             "type": "string"

@@ -55,3 +55,29 @@ func TestProcessListIsCapped(t *testing.T) {
 		t.Fatal("the busiest (here: biggest) are kept")
 	}
 }
+
+// Secrets on a command line don't reach the (unsigned) process list.
+func TestRedactCommand(t *testing.T) {
+	for in, want := range map[string]string{
+		"/usr/bin/mysqld --user=mysql --password=hunter2":                  "/usr/bin/mysqld --user=mysql --password=[redacted]",
+		"backup --token abc123 --verbose":                                  "backup --token [redacted] --verbose",
+		"app --db-password=x --api_key=y --apiKey=z --aws-secret-key s":    "app --db-password=[redacted] --api_key=[redacted] --apiKey=[redacted] --aws-secret-key [redacted]",
+		"env DB_PASSWORD=x GITHUB_TOKEN=y AWS_SECRET_ACCESS_KEY=z HOME=/x": "env DB_PASSWORD=[redacted] GITHUB_TOKEN=[redacted] AWS_SECRET_ACCESS_KEY=[redacted] HOME=/x",
+		"rsync rsync://alex:pw@192.0.2.10/share /backup":                   "rsync rsync://alex:[redacted]@192.0.2.10/share /backup",
+		"git clone https://alex:ghp_x@example.com/r.git":                   "git clone https://alex:[redacted]@example.com/r.git",
+		"curl https://example.com:8443/path --header x":                    "curl https://example.com:8443/path --header x",
+		"/usr/sbin/sshd -D -o PasswordAuthentication=no":                   "/usr/sbin/sshd -D -o PasswordAuthentication=no",
+		"sudo --bypass-checks run":                                         "sudo --bypass-checks run",
+		"tool --token-file /etc/paddock/token --no-password -v":            "tool --token-file /etc/paddock/token --no-password -v",
+		"/bin/zsh": "/bin/zsh",
+		"/Applications/My Password App.app/Contents/MacOS/app": "/Applications/My Password App.app/Contents/MacOS/app",
+	} {
+		if got := redactCommand(in); got != want {
+			t.Errorf("%q\n got %q\nwant %q", in, got, want)
+		}
+	}
+	l := buildProcessList([]platform.Proc{{PID: 7, Name: "mysqld", Command: "mysqld --password=hunter2"}}, procReading{}, time.Now(), 1, nil, false)
+	if c := l.Processes[0].Command; c != "mysqld --password=[redacted]" {
+		t.Fatalf("process list: %q", c)
+	}
+}

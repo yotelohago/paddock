@@ -68,7 +68,9 @@ and SHA-256, and the agent refuses anything else, older versions included
   overviews aren't signed: they only read. A hub you don't control can
   therefore learn whether any path it names exists on a machine and how old
   it is (the agent checks paths as root), list processes with their command
-  lines, and
+  lines (values of options such as `--password=` or `--token`, of
+  variables such as `DB_PASSWORD=`, and URL passwords are redacted; a
+  secret passed any other way still shows), and
   probe local ports. The agent bounds this work: one heartbeat at a time,
   at most one a second however many watches arrive; a few process or
   container answers at once (the rest are dropped); each file check within

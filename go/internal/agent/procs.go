@@ -86,7 +86,7 @@ func buildProcessList(cur []platform.Proc, prev procReading, at time.Time, cores
 		if stateFromCPU && state == protocol.ProcSleeping && cpu >= 0.5 {
 			state = protocol.ProcRunning
 		}
-		info := protocol.ProcessInfo{PID: p.PID, PPID: p.PPID, Name: p.Name, Command: p.Command, User: p.User, State: state,
+		info := protocol.ProcessInfo{PID: p.PID, PPID: p.PPID, Name: p.Name, Command: redactCommand(p.Command), User: p.User, State: state,
 			CPUPercent: round1(cpu), MemBytes: p.MemBytes, Threads: p.Threads}
 		if !p.StartedAt.IsZero() {
 			t := p.StartedAt.UTC()
