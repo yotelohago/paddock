@@ -119,6 +119,9 @@ func TestProbeFilesTimeoutAndInflight(t *testing.T) {
 // /net/<host>, any autofs mount point, a symlink leading there) are never
 // looked up.
 func TestProbeFilesRefusesAutomounts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("automounts are Unix only; Windows: TestProbeFilesRefusesNetworkShares")
+	}
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	auto := filepath.Join(dir, "auto")
 	os.Mkdir(auto, 0o755)

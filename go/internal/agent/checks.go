@@ -37,6 +37,7 @@ const (
 const (
 	errNotResponding = "not responding (its filesystem may be hung)"
 	errAutomounted   = "not checked: the path is under an automount point (/net, autofs), and looking it up would mount a filesystem"
+	errNetworkShare  = "not checked: the path is on a network share (\\\\server\\share or a network drive), and looking it up would connect this machine to that server"
 )
 
 var (
@@ -97,9 +98,9 @@ func checkPort(ctx context.Context, port int) protocol.PortState {
 
 // probeFiles checks paths concurrently, each at most once at a time, all
 // within fileCheckTimeout (see fileCheckTimeout). Paths that would trigger
-// an automount aren't looked at: an unsigned watch from the hub mustn't
-// make this machine mount a share from any host a path names (/net/<host>),
-// nor hang on one.
+// an automount, or on Windows a network share, aren't looked at: an unsigned
+// watch from the hub mustn't make this machine mount or connect to a share on
+// any host a path names (/net/<host>, \\<host>\share), nor hang on one.
 func probeFiles(files []protocol.WatchFile, now time.Time, timeout time.Duration) []protocol.FileState {
 	if len(files) == 0 {
 		return nil
@@ -126,6 +127,8 @@ func probeFiles(files []protocol.WatchFile, now time.Time, timeout time.Duration
 			var st protocol.FileState
 			if reachesAutomount(path, points) {
 				st = protocol.FileState{Path: path, Error: errAutomounted}
+			} else if reachesNetworkShare(path) {
+				st = protocol.FileState{Path: path, Error: errNetworkShare}
 			} else {
 				st = checkFileFn(path, now)
 			}

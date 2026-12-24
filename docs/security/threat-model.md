@@ -77,7 +77,9 @@ and SHA-256, and the agent refuses anything else, older versions included
   container answers at once (the rest are dropped); each file check within
   3 s, never two at once for one path; and no lookups below `/net`,
   `/Network` or another automount point, so a path can't make the machine
-  mount a share.
+  mount a share. On Windows, no lookups of a network share (`\\server\share`,
+  device paths, network drives, or a link on the way to one): the agent runs
+  as LocalSystem, which would offer the machine's credentials to that server.
 - **Command history and the audit log are kept until you set a retention**
   (hub Settings → History); the defaults keep everything.
 - **The admin's Secure Enclave key is per Mac**: losing every approved admin
