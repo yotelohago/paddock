@@ -46,7 +46,7 @@ func TestParseSSHPublicKeyRejectsGarbage(t *testing.T) {
 		"ssh-rsa AAAAC3NzaC1lZDI1NTE5AAAAIIxA9cP2OK8aDUz8Apq3RvHOCE4DsdZ2kp2ZHgb/tG/U", // blob says ed25519
 		"ssh-ed25519 AAAA",                    // too short
 		"ssh-ed25519 /////w==",                // length past the end
-		"-----BEGIN OPENSSH PRIVATE KEY-----", // a private key file
+		"-----BEGIN OPENSSH PRIVATE KEY-----", // a private key file (only the header; secret-scan:allow)
 	} {
 		if k, ok := ParseSSHPublicKey([]byte(line)); ok {
 			t.Errorf("%q parsed as %+v", line, k)
@@ -60,7 +60,7 @@ func TestReadSSHHostKeys(t *testing.T) {
 		"ssh_host_ed25519_key.pub": exampleEd25519,
 		"ssh_host_ecdsa_key.pub":   exampleECDSA,
 		"ssh_host_rsa_key.pub":     exampleRSA,
-		"ssh_host_ed25519_key":     "-----BEGIN OPENSSH PRIVATE KEY-----\n", // never read
+		"ssh_host_ed25519_key":     "-----BEGIN OPENSSH PRIVATE KEY-----\n", // never read (only the header; secret-scan:allow)
 		"ssh_config":               exampleRSA,
 	} {
 		os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600)

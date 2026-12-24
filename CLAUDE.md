@@ -18,6 +18,7 @@ scripts/dev-agent.sh install | update | status | logs | uninstall   # this Mac's
 go/.bin/paddock agent collect --dir /tmp/pdk   # real inventory from this Mac, no root needed
 python3 scripts/validate-protocol.py protocol   # fixtures vs JSON Schema (needs `pip install jsonschema`)
 cd apple && swift build && swift test
+scripts/secret-scan.sh --all && scripts/secret-scan-test.sh   # secret scanner over the tree, and its tests
 ```
 
 ## Rules
@@ -30,5 +31,5 @@ cd apple && swift build && swift test
 - The agent must not require TCC permissions (Screen Recording, Accessibility, Full Disk Access) on macOS.
 - Status logic lives only in the hub's `status` package, with a fake clock for tests. Clients display what the hub computes.
 - Platform-specific agent code lives in `go/internal/platform` (`*_darwin.go`, `*_linux.go`) behind the `Platform` interface; parsers stay OS-agnostic and unit-tested.
-- **Secrets**: stage files by name (never `git add -A`, `git add .` or `commit -a`) and read `git diff --cached --stat` before every commit. `scripts/secret-scan.sh` runs as the pre-commit and pre-push hook (`git config core.hooksPath scripts/githooks`, once per clone) and in CI; never bypass it with `--no-verify`. A hit means remove the secret; mark a line `secret-scan:allow` only for documented examples or test vectors.
+- **Secrets**: stage files by name (never `git add -A`, `git add .` or `commit -a`) and read `git diff --cached --stat` before every commit. `scripts/secret-scan.sh` runs as the pre-commit and pre-push hook (`git config core.hooksPath scripts/githooks`, once per clone) and in CI; never bypass it with `--no-verify`. A hit means remove the secret; mark a line `secret-scan:allow` only for documented examples or test vectors. `scripts/secret-scan.public` turns on the public-repository checks (routable addresses, certificate names, and the local deny list). Keep the personal values (names, user names, home paths, host names, private repository names, real LAN/Tailscale/public addresses) in the untracked `.git/info/secret-scan-deny`, one per line; never commit them. Test changes to the scanner with `scripts/secret-scan-test.sh`.
 - Prefer small, reviewable commits with clear messages. Ask before deleting files or changing the DB schema.
