@@ -93,10 +93,24 @@ var ErrNewerSchema = errors.New("database from a newer Paddock")
 // SchemaVersion is the number of migrations this build knows.
 func SchemaVersion() int { return len(migrations) }
 
+// beforeCopy runs once a pre-migration copy's file exists, before anything
+// is written to it (tests).
+var beforeCopy = func(path string) {}
+
 func (s *SQLite) preMigrationCopy(ctx context.Context, from int) error {
 	dir, base := filepath.Split(s.path)
 	dest := filepath.Join(dir, fmt.Sprintf("%s.before-schema-%d-%s", base, from+1, time.Now().UTC().Format("20060102-150405")))
+	// The copy holds everything the database does: private from its first
+	// byte. VACUUM INTO writes into an existing empty file and keeps its
+	// mode (it would create one with the umask's, readable by others).
+	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	beforeCopy(dest)
 	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, dest); err != nil {
+		os.Remove(dest)
 		return err
 	}
 	os.Chmod(dest, 0o600)

@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -228,6 +230,21 @@ func TestIdentityMatchingReplaceAndMerge(t *testing.T) {
 	}
 }
 
+// countRows opens a database copy and counts its schema_migrations rows.
+func countRows(t *testing.T, path string) int {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func TestMigrationSafety(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -245,6 +262,14 @@ func TestMigrationSafety(t *testing.T) {
 		}
 	}
 	s.Close()
+	// The copy is private before the database is written into it.
+	var modeAtCopy os.FileMode
+	beforeCopy = func(p string) {
+		if fi, err := os.Stat(p); err == nil {
+			modeAtCopy = fi.Mode().Perm() | 0o1000 // 01000: it existed
+		}
+	}
+	t.Cleanup(func() { beforeCopy = func(string) {} })
 	s, err = OpenSQLite(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -252,6 +277,15 @@ func TestMigrationSafety(t *testing.T) {
 	copies, _ := filepath.Glob(path + ".before-schema-*")
 	if len(copies) != 1 {
 		t.Fatalf("pre-migration copies: %v", copies)
+	}
+	if modeAtCopy&0o1000 == 0 || runtime.GOOS != "windows" && modeAtCopy&0o077 != 0 {
+		t.Fatalf("the copy wasn't private before it was written: %o", modeAtCopy)
+	}
+	if fi, _ := os.Stat(copies[0]); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		t.Fatalf("copy mode %v", fi.Mode())
+	}
+	if n := countRows(t, copies[0]); n < 1 {
+		t.Fatalf("the copy has no migrations recorded: %d", n)
 	}
 	// A database from a newer Paddock is refused.
 	s.db.ExecContext(ctx, `INSERT INTO schema_migrations(version, applied_at) VALUES (?, 0)`, SchemaVersion()+1)
