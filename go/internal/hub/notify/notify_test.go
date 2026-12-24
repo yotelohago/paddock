@@ -92,6 +92,66 @@ func TestPutKeepsSecretsAndNeverReturnsThem(t *testing.T) {
 	}
 }
 
+// A stored secret never follows its channel to another server: the ntfy
+// token and SMTP password are dropped when the destination changes, and
+// kept for any other edit.
+func TestSecretsStayWithTheirDestination(t *testing.T) {
+	ntfy := protocol.NotifyChannel{Name: "ntfy", Type: protocol.ChannelNtfy, MinSeverity: "warning", Topic: "paddock-alerts",
+		Server: "https://ntfy.example.com", Token: "tk_example0123456789"}
+	email := protocol.NotifyChannel{Name: "Mail", Type: protocol.ChannelEmail, MinSeverity: "warning", SMTPHost: "smtp.example.com",
+		SMTPPort: 587, TLS: protocol.SMTPStartTLS, Username: "alex", Password: "example-password", From: "hub@example.com", To: []string{"alex@example.com"}}
+	push := protocol.NotifyChannel{Name: "Phone", Type: protocol.ChannelPushover, MinSeverity: "warning", Token: fakePushover, UserKey: fakePushover}
+	hook := protocol.NotifyChannel{Name: "Chat", Type: protocol.ChannelWebhook, MinSeverity: "warning", Format: protocol.WebhookSlack,
+		URL: "https://hooks.example.com/services/T000/B000/XXXX"}
+	for _, tc := range []struct {
+		name   string
+		start  protocol.NotifyChannel
+		edit   func(*protocol.NotifyChannel)
+		secret func(protocol.NotifyChannel) string
+		kept   bool
+	}{
+		{"ntfy topic", ntfy, func(c *protocol.NotifyChannel) { c.Topic = "other-topic" }, func(c protocol.NotifyChannel) string { return c.Token }, true},
+		{"ntfy server spelled the same", ntfy, func(c *protocol.NotifyChannel) { c.Server = "https://NTFY.example.com/" }, func(c protocol.NotifyChannel) string { return c.Token }, true},
+		{"ntfy server", ntfy, func(c *protocol.NotifyChannel) { c.Server = "https://ntfy.attacker.example" }, func(c protocol.NotifyChannel) string { return c.Token }, false},
+		{"ntfy to the default server", ntfy, func(c *protocol.NotifyChannel) { c.Server = "" }, func(c protocol.NotifyChannel) string { return c.Token }, false},
+		{"email recipients", email, func(c *protocol.NotifyChannel) { c.To = []string{"ops@example.com"} }, func(c protocol.NotifyChannel) string { return c.Password }, true},
+		{"email TLS mode", email, func(c *protocol.NotifyChannel) { c.TLS = protocol.SMTPTLS }, func(c protocol.NotifyChannel) string { return c.Password }, true},
+		{"email host", email, func(c *protocol.NotifyChannel) { c.SMTPHost = "smtp.attacker.example" }, func(c protocol.NotifyChannel) string { return c.Password }, false},
+		{"email port", email, func(c *protocol.NotifyChannel) { c.SMTPPort = 2525 }, func(c protocol.NotifyChannel) string { return c.Password }, false},
+		{"email user", email, func(c *protocol.NotifyChannel) { c.Username = "sam" }, func(c protocol.NotifyChannel) string { return c.Password }, false},
+		{"pushover name", push, func(c *protocol.NotifyChannel) { c.Name = "My phone" }, func(c protocol.NotifyChannel) string { return c.Token + c.UserKey }, true},
+		{"webhook format", hook, func(c *protocol.NotifyChannel) { c.Format = protocol.WebhookJSON }, func(c protocol.NotifyChannel) string { return c.URL }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newService(t)
+			out, err := s.Put([]protocol.NotifyChannel{tc.start})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := out.Channels[0] // as the app has it: no secrets
+			tc.edit(&c)
+			if _, err := s.Put([]protocol.NotifyChannel{c}); err != nil {
+				t.Fatal(err)
+			}
+			got := s.Settings().Channels[0]
+			if has := tc.secret(s.channels[0]) != ""; has != tc.kept {
+				t.Fatalf("secret kept=%v, want %v (secretsSet %v)", has, tc.kept, got.SecretsSet)
+			}
+			if !tc.kept && len(got.SecretsSet) != 0 {
+				t.Fatalf("secretsSet %v", got.SecretsSet)
+			}
+		})
+	}
+	// Pushover needs its keys: entered again after a type change, not carried over.
+	s := newService(t)
+	out, _ := s.Put([]protocol.NotifyChannel{ntfy})
+	c := out.Channels[0]
+	c.Type, c.Server, c.Topic = protocol.ChannelPushover, "", ""
+	if _, err := s.Put([]protocol.NotifyChannel{c}); err == nil {
+		t.Fatal("the ntfy token became a Pushover token")
+	}
+}
+
 func TestValidation(t *testing.T) {
 	s := newService(t)
 	bad := []protocol.NotifyChannel{

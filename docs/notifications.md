@@ -62,6 +62,12 @@ the vault. Turn these off in the hub's settings
   sends them once; the hub never returns them (only which ones are set, and
   for a webhook its host), and they never appear in logs or the audit log.
   Errors name the host, never the webhook URL.
+- A stored secret stays with the server it was entered for. Saving a
+  channel with another ntfy server, or another SMTP server, port or
+  username, drops its ntfy token or SMTP password: enter it again in the
+  same save (`secretsSet` shows what the hub kept). Pushover keys only go to
+  Pushover, and a webhook's URL is its destination, so editing anything
+  else keeps them.
 - Changes to channels are in the hub's audit log (names, types, on/off).
 
 API: `GET`/`PUT /api/v1/notify`, `POST /api/v1/notify/test`

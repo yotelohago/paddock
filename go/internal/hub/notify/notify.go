@@ -136,7 +136,8 @@ func secretsSet(c protocol.NotifyChannel) []string {
 }
 
 // Put replaces the channels. A channel with a known id keeps its stored
-// secrets where the new one leaves them empty; one without an id is new.
+// secrets where the new one leaves them empty, unless it now points
+// somewhere else (sameDestination); one without an id is new.
 func (s *Service) Put(in []protocol.NotifyChannel) (protocol.NotifySettings, error) {
 	if s.offline && slices.ContainsFunc(in, func(c protocol.NotifyChannel) bool { return c.Enabled }) {
 		return protocol.NotifySettings{}, errors.New("this hub runs in offline mode (PADDOCK_OFFLINE): it doesn't send notifications")
@@ -153,18 +154,22 @@ func (s *Service) Put(in []protocol.NotifyChannel) (protocol.NotifySettings, err
 	out := make([]protocol.NotifyChannel, 0, len(in))
 	for _, c := range in {
 		prev, known := old[c.ID]
+		if !known {
+			c.ID = newID()
+		}
+		// Stored secrets stay only with the party they were entered for: a
+		// channel pointed somewhere else needs them entered again.
+		kept := known && prev.Type == c.Type && sameDestination(prev, c)
 		stored := map[string]bool{}
-		if known {
+		if kept {
 			for _, f := range secretsSet(prev) {
 				stored[f] = true
 			}
-		} else {
-			c.ID = newID()
 		}
 		if err := c.Validate(stored); err != nil {
 			return protocol.NotifySettings{}, err
 		}
-		if known && prev.Type == c.Type {
+		if kept {
 			c.Token, c.UserKey, c.Password, c.URL = keep(c.Token, prev.Token), keep(c.UserKey, prev.UserKey), keep(c.Password, prev.Password), keep(c.URL, prev.URL)
 		}
 		c.Name = strings.TrimSpace(c.Name)
@@ -186,6 +191,28 @@ func (s *Service) Put(in []protocol.NotifyChannel) (protocol.NotifySettings, err
 	s.channels = out
 	s.mu.Unlock()
 	return s.Settings(), nil
+}
+
+// sameDestination: whether a channel's stored secrets would still go where
+// they were entered for. ntfy: the same server (the token is an account's
+// there; another topic on it is fine). Email: the same SMTP server, port and
+// user (the password is that user's). Pushover's keys only ever go to
+// Pushover, and a webhook's URL is both its secret and its destination.
+func sameDestination(prev, next protocol.NotifyChannel) bool {
+	switch next.Type {
+	case protocol.ChannelNtfy:
+		return strings.EqualFold(ntfyServer(prev.Server), ntfyServer(next.Server))
+	case protocol.ChannelEmail:
+		return strings.EqualFold(prev.SMTPHost, next.SMTPHost) && prev.SMTPPort == next.SMTPPort && prev.Username == next.Username
+	}
+	return true
+}
+
+func ntfyServer(s string) string {
+	if s == "" {
+		return protocol.DefaultNtfyServer
+	}
+	return strings.TrimRight(s, "/")
 }
 
 func keep(v, prev string) string {
