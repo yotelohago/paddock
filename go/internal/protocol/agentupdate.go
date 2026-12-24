@@ -43,10 +43,8 @@ var (
 // version, a hash, an artifact for that version, and the URL built from them.
 func ParseUpdateAgentArgs(raw json.RawMessage, prefix string) (UpdateAgentArgs, error) {
 	var a UpdateAgentArgs
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil {
-		return a, fmt.Errorf("args: %v", err)
+	if err := DecodeArgs(raw, &a); err != nil {
+		return a, err
 	}
 	return a, a.Validate(prefix)
 }

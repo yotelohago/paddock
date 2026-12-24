@@ -31,8 +31,8 @@ var sendUDP = func(dst netip.AddrPort, payload []byte) error {
 // sleeping network cards can miss one.
 func (r *runner) wakeOnLan(v verified, raw json.RawMessage) cmdResult {
 	var a protocol.WakeOnLanArgs
-	if err := json.Unmarshal(raw, &a); err != nil {
-		return failed("args: %v", err)
+	if err := protocol.DecodeArgs(raw, &a); err != nil {
+		return failed("%v", err)
 	}
 	mac, dst, port, err := protocol.ValidateWakeOnLan(a, platform.LocalIPv4CIDRs())
 	if err != nil {

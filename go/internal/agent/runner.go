@@ -149,29 +149,36 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 	timeout := time.Duration(p.TimeoutSec) * time.Second
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	args := map[string]json.RawMessage{}
-	if len(p.Args) > 0 && json.Unmarshal(p.Args, &args) != nil {
-		return failed("args must be a JSON object")
-	}
-	str := func(k string) string {
-		var s string
-		json.Unmarshal(args[k], &s)
-		return s
-	}
+	// Every kind's args are read strictly (protocol.DecodeArgs): each key
+	// exactly as named, once, and known, so the agent acts on exactly what
+	// the admin's app showed and signed.
+	decode := func(v any) error { return protocol.DecodeArgs(p.Args, v) }
 	a := r.a
 	switch p.Kind {
 	case protocol.KindShell:
-		script := str("script")
-		if script == "" {
+		var o struct {
+			Script string `json:"script"`
+			Shell  string `json:"shell"`
+		}
+		if err := decode(&o); err != nil {
+			return failed("%v", err)
+		}
+		if o.Script == "" {
 			return failed("args.script is required")
 		}
-		return r.runScript(ctx, v, script, str("shell"))
+		return r.runScript(ctx, v, o.Script, o.Shell)
 
 	case protocol.KindRefreshInventory:
+		if err := decode(&struct{}{}); err != nil {
+			return failed("%v", err)
+		}
 		signal(a.invReq)
 		return ok()
 
 	case protocol.KindCheckUpdates:
+		if err := decode(&struct{}{}); err != nil {
+			return failed("%v", err)
+		}
 		if runtime.GOOS == "linux" {
 			if _, err := platform.LookPath("apt-get"); err == nil {
 				if res := r.runArgv(ctx, v, "", []string{"apt-get", "update"}); res.status != protocol.CmdSucceeded {
@@ -205,9 +212,14 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 			All     bool     `json:"all"`
 			Restart bool     `json:"restart"`
 		}
-		json.Unmarshal(p.Args, &o)
+		if err := decode(&o); err != nil {
+			return failed("%v", err)
+		}
 		if !o.All && len(o.Labels) == 0 {
 			return failed("args.labels or args.all is required")
+		}
+		if err := checkUpdateLabels(runtime.GOOS, o.Labels); err != nil {
+			return failed("%v", err)
 		}
 		if runtime.GOOS == "windows" {
 			res := r.installWindowsUpdates(ctx, v, o.Labels, o.All)
@@ -218,7 +230,7 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 			}
 			return res
 		}
-		argv, env := installArgv(o.Labels, o.All, o.Restart)
+		argv, env := installArgv(runtime.GOOS, hasTool, o.Labels, o.All, o.Restart)
 		if argv == nil {
 			return failed("no supported package manager")
 		}
@@ -237,7 +249,9 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 		var o struct {
 			DelaySec *int `json:"delaySec"`
 		}
-		json.Unmarshal(p.Args, &o)
+		if err := decode(&o); err != nil {
+			return failed("%v", err)
+		}
 		delay := 60
 		if o.DelaySec != nil {
 			delay = *o.DelaySec
@@ -255,6 +269,9 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 		return res
 
 	case protocol.KindLockScreen:
+		if err := decode(&struct{}{}); err != nil {
+			return failed("%v", err)
+		}
 		if runtime.GOOS == "windows" {
 			return failed("lockScreen is not supported on Windows yet")
 		}
@@ -264,7 +281,14 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 		return r.runArgv(ctx, v, "", []string{"loginctl", "lock-sessions"})
 
 	case protocol.KindInstallSSHKey:
-		added, path, err := installAuthorizedKey(str("user"), str("publicKey"))
+		var o struct {
+			User      string `json:"user"`
+			PublicKey string `json:"publicKey"`
+		}
+		if err := decode(&o); err != nil {
+			return failed("%v", err)
+		}
+		added, path, err := installAuthorizedKey(o.User, o.PublicKey)
 		if err != nil {
 			return failed("%v", err)
 		}
@@ -282,7 +306,14 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 		if !okAction {
 			return failed("args.action must be given once, as \"action\"")
 		}
-		vm := str("vm")
+		var o struct {
+			Action string `json:"action"`
+			VM     string `json:"vm"`
+		}
+		if err := decode(&o); err != nil {
+			return failed("%v", err)
+		}
+		vm := o.VM
 		if !vmName.MatchString(vm) {
 			return failed("args.vm must be a Lima instance name")
 		}
@@ -309,8 +340,8 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 
 	case protocol.KindKillProcess:
 		var o killArgs
-		if err := json.Unmarshal(p.Args, &o); err != nil {
-			return failed("args: %v", err)
+		if err := decode(&o); err != nil {
+			return failed("%v", err)
 		}
 		seq := int64(0)
 		say := func(s string) { r.output(v.CommandID, "stdout", seq, s); seq++ }
@@ -322,8 +353,23 @@ func (r *runner) exec(ctx context.Context, v verified) cmdResult {
 	case protocol.KindContainer:
 		return r.container(ctx, v)
 
-	case protocol.KindSetConfig, protocol.KindResetConfig:
-		return r.applyConfig(v, args)
+	case protocol.KindSetConfig:
+		var o struct {
+			Patch json.RawMessage `json:"patch"`
+		}
+		if err := decode(&o); err != nil {
+			return failed("%v", err)
+		}
+		if o.Patch == nil {
+			return failed("args.patch is required")
+		}
+		return r.applyConfig(v, o.Patch)
+
+	case protocol.KindResetConfig:
+		if err := decode(&struct{}{}); err != nil {
+			return failed("%v", err)
+		}
+		return r.applyConfig(v, nil)
 
 	case protocol.KindUpdateAgent:
 		return r.updateAgent(ctx, v)
@@ -386,8 +432,45 @@ func (r *runner) power(action string, delay time.Duration) {
 	}
 }
 
-func installArgv(labels []string, all, restart bool) ([]string, []string) {
-	if runtime.GOOS == "darwin" {
+// Update labels come from the machine's own inventory (softwareupdate's
+// labels on macOS, package names on Linux), and become arguments of the
+// package manager run as root: none may look like an option.
+var (
+	macUpdateLabel   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._+(),:'-]{0,199}$`)
+	linuxPackageName = regexp.MustCompile(`^[A-Za-z0-9_@+][A-Za-z0-9_.+:@~-]{0,199}$`)
+)
+
+// maxUpdateLabels caps one command's labels.
+const maxUpdateLabels = 1000
+
+// checkUpdateLabels refuses labels that aren't an update label (macOS) or
+// a package name (Linux): never one starting with "-" (an option such as
+// apt's -oDPkg::Pre-Invoke=…), and never a version, path or URL.
+func checkUpdateLabels(goos string, labels []string) error {
+	if len(labels) > maxUpdateLabels {
+		return fmt.Errorf("args.labels: at most %d", maxUpdateLabels)
+	}
+	if goos == "windows" {
+		return nil // update ids, checked by installWindowsUpdates
+	}
+	re := linuxPackageName
+	if goos == "darwin" {
+		re = macUpdateLabel
+	}
+	for _, l := range labels {
+		if !re.MatchString(l) || strings.HasSuffix(l, " ") {
+			return fmt.Errorf("args.labels: %q isn't an update label", l)
+		}
+	}
+	return nil
+}
+
+func hasTool(name string) bool { _, err := platform.LookPath(name); return err == nil }
+
+// installArgv: the package manager's command for installUpdates (has says
+// which tools are installed). Labels are checked (checkUpdateLabels) before.
+func installArgv(goos string, has func(string) bool, labels []string, all, restart bool) ([]string, []string) {
+	if goos == "darwin" {
 		argv := []string{"softwareupdate", "--install", "--agree-to-license"}
 		if all {
 			argv = append(argv, "--all")
@@ -400,26 +483,30 @@ func installArgv(labels []string, all, restart bool) ([]string, []string) {
 		return argv, nil
 	}
 	env := []string{"DEBIAN_FRONTEND=noninteractive"}
-	if _, err := platform.LookPath("apt-get"); err == nil {
+	if has("apt-get") {
 		if all {
 			return []string{"apt-get", "-y", "-o", "Dpkg::Options::=--force-confold", "upgrade"}, env
 		}
-		return append([]string{"apt-get", "-y", "-o", "Dpkg::Options::=--force-confold", "install", "--only-upgrade"}, labels...), env
+		// "--": whatever follows is a package, never an option.
+		return append([]string{"apt-get", "-y", "-o", "Dpkg::Options::=--force-confold", "install", "--only-upgrade", "--"}, labels...), env
 	}
-	if _, err := platform.LookPath("dnf"); err == nil {
+	if has("dnf") {
 		return append([]string{"dnf", "-y", "upgrade"}, labels...), nil
 	}
-	if _, err := platform.LookPath("apk"); err == nil {
-		return append([]string{"apk", "upgrade", "--no-interactive"}, labels...), nil
+	if has("apk") {
+		if all {
+			return []string{"apk", "upgrade", "--no-interactive"}, nil
+		}
+		return append([]string{"apk", "upgrade", "--no-interactive", "--"}, labels...), nil
 	}
-	if _, err := platform.LookPath("pacman"); err == nil {
+	if has("pacman") {
 		if all {
 			return []string{"pacman", "-Syu", "--noconfirm"}, nil
 		}
 		// Arch doesn't support partial upgrades; install the named packages from synced repos.
-		return append([]string{"pacman", "-S", "--noconfirm", "--needed"}, labels...), nil
+		return append([]string{"pacman", "-S", "--noconfirm", "--needed", "--"}, labels...), nil
 	}
-	if _, err := platform.LookPath("zypper"); err == nil {
+	if has("zypper") {
 		if all {
 			return []string{"zypper", "--non-interactive", "update"}, nil
 		}
@@ -430,31 +517,26 @@ func installArgv(labels []string, all, restart bool) ([]string, []string) {
 
 // ---- config ----
 
-func (r *runner) applyConfig(v verified, args map[string]json.RawMessage) cmdResult {
+// applyConfig: a setConfig patch (nil: resetConfig).
+func (r *runner) applyConfig(v verified, patch json.RawMessage) cmdResult {
 	a := r.a
 	cur := a.Config
 	var next Config
 	if v.Batch.Kind == protocol.KindResetConfig {
 		next = Config{AgentConfig: protocol.DefaultAgentConfig()}
 	} else {
-		patch, okPatch := args["patch"]
-		if !okPatch {
-			return failed("args.patch is required")
-		}
 		var fields map[string]json.RawMessage
 		if json.Unmarshal(patch, &fields) != nil {
 			return failed("args.patch must be an object")
 		}
 		for k := range fields {
-			if k == "hubURL" || k == "hubCertFingerprint" || k == "hubCA" {
+			if strings.EqualFold(k, "hubURL") || strings.EqualFold(k, "hubCertFingerprint") || strings.EqualFold(k, "hubCA") {
 				return failed("%s can only be changed with the 'Move to new hub' flow", k)
 			}
 		}
 		next = cur
-		dec := json.NewDecoder(strings.NewReader(string(patch)))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&next.AgentConfig); err != nil {
-			return failed("invalid patch: %v", err)
+		if err := protocol.DecodeArgs(patch, &next.AgentConfig); err != nil {
+			return failed("invalid patch: %v", strings.TrimPrefix(err.Error(), "args: "))
 		}
 	}
 	// The hub address and pin always survive (SPEC §6: reset keeps the machine connected).

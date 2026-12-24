@@ -1,7 +1,6 @@
 package protocol
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -36,10 +35,8 @@ type NoSleepArgs struct {
 // fields refused: the admin signed exactly these).
 func ParseNoSleepArgs(raw json.RawMessage, now time.Time) (NoSleepArgs, error) {
 	var a NoSleepArgs
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil {
-		return a, fmt.Errorf("args: %v", err)
+	if err := DecodeArgs(raw, &a); err != nil {
+		return a, err
 	}
 	if !a.Enabled {
 		return NoSleepArgs{}, nil

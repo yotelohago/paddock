@@ -1,10 +1,8 @@
 package protocol
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 )
 
 // Power settings: persistent machine settings an admin changes, unlike a
@@ -29,10 +27,8 @@ func ParsePowerSettingsArgs(raw json.RawMessage) (PowerSettingsArgs, error) {
 	var a struct {
 		AutoRestart *bool `json:"autoRestart"`
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil {
-		return PowerSettingsArgs{}, fmt.Errorf("args: %v", err)
+	if err := DecodeArgs(raw, &a); err != nil {
+		return PowerSettingsArgs{}, err
 	}
 	if a.AutoRestart == nil {
 		return PowerSettingsArgs{}, errors.New("args.autoRestart is required")

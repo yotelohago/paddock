@@ -261,10 +261,8 @@ func ValidComposeProject(s string) bool { return reProject.MatchString(s) }
 // refuses bad ones early; agents check them again before acting.
 func ParseContainerArgs(raw json.RawMessage) (ContainerArgs, error) {
 	var a ContainerArgs
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil {
-		return a, fmt.Errorf("args: %v", err)
+	if err := DecodeArgs(raw, &a); err != nil {
+		return a, err
 	}
 	if !ValidEngineID(a.Engine) {
 		return a, errors.New("args.engine must be docker, podman or <engine>@<user>")

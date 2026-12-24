@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -142,5 +143,29 @@ func TestBaseEnvRootPATH(t *testing.T) {
 	}
 	if user := path(baseEnv("/Users/alex", "alex", false)); !strings.Contains(user, "/opt/homebrew/bin") {
 		t.Fatalf("a user's PATH: %s", user)
+	}
+}
+
+// Args are read exactly as signed: a second spelling or a repeated key
+// can't carry a script the app never showed.
+func TestShellArgsDecodedStrictly(t *testing.T) {
+	s := newSigner()
+	a, _ := testAgent(t, s, nil)
+	for id, raw := range map[string]string{
+		"st1": `{"script":"echo shown","Script":"echo hidden"}`,
+		"st2": `{"script":"echo shown","script":"echo hidden"}`,
+		"st3": `{"script":"echo shown","shell":"/bin/sh","extra":true}`,
+	} {
+		run(a, s, batch(id, "shell", json.RawMessage(raw), me(t), 30))
+		if res := waitResult(t, a, id); res.Status != protocol.CmdFailed || res.Error == nil || !strings.Contains(*res.Error, "args") {
+			t.Fatalf("%s: %+v", raw, res)
+		}
+		if out := output(a, id, "stdout"); out != "" {
+			t.Fatalf("%s ran: %q", raw, out)
+		}
+	}
+	run(a, s, batch("st4", "shell", json.RawMessage(`{"script":"echo shown"}`), me(t), 30))
+	if res := waitResult(t, a, "st4"); res.Status != protocol.CmdSucceeded || output(a, "st4", "stdout") != "shown\n" {
+		t.Fatalf("%+v", res)
 	}
 }
