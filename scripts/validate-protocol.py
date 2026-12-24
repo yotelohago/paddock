@@ -21,7 +21,7 @@ for p in sorted((root/"fixtures/http").glob("*.json")):
 # Signing test vectors: the signed envelope, and the exact bytes it signs, decoded
 # and checked against the schema of its domain ("t").
 payload_schemas = {"paddock.batch.v1": "batchPayload.schema.json", "paddock.cancel.v1": "cancelPayload.schema.json",
-                   "paddock.keyset.v1": "keySetPayload.schema.json"}
+                   "paddock.keyset.v1": "keySetPayload.schema.json", "paddock.backup.v1": "backupPayload.schema.json"}
 signing = sorted((root/"fixtures/signing").glob("*.json"))
 if not signing: print("FAIL no signing fixtures"); ok = False
 def envelopes(node, path):
