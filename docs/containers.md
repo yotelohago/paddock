@@ -25,9 +25,11 @@ SDK). It asks `/version` which engine answers (Podman says so), and a socket
 reached twice through a symlink counts once.
 
 Rootful Podman usually has no socket running (`podman.socket` is opt-in).
-When `podman` is installed and no rootful socket exists, the agent starts
-`podman system service --time=60` on a private socket while it is being
-asked; the service stops on its own after a minute without requests.
+When root's own `podman` is installed (in a system directory only root can
+change, never a user's Homebrew or Linuxbrew) and no rootful socket exists,
+the agent starts `podman system service --time=60` on a private socket
+while it is being asked; the service stops on its own after a minute
+without requests.
 Rootless Podman is found only when that user's `podman.socket` is active
 (`systemctl --user enable --now podman.socket`).
 
@@ -87,6 +89,17 @@ machine, checks they still exist, and runs
 `docker -H unix://<socket> compose -p <project> --project-directory <dir> -f <file>… <verb>`
 (or `docker-compose` with `DOCKER_HOST`). A project whose containers were all
 removed can't be brought up again this way (nothing says where it lives).
+
+The compose and `run` CLIs run as the engine's owner: the user its socket
+belongs to (after symlinks, so Docker Desktop's `/var/run/docker.sock` on a
+Mac is that user's engine), with that user's own tools. Only the machine's
+own engine (a socket owned by root) runs them as root, and then compose
+acts only on projects only root can change: the directory and every
+compose file, and each directory above them, must be owned by root and not
+writable by group or others. A project of root's engine in a user's home
+(`/home/alex/app`) is refused: move it (e.g. to `/srv/app`), or run it on
+that user's rootless engine. Compose isn't offered as root either when a
+compose plugin the docker CLI could pick is one a user can change.
 
 A runner is a saved `docker run`: image, name, ports, environment, volumes,
 restart policy, extra options and command, each part its own argument and

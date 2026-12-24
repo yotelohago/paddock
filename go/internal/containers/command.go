@@ -21,6 +21,8 @@ type Plan struct {
 	API  func(ctx context.Context, out func(string)) error
 	Argv []string
 	Env  []string
+	// RunAs: the user the CLI runs as, the engine's owner ("": root).
+	RunAs string
 }
 
 // Plan checks the args again (agents never trust the hub's check) and
@@ -187,13 +189,32 @@ func composeVerb(action string) []string {
 }
 
 // composePlan: the compose CLI on the project's own directory and files
-// (from its labels), talking to the engine's socket.
+// (from its labels), talking to the engine's socket. A user's engine: the
+// CLI runs as that user, who controls those files anyway. Root's engine:
+// compose runs as root, so the directory and every file must be ones only
+// root can change; a user's compose file could otherwise have root read
+// /etc/shadow into a build, or mount anything.
 func (m *Manager) composePlan(e Engine, p protocol.ComposeProject, action string) (Plan, error) {
+	if e.ownerErr != nil {
+		return Plan{}, fmt.Errorf("can't tell whose engine %s is: %v", e.ID, e.ownerErr)
+	}
 	if p.WorkingDir == "" || !filepath.IsAbs(p.WorkingDir) {
 		return Plan{}, fmt.Errorf("compose project %s doesn't say where it lives (no working_dir label)", p.Name)
 	}
 	if st, err := os.Stat(p.WorkingDir); err != nil || !st.IsDir() {
 		return Plan{}, fmt.Errorf("the project's directory %s isn't there anymore", p.WorkingDir)
+	}
+	rootOnly := func(path string) error {
+		if e.Owner != "" {
+			return nil
+		}
+		if err := m.rootOwned(path); err != nil {
+			return fmt.Errorf("compose for the machine's engine runs as root, so only on projects only root can change: %v", err)
+		}
+		return nil
+	}
+	if err := rootOnly(p.WorkingDir); err != nil {
+		return Plan{}, err
 	}
 	opts := []string{"-p", p.Name, "--project-directory", p.WorkingDir}
 	for _, f := range p.ConfigFiles {
@@ -203,27 +224,38 @@ func (m *Manager) composePlan(e Engine, p protocol.ComposeProject, action string
 		if _, err := os.Stat(f); err != nil {
 			return Plan{}, fmt.Errorf("the project's compose file %s isn't there anymore", f)
 		}
+		if err := rootOnly(f); err != nil {
+			return Plan{}, err
+		}
 		opts = append(opts, "-f", f)
 	}
 	opts = append(opts, composeVerb(action)...)
-	switch m.composeTool() {
+	tool, err := m.composeTool(e.Owner)
+	if err != nil {
+		return Plan{}, err
+	}
+	switch tool {
 	case "docker compose":
-		return Plan{Argv: append([]string{"docker", "-H", "unix://" + e.Socket, "compose"}, opts...)}, nil
+		return Plan{Argv: append([]string{"docker", "-H", "unix://" + e.Socket, "compose"}, opts...), RunAs: e.Owner}, nil
 	case "docker-compose":
-		return Plan{Argv: append([]string{"docker-compose"}, opts...), Env: []string{"DOCKER_HOST=unix://" + e.Socket}}, nil
+		return Plan{Argv: append([]string{"docker-compose"}, opts...), Env: []string{"DOCKER_HOST=unix://" + e.Socket}, RunAs: e.Owner}, nil
 	}
 	return Plan{}, errors.New("no compose tool on this machine (install the docker compose plugin or docker-compose)")
 }
 
-// runPlan: `<cli> run -d …` against the engine's socket.
+// runPlan: `<cli> run -d …` against the engine's socket, as the engine's
+// owner (the CLI a user installed runs with only their rights).
 func (m *Manager) runPlan(e Engine, spec protocol.ContainerRunSpec) (Plan, error) {
+	if e.ownerErr != nil {
+		return Plan{}, fmt.Errorf("can't tell whose engine %s is: %v", e.ID, e.ownerErr)
+	}
 	if e.Kind == protocol.EnginePodman {
-		if _, err := m.lookPath("podman"); err == nil {
-			return Plan{Argv: append([]string{"podman", "--url", "unix://" + e.Socket}, spec.RunArgv()...)}, nil
+		if _, err := m.lookPath(e.Owner, "podman"); err == nil {
+			return Plan{Argv: append([]string{"podman", "--url", "unix://" + e.Socket}, spec.RunArgv()...), RunAs: e.Owner}, nil
 		}
 	}
-	if _, err := m.lookPath("docker"); err == nil {
-		return Plan{Argv: append([]string{"docker", "-H", "unix://" + e.Socket}, spec.RunArgv()...)}, nil
+	if _, err := m.lookPath(e.Owner, "docker"); err == nil {
+		return Plan{Argv: append([]string{"docker", "-H", "unix://" + e.Socket}, spec.RunArgv()...), RunAs: e.Owner}, nil
 	}
 	return Plan{}, fmt.Errorf("no %s command-line tool on this machine to run the container", e.Kind)
 }

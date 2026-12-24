@@ -38,5 +38,6 @@ func (r *runner) container(ctx context.Context, v verified) cmdResult {
 	if len(plan.Argv) == 0 {
 		return failed("nothing to run")
 	}
-	return r.runArgvEnv(ctx, v, "", plan.Argv, plan.Env)
+	// As the engine's owner: a user's engine CLIs never run as root.
+	return r.runArgvEnv(ctx, v, plan.RunAs, plan.Argv, plan.Env)
 }

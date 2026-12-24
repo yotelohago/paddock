@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -22,6 +23,11 @@ import (
 type Engine struct {
 	protocol.ContainerEngine
 	Socket string
+	// Owner: whose engine it is, the user its socket belongs to ("" for
+	// root). Its CLIs (compose, run) run as that user, never as root: they
+	// read the project's files, which that user controls.
+	Owner    string
+	ownerErr error
 }
 
 // Manager finds engines and answers container requests. Rootful Podman
@@ -31,10 +37,19 @@ type Engine struct {
 type Manager struct {
 	Log *slog.Logger
 	// Hooks for tests; nil uses the real thing.
-	Glob     func(string) ([]string, error)
-	LookPath func(string) (string, error)
+	Glob func(string) ([]string, error)
+	// LookPath finds a tool for running as asUser ("": root, the agent).
+	LookPath func(asUser, name string) (string, error)
 	Start    func(asUser string, env []string, name string, args ...string) (*exec.Cmd, error)
-	GOOS     string
+	// Owner: whose engine a socket is ("": root's).
+	Owner func(socket string) (string, error)
+	// RootOwned: only root can change this path (compose for root's engine).
+	RootOwned func(path string) error
+	// RootExecutable: root may run this file (a compose plugin).
+	RootExecutable func(path string) error
+	GOOS           string
+	// pluginPaths replaces composePluginPaths (tests).
+	pluginPaths func(goos, asUser string) []string
 	// sockets replaces the usual places (tests).
 	sockets []candidate
 
@@ -66,11 +81,36 @@ func (m *Manager) glob(p string) ([]string, error) {
 	return filepath.Glob(p)
 }
 
-func (m *Manager) lookPath(n string) (string, error) {
+// lookPath finds a tool for running as asUser: for root, only from
+// directories root alone can change (platform.LookPathAs).
+func (m *Manager) lookPath(asUser, n string) (string, error) {
 	if m.LookPath != nil {
-		return m.LookPath(n)
+		return m.LookPath(asUser, n)
 	}
-	return platform.LookPath(n)
+	exe, _, err := platform.LookPathAs(asUser, n)
+	return exe, err
+}
+
+func (m *Manager) owner(socket string) (string, error) {
+	if m.Owner != nil {
+		return m.Owner(socket)
+	}
+	return socketOwner(socket)
+}
+
+func (m *Manager) rootOwned(path string) error {
+	if m.RootOwned != nil {
+		return m.RootOwned(path)
+	}
+	return platform.RootOwned(path)
+}
+
+func (m *Manager) rootExecutable(path string) error {
+	if m.RootExecutable != nil {
+		return m.RootExecutable(path)
+	}
+	_, err := platform.RootExecutable(path)
+	return err
 }
 
 func (m *Manager) goos() string {
@@ -108,7 +148,6 @@ func (m *Manager) discoverLocked(ctx context.Context) []Engine {
 	var out []Engine
 	seen := map[string]bool{}
 	ids := map[string]bool{}
-	compose := m.composeTool() != ""
 	try := func(c candidate) {
 		resolved, ok := isSocket(c.path)
 		if !ok || seen[resolved] {
@@ -119,7 +158,9 @@ func (m *Manager) discoverLocked(ctx context.Context) []Engine {
 		vctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		e := Engine{Socket: c.path}
-		e.User, e.Rootless, e.Compose = c.user, c.rootless, compose
+		e.Owner, e.ownerErr = m.owner(c.path)
+		tool, _ := m.composeTool(e.Owner)
+		e.User, e.Rootless, e.Compose = c.user, c.rootless, e.ownerErr == nil && tool != ""
 		b, err := cl.Get(vctx, "/version", nil)
 		kind := protocol.EngineDocker
 		if c.provider == "" && filepath.Base(c.path) == "podman.sock" {
@@ -159,8 +200,9 @@ func (m *Manager) discoverLocked(ctx context.Context) []Engine {
 			hasRootfulPodman = true
 		}
 	}
+	// Root's own podman only (never one a user installed, e.g. Linuxbrew's).
 	if !hasRootfulPodman && m.goos() == "linux" && os.Geteuid() == 0 {
-		if _, err := m.lookPath("podman"); err == nil {
+		if _, err := m.lookPath("", "podman"); err == nil {
 			if sock, err := m.podmanServiceLocked(); err != nil {
 				m.Log.Warn("podman api service", "err", err)
 				out = append(out, Engine{ContainerEngine: protocol.ContainerEngine{ID: protocol.EnginePodman, Kind: protocol.EnginePodman,
@@ -224,31 +266,54 @@ func (m *Manager) podmanServiceLocked() (string, error) {
 	return "", errors.New("no socket after 5 s")
 }
 
-// composeTool is the compose command available: "docker compose" (the CLI
-// plugin), "docker-compose", or "".
-func (m *Manager) composeTool() string {
-	if _, err := m.lookPath("docker"); err == nil {
-		for _, p := range composePluginPaths(m.goos(), m.glob) {
-			if st, err := os.Stat(p); err == nil && !st.IsDir() {
-				return "docker compose"
+// composeTool is the compose command available to asUser ("": root):
+// "docker compose" (the CLI plugin), "docker-compose", or "". For root, any
+// compose plugin the docker CLI could pick must be one root alone can
+// change, or compose isn't offered (the CLI runs the first it finds).
+func (m *Manager) composeTool(asUser string) (string, error) {
+	if _, err := m.lookPath(asUser, "docker"); err == nil {
+		found := false
+		paths := composePluginPaths
+		if m.pluginPaths != nil {
+			paths = m.pluginPaths
+		}
+		for _, p := range paths(m.goos(), asUser) {
+			st, err := os.Stat(p)
+			if err != nil || st.IsDir() {
+				continue
 			}
+			if asUser == "" {
+				if err := m.rootExecutable(p); err != nil {
+					return "", fmt.Errorf("the compose plugin %s isn't safe to run as root: %v", p, err)
+				}
+			}
+			found = true
+		}
+		if found {
+			return "docker compose", nil
 		}
 	}
-	if _, err := m.lookPath("docker-compose"); err == nil {
-		return "docker-compose"
+	if _, err := m.lookPath(asUser, "docker-compose"); err == nil {
+		return "docker-compose", nil
 	}
-	return ""
+	return "", nil
 }
 
-func composePluginPaths(goos string, glob func(string) ([]string, error)) []string {
-	ps := []string{"/usr/libexec/docker/cli-plugins/docker-compose", "/usr/lib/docker/cli-plugins/docker-compose",
-		"/usr/local/lib/docker/cli-plugins/docker-compose", "/usr/local/libexec/docker/cli-plugins/docker-compose",
-		"/root/.docker/cli-plugins/docker-compose"}
+// composePluginPaths: where the docker CLI looks for its compose plugin
+// when it runs as asUser ("": root).
+func composePluginPaths(goos, asUser string) []string {
+	ps := []string{"/usr/local/lib/docker/cli-plugins/docker-compose", "/usr/local/libexec/docker/cli-plugins/docker-compose",
+		"/usr/lib/docker/cli-plugins/docker-compose", "/usr/libexec/docker/cli-plugins/docker-compose"}
+	if asUser == "" {
+		ps = append(ps, "/root/.docker/cli-plugins/docker-compose", "/var/root/.docker/cli-plugins/docker-compose")
+	} else if u, err := user.Lookup(asUser); err == nil && u.HomeDir != "" {
+		ps = append(ps, filepath.Join(u.HomeDir, ".docker", "cli-plugins", "docker-compose"))
+	}
 	if goos == "darwin" {
-		ps = append(ps, "/Applications/Docker.app/Contents/Resources/cli-plugins/docker-compose",
-			"/opt/homebrew/lib/docker/cli-plugins/docker-compose")
-		more, _ := glob("/Users/*/.docker/cli-plugins/docker-compose")
-		ps = append(ps, more...)
+		ps = append(ps, "/Applications/Docker.app/Contents/Resources/cli-plugins/docker-compose")
+		if asUser != "" {
+			ps = append(ps, "/opt/homebrew/lib/docker/cli-plugins/docker-compose")
+		}
 	}
 	return ps
 }
