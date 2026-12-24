@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -65,16 +66,23 @@ func TestProxyConfig(t *testing.T) {
 	if err := SaveConfig(path, c); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o644 {
-		t.Errorf("no proxy: mode %v", st.Mode().Perm())
+	// File modes mean nothing on Windows: there the data folder's ACL keeps
+	// agent.json to LocalSystem and Administrators (SecureDataDir).
+	unixMode := func(want os.FileMode, what string) {
+		t.Helper()
+		if runtime.GOOS == "windows" {
+			return
+		}
+		if st, _ := os.Stat(path); st.Mode().Perm() != want {
+			t.Errorf("%s: mode %v", what, st.Mode().Perm())
+		}
 	}
+	unixMode(0o644, "no proxy")
 	c.Proxy = "http://user:pw@proxy.example.com:3128"
 	if err := SaveConfig(path, c); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
-		t.Errorf("with a proxy: mode %v", st.Mode().Perm())
-	}
+	unixMode(0o600, "with a proxy")
 	got, err := LoadConfig(path)
 	if err != nil || got.Proxy != c.Proxy || got.HubURL != c.HubURL {
 		t.Fatalf("round trip: %+v %v", got, err)
