@@ -24,15 +24,33 @@ payload_schemas = {"paddock.batch.v1": "batchPayload.schema.json", "paddock.canc
                    "paddock.keyset.v1": "keySetPayload.schema.json"}
 signing = sorted((root/"fixtures/signing").glob("*.json"))
 if not signing: print("FAIL no signing fixtures"); ok = False
+def envelopes(node, path):
+    """Every signed envelope ({keyId, payload, signature}) in a vector file, wherever it sits."""
+    if isinstance(node, dict):
+        if {"keyId", "payload", "signature"} <= node.keys():
+            yield path, node
+            return
+        for k, v in node.items():
+            yield from envelopes(v, f"{path}.{k}")
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from envelopes(v, f"{path}[{i}]")
+
+# Vectors that sign something other than an envelope (e.g. the pairing proof, a
+# signature over text) have no envelope and are checked by the Go and Swift tests.
+no_envelope = {"pair-proof.json"}
 for p in signing:
-    d = json.loads(p.read_text())
-    ok &= check("signed.schema.json", d["signed"], p.name)
-    try:
-        payload = json.loads(base64.b64decode(d["signed"]["payload"], validate=True))
-    except (binascii.Error, ValueError) as e:
-        print(f"FAIL {p.name}: the payload isn't base64 JSON: {e}"); ok = False; continue
-    schema = payload_schemas.get(payload.get("t")) if isinstance(payload, dict) else None
-    if schema is None:
-        print(f"FAIL {p.name}: no schema for the payload domain {payload.get('t') if isinstance(payload, dict) else payload!r}"); ok = False; continue
-    ok &= check(schema, payload, f"{p.name} (decoded payload)")
+    found = list(envelopes(json.loads(p.read_text()), p.name))
+    if not found and p.name not in no_envelope:
+        print(f"FAIL {p.name}: no signed envelope found"); ok = False
+    for label, env in found:
+        ok &= check("signed.schema.json", env, label)
+        try:
+            payload = json.loads(base64.b64decode(env["payload"], validate=True))
+        except (binascii.Error, ValueError) as e:
+            print(f"FAIL {label}: the payload isn't base64 JSON: {e}"); ok = False; continue
+        schema = payload_schemas.get(payload.get("t")) if isinstance(payload, dict) else None
+        if schema is None:
+            print(f"FAIL {label}: no schema for the payload domain {payload.get('t') if isinstance(payload, dict) else payload!r}"); ok = False; continue
+        ok &= check(schema, payload, f"{label} (decoded payload)")
 print("all fixtures valid" if ok else "INVALID"); sys.exit(0 if ok else 1)
