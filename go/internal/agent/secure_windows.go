@@ -224,3 +224,11 @@ func isLocalAdmin(account, domain string) bool {
 	defer windows.NetApiBufferFree(buf)
 	return (*userInfo1)(unsafe.Pointer(buf)).Priv == userPrivAdmin
 }
+
+// TrustedOwner: sid is SYSTEM, Administrators, TrustedInstaller, this
+// process's own (administrator) user or a local administrator; name is for
+// messages. paddock agent enroll --token-file uses it for the token file.
+func TrustedOwner(sid *windows.SID) (bool, string) {
+	kind, name := classifyOwner(sid)
+	return kind != ownerOther, name
+}

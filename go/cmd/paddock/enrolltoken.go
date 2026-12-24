@@ -18,7 +18,9 @@ import (
 //     package scripts use this.
 //   - --token-file PATH: a regular file (not a symlink), mode 0600, owned by
 //     root or the user running the command (or sudo/pkexec's caller), holding
-//     just the token. For people enrolling by hand; the caller deletes it.
+//     just the token; on Windows, owned by SYSTEM, Administrators or an
+//     administrator and readable by no one else (its ACL). For people
+//     enrolling by hand and the MSI's ENROLL_TOKEN_FILE; the caller deletes it.
 //
 // --token still works. Giving more than one of the three is refused, so a
 // stale variable can't silently win over what was typed.
@@ -32,7 +34,7 @@ const maxTokenFile = 4096
 // binary takes the token from the environment: keep it in the usage text.
 func tokenFlags(fs *flag.FlagSet, token, file *string) {
 	fs.StringVar(token, "token", "", "enrollment token (et_…); visible to other local users in the process list: prefer --token-file or "+enrollTokenEnv)
-	fs.StringVar(file, "token-file", "", "read the enrollment token from this file (mode 0600, owned by root or you), or set "+enrollTokenEnv+" in the environment")
+	fs.StringVar(file, "token-file", "", "read the enrollment token from this file (mode 0600, owned by root or you; on Windows readable only by SYSTEM and Administrators), or set "+enrollTokenEnv+" in the environment")
 }
 
 // enrollToken returns the token from exactly one of --token, --token-file and

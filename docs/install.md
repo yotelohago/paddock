@@ -81,10 +81,12 @@ the token three ways, and refuse more than one at a time:
   and apk packages (enrolling from `/etc/paddock/enroll.env`) pass it this
   way. paddock removes it from its own environment once read, so programs
   it starts don't inherit it.
-- `--token-file PATH`, a file holding only the token, for enrolling by hand
-  (Linux and macOS). Like `--values-file`, it must be a regular file (not a
-  symbolic link), mode `0600`, owned by root or the user who ran
-  `sudo`/`pkexec`. paddock doesn't delete it: remove it afterwards.
+- `--token-file PATH`, a file holding only the token, for enrolling by hand.
+  Like `--values-file`, it must be a regular file (not a symbolic link),
+  mode `0600`, owned by root or the user who ran `sudo`/`pkexec`. On
+  Windows, where the ACL says who can read a file, it must be owned by
+  SYSTEM, Administrators or an administrator, and readable by no one else
+  (not a link or junction). paddock doesn't delete it: remove it afterwards.
 - `--token T`, as before. Still works, but the token is visible while
   enrollment runs.
 
@@ -203,16 +205,29 @@ Intune, GPO, Ansible `win_package` or SSM:
 msiexec /i paddock_X.Y.Z_windows_amd64.msi /qn HUB_URL=https://hub.example:8080 ENROLL_TOKEN=et_… HUB_FINGERPRINT=… ADMIN_KEYS=…
 ```
 
+To keep the token out of msiexec's and paddock's command lines, give it in
+a file instead, readable only by SYSTEM and Administrators (paddock refuses
+one others can read), and delete it afterwards:
+
+```powershell
+Set-Content -NoNewline -Path C:\deploy\paddock-token.txt -Value 'et_…'
+icacls C:\deploy\paddock-token.txt /inheritance:r /grant:r SYSTEM:R Administrators:R
+icacls C:\deploy\paddock-token.txt /setowner Administrators
+msiexec /i paddock_X.Y.Z_windows_amd64.msi /qn HUB_URL=https://hub.example:8080 ENROLL_TOKEN_FILE=C:\deploy\paddock-token.txt HUB_FINGERPRINT=… ADMIN_KEYS=…
+Remove-Item C:\deploy\paddock-token.txt
+```
+
 It installs the **Paddock** service (LocalSystem, starts with Windows,
 restarts on failure) and enrolls; the token is not written to MSI logs. A
 wrong token fails the install and rolls it back. Without the properties it
 installs the service, which starts after `paddock agent enroll …` and
 `sc start Paddock`. Upgrades keep enrollment; uninstall keeps
-`%ProgramData%\Paddock`. The MSI still runs `paddock.exe agent enroll` (as
-LocalSystem, for a few seconds) with the token in its command line: its
-custom action can't set an environment variable for the program. Enrolling by
-hand, set `$env:PADDOCK_ENROLL_TOKEN` instead of passing `--token`
-(`--token-file` is Linux and macOS only).
+`%ProgramData%\Paddock`. With `ENROLL_TOKEN`, the MSI runs
+`paddock.exe agent enroll` (as LocalSystem, for a few seconds) with the
+token in its command line, because its custom action can't set an
+environment variable for the program; `ENROLL_TOKEN_FILE` avoids that. Give
+one of the two. Enrolling by hand, use `--token-file` or set
+`$env:PADDOCK_ENROLL_TOKEN` instead of passing `--token`.
 
 Without the MSI: from the release zip, in an Administrator PowerShell:
 

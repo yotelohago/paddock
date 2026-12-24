@@ -2,7 +2,11 @@
   Paddock agent MSI (WiX 5). Build: see packaging/windows/build.ps1.
 
   Silent install with enrollment (Ansible win_package, SSM, Intune, GPO…):
-    msiexec /i paddock.msi /qn HUB_URL=https://hub:8080 ENROLL_TOKEN=et_… HUB_FINGERPRINT=… ADMIN_KEYS=…
+    msiexec /i paddock.msi /qn HUB_URL=https://hub:8080 ENROLL_TOKEN_FILE=C:\path\token.txt HUB_FINGERPRINT=… ADMIN_KEYS=…
+  ENROLL_TOKEN_FILE keeps the token off msiexec's command line: a file only
+  SYSTEM and Administrators can read (icacls "C:\path\token.txt"
+  /inheritance:r /grant:r SYSTEM:R Administrators:R; paddock refuses one
+  others can read). ENROLL_TOKEN=et_… works too; give one of the two.
   A hub with a corporate certificate: HUB_CA=system (the Windows certificate
   store) or HUB_CA=C:\path\corp-ca.pem, instead of HUB_FINGERPRINT.
   Without HUB_URL/ENROLL_TOKEN it installs the service, which starts once the
@@ -22,6 +26,7 @@
 
     <Property Id="HUB_URL" Secure="yes" />
     <Property Id="ENROLL_TOKEN" Secure="yes" Hidden="yes" />
+    <Property Id="ENROLL_TOKEN_FILE" Secure="yes" />
     <Property Id="HUB_FINGERPRINT" Secure="yes" />
     <Property Id="HUB_CA" Secure="yes" />
     <Property Id="ADMIN_KEYS" Secure="yes" />
@@ -50,12 +55,14 @@
       </Directory>
     </StandardDirectory>
 
-    <!-- Enroll when HUB_URL and ENROLL_TOKEN are given. CreateProcess-style
-         arguments to paddock.exe (no shell); paddock validates every value.
-         ENROLL_TOKEN is Hidden: not written to the MSI log. -->
+    <!-- Enroll when HUB_URL and ENROLL_TOKEN or ENROLL_TOKEN_FILE are given.
+         CreateProcess-style arguments to paddock.exe (no shell); paddock
+         validates every value, takes an empty one as not given and refuses
+         both token properties at once. ENROLL_TOKEN is Hidden: not written
+         to the MSI log. -->
     <SetProperty Id="EnrollAgent" Before="EnrollAgent" Sequence="execute"
-                 Value="&quot;[INSTALLFOLDER]paddock.exe&quot; agent enroll --hub &quot;[HUB_URL]&quot; --token &quot;[ENROLL_TOKEN]&quot; --hub-fingerprint &quot;[HUB_FINGERPRINT]&quot; --hub-ca &quot;[HUB_CA]&quot; --admin-keys &quot;[ADMIN_KEYS]&quot;"
-                 Condition="HUB_URL AND ENROLL_TOKEN AND NOT REMOVE" />
+                 Value="&quot;[INSTALLFOLDER]paddock.exe&quot; agent enroll --hub &quot;[HUB_URL]&quot; --token &quot;[ENROLL_TOKEN]&quot; --token-file &quot;[ENROLL_TOKEN_FILE]&quot; --hub-fingerprint &quot;[HUB_FINGERPRINT]&quot; --hub-ca &quot;[HUB_CA]&quot; --admin-keys &quot;[ADMIN_KEYS]&quot;"
+                 Condition="HUB_URL AND (ENROLL_TOKEN OR ENROLL_TOKEN_FILE) AND NOT REMOVE" />
     <CustomAction Id="EnrollAgent" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
                   Execute="deferred" Impersonate="no" Return="check" HideTarget="yes" />
 
@@ -68,7 +75,7 @@
                   Execute="deferred" Impersonate="no" Return="ignore" />
 
     <InstallExecuteSequence>
-      <Custom Action="EnrollAgent" After="InstallServices" Condition="HUB_URL AND ENROLL_TOKEN AND NOT REMOVE" />
+      <Custom Action="EnrollAgent" After="InstallServices" Condition="HUB_URL AND (ENROLL_TOKEN OR ENROLL_TOKEN_FILE) AND NOT REMOVE" />
       <Custom Action="StartIfEnrolled" After="EnrollAgent" Condition="NOT REMOVE" />
     </InstallExecuteSequence>
   </Package>

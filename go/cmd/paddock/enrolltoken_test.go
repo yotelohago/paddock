@@ -60,12 +60,7 @@ func noToken(t *testing.T, s string) {
 
 func TestEnrollTokenFile(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		p := filepath.Join(t.TempDir(), "token")
-		os.WriteFile(p, []byte(testToken), 0o600)
-		if _, err := enrollToken("", p); err == nil || !strings.Contains(err.Error(), "PADDOCK_ENROLL_TOKEN") {
-			t.Fatalf("want --token-file refused on Windows, got %v", err)
-		}
-		return
+		t.Skip("modes and owners: Linux and macOS; Windows checks the ACL (TestTokenFileACLWindows)")
 	}
 	t.Setenv(enrollTokenEnv, "")
 	os.Unsetenv(enrollTokenEnv)

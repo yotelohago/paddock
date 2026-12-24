@@ -22,7 +22,8 @@ A checklist for a locked-down deployment. Each item names the setting.
       deleted after use.
 - [ ] **Keep the token out of the process list** on machines other people
       log in to: `--token-file` or `PADDOCK_ENROLL_TOKEN` rather than
-      `--token`, and `install.sh --values-file` rather than its flags (see
+      `--token`, `ENROLL_TOKEN_FILE` rather than `ENROLL_TOKEN` for the MSI,
+      and `install.sh --values-file` rather than its flags (see
       [Install](../install.md#keeping-the-token-out-of-the-process-list)).
 
 ## Hub
