@@ -1,39 +1,90 @@
+# On a tag vX.Y.Z (or vX.Y.Z-suffix): the tests, then GoReleaser builds every archive and
+# Linux package into a DRAFT release, the Windows MSIs are added to that draft and the hub
+# image is pushed to ghcr.io as :X.Y.Z. Every step that publishes refuses a release that is
+# already published. Nothing is public until someone publishes the draft by hand; that
+# (the `release: published` event) moves the image's :latest, for final versions only.
+# workflow_dispatch builds everything as a snapshot and keeps it as workflow artifacts only.
+#
+# Hardening: actions pinned by commit, exact GoReleaser and Syft versions, base images pinned
+# by digest (packaging/container/Dockerfile), no caches, checkouts without stored credentials,
+# and each job gets only the token permissions it needs.
 name: Release
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch: # builds everything without publishing (snapshot)
 
-permissions:
-  contents: write
-  packages: write # the hub image on ghcr.io
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    # macOS: the darwin agent needs cgo; Linux and Windows are cross-compiled.
+  test:
+    name: Test
+    if: github.event_name != 'release'
+    # macOS: the darwin agent needs cgo, as in the release build.
     runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 0
-      - uses: actions/setup-go@v5
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
-      - uses: anchore/sbom-action/download-syft@v0
+          cache: false
+      - name: No keys, tokens, secret files or binaries in the tree
+        run: scripts/secret-scan.sh --all
       - name: Test
         working-directory: go
-        run: go test ./... -timeout 10m
-      - uses: goreleaser/goreleaser-action@v6
+        run: go vet ./... && go test ./... -timeout 10m
+
+  release:
+    name: Draft release (GoReleaser)
+    needs: test
+    if: github.event_name != 'release'
+    # macOS: the darwin agent needs cgo (IOKit/SystemConfiguration); Linux and Windows are cross-compiled.
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # creates the draft release and uploads to it (tags only)
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go/go.mod
+          cache: false
+      - uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          syft-version: v1.42.3
+      - name: Refuse a release that is already published
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
+            [ "$draft" = true ] || { echo "::error::release $TAG is already published; not changing it"; exit 1; }
+          fi
+      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
         with:
           distribution: goreleaser
-          version: "~> v2"
+          version: v2.20.6
           args: release --clean ${{ github.event_name == 'workflow_dispatch' && '--snapshot' || '' }}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Keep snapshot artifacts
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: snapshot
           path: |
@@ -46,15 +97,22 @@ jobs:
           retention-days: 7
 
   msi:
-    # Windows installers, built with WiX on Windows and added to the same release.
-    needs: release
+    # Windows installers, built with WiX on Windows; msi-upload adds them to the draft.
+    name: Windows MSIs
+    needs: test
+    if: github.event_name != 'release'
     runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
+          cache: false
       - run: dotnet tool install --global wix --version 5.0.2
       - name: Build MSIs
         shell: pwsh
@@ -69,41 +127,98 @@ jobs:
             ./packaging/windows/build.ps1 -Version $version -Arch $a.wix -Exe "build/$($a.go)-ro/paddock.exe" -Out dist -ReadOnly
           }
           Get-ChildItem dist/*.msi | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii dist/checksums-msi.txt
-      - name: Add to the draft release
-        if: github.ref_type == 'tag'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload $env:GITHUB_REF_NAME (Get-ChildItem dist/*.msi).FullName dist/checksums-msi.txt --clobber
-      - name: Keep snapshot MSIs
-        if: github.ref_type != 'tag'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: snapshot-msi
-          path: dist/*
+          name: ${{ github.event_name == 'push' && 'msi' || 'snapshot-msi' }}
+          path: |
+            dist/*.msi
+            dist/checksums-msi.txt
           retention-days: 7
+
+  msi-upload:
+    name: Add the MSIs to the draft
+    needs: [release, msi]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # uploads to the draft release
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: msi
+          path: dist
+      - name: Upload, only while the release is a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) \
+            || { echo "::error::release $TAG doesn't exist (the release job makes the draft)"; exit 1; }
+          [ "$draft" = true ] || { echo "::error::release $TAG is already published; not changing it"; exit 1; }
+          gh release upload "$TAG" dist/*.msi dist/checksums-msi.txt --clobber --repo "$GITHUB_REPOSITORY"
 
   container:
     name: Hub container image
+    needs: release
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write # pushes the hub image to ghcr.io (tags only)
     steps:
-      - uses: actions/checkout@v4
-      - name: Build (amd64, arm64) and push to ghcr.io on a tag
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Refuse a release that is already published
+        if: github.event_name == 'push'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # This token can't see drafts: a release it can see is published.
+          if draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
+            [ "$draft" = true ] || { echo "::error::release $TAG is already published; not pushing its image"; exit 1; }
+          fi
+      - name: Build (amd64, arm64) and push :X.Y.Z to ghcr.io on a tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
         run: |
           image=ghcr.io/${GITHUB_REPOSITORY,,}-hub
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
+          if [ "$PUSH" = true ]; then
             version=${GITHUB_REF_NAME#v}
             echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-            tags="-t $image:$version"
-            case "$version" in *-*) ;; *) tags="$tags -t $image:latest" ;; esac
-            push=--push
+            tags="-t $image:$version" push=--push
           else
             version=0.0.0-snapshot tags="-t $image:snapshot" push=""
           fi
           docker buildx create --use >/dev/null
-          docker buildx build --platform linux/amd64,linux/arm64 -f packaging/container/Dockerfile \
+          docker buildx build --platform linux/amd64,linux/arm64 -f packaging/container/Dockerfile --no-cache \
             --build-arg VERSION=$version $tags $push \
             --label org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY \
             --label org.opencontainers.image.version=$version .
+
+  latest:
+    # Publishing the draft by hand moves :latest to that version's image (final versions only).
+    name: Point the hub image's :latest at the published release
+    if: github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write # retags the image on ghcr.io
+    steps:
+      - name: Retag :X.Y.Z as :latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::notice::$TAG isn't a final version: :latest unchanged"; exit 0
+          fi
+          image=ghcr.io/${GITHUB_REPOSITORY,,}-hub
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools inspect "$image:${TAG#v}" > /dev/null \
+            || { echo "::error::$image:${TAG#v} doesn't exist (pushed by the tag's release run)"; exit 1; }
+          docker buildx imagetools create --tag "$image:latest" "$image:${TAG#v}"

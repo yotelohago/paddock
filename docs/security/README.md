@@ -35,10 +35,17 @@ agents report but cannot run anything on your machines. Agents built
 
 - Source: Apache-2.0, public. Go modules are pinned in `go.sum`.
 - CI on every change: unit, integration and race tests on Linux, macOS and
-  Windows; CodeQL code scanning; a check that no private key is committed;
-  the container image is built and started in offline mode.
-- Releases: built by GitHub Actions from a tag (GoReleaser), with a
-  `checksums.txt` (SHA-256) for every artifact and an SBOM (SPDX, syft) per
-  archive. `install.sh` verifies the checksum before installing.
+  Windows; CodeQL code scanning; a secret scan of the tree and of every pushed
+  commit (keys, tokens, secret files, compiled binaries), run with the base
+  branch's copy of the scanner; the container image is built and started in
+  offline mode.
+- Workflows pin every action by commit; the container base images are pinned
+  by digest and the release tools (GoReleaser, Syft) by exact version.
+- Releases: built by GitHub Actions from a tag (GoReleaser) after the tests
+  pass, without build caches, into a draft release, with a `checksums.txt`
+  (SHA-256) for every artifact and an SBOM (SPDX, syft) per archive. Jobs only
+  add to a release while it is a draft; the hub image's `:latest` moves when
+  a final release is published. `install.sh` verifies the checksum before
+  installing.
 - Code signing: macOS notarization and Windows Authenticode signing are
   being set up; until then, verify downloads against `checksums.txt`.
