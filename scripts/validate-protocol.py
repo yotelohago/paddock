@@ -1,6 +1,6 @@
 # Validates every protocol fixture against its JSON Schema. Needs jsonschema and referencing: pip install --require-hashes --only-binary :all: -r scripts/requirements-protocol.txt
 # Usage: python3 scripts/validate-protocol.py protocol
-import json, sys, pathlib
+import base64, binascii, json, sys, pathlib
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 root = pathlib.Path(sys.argv[1])
@@ -18,4 +18,21 @@ for p in sorted((root/"fixtures/ws").glob("*.json")):
     ok &= check(f"{d['type']}.schema.json", d["payload"], p.name)
 for p in sorted((root/"fixtures/http").glob("*.json")):
     ok &= check(p.name.split(".")[0] + ".schema.json", json.loads(p.read_text()), p.name)
+# Signing test vectors: the signed envelope, and the exact bytes it signs, decoded
+# and checked against the schema of its domain ("t").
+payload_schemas = {"paddock.batch.v1": "batchPayload.schema.json", "paddock.cancel.v1": "cancelPayload.schema.json",
+                   "paddock.keyset.v1": "keySetPayload.schema.json"}
+signing = sorted((root/"fixtures/signing").glob("*.json"))
+if not signing: print("FAIL no signing fixtures"); ok = False
+for p in signing:
+    d = json.loads(p.read_text())
+    ok &= check("signed.schema.json", d["signed"], p.name)
+    try:
+        payload = json.loads(base64.b64decode(d["signed"]["payload"], validate=True))
+    except (binascii.Error, ValueError) as e:
+        print(f"FAIL {p.name}: the payload isn't base64 JSON: {e}"); ok = False; continue
+    schema = payload_schemas.get(payload.get("t")) if isinstance(payload, dict) else None
+    if schema is None:
+        print(f"FAIL {p.name}: no schema for the payload domain {payload.get('t') if isinstance(payload, dict) else payload!r}"); ok = False; continue
+    ok &= check(schema, payload, f"{p.name} (decoded payload)")
 print("all fixtures valid" if ok else "INVALID"); sys.exit(0 if ok else 1)
