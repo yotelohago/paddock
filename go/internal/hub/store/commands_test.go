@@ -140,6 +140,14 @@ func TestPruneCommandsAndAudit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// MCP proposals: an old decided one, an old pending one, a recent decided one.
+	for _, p := range []Proposal{{ID: "p-old", Status: "rejected", CreatedAt: old}, {ID: "p-pending", Status: "pending", CreatedAt: old},
+		{ID: "p-new", Status: "approved", CreatedAt: recent}} {
+		p.TokenID, p.TokenName, p.MachineIDs, p.Kind, p.RunAs, p.TimeoutSec, p.Reason, p.ExpiresAt = "mt", "Claude", []string{"m1"}, "shell", "root", 60, "why", p.CreatedAt.Add(time.Hour)
+		if err := s.CreateProposal(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
 	n, err := s.PruneCommands(ctx, t0.Add(-30*24*time.Hour))
 	if err != nil || n != 1 {
 		t.Fatalf("pruned %d, %v", n, err)
@@ -147,6 +155,27 @@ func TestPruneCommandsAndAudit(t *testing.T) {
 	left, _ := s.ListCommands(ctx, CommandFilter{Limit: 10})
 	if len(left) != 2 {
 		t.Fatalf("left: %+v", left)
+	}
+	// The pruned command's batch (its script) goes with it; batches still
+	// needed (cb is queued) or recent stay.
+	if _, err := s.GetBatch(ctx, "ba"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("batch of a pruned command kept: %v", err)
+	}
+	for _, id := range []string{"bb", "bc"} {
+		if _, err := s.GetBatch(ctx, id); err != nil {
+			t.Fatalf("batch %s: %v", id, err)
+		}
+	}
+	for id, want := range map[string]bool{"p-old": false, "p-pending": true, "p-new": true} {
+		if _, err := s.GetProposal(ctx, id); (err == nil) != want {
+			t.Fatalf("proposal %s kept=%v, want %v", id, err == nil, want)
+		}
+	}
+	// Pairing codes: gone a while after they expire, used or not.
+	s.CreatePairingCode(ctx, TokenRecord{ID: "pc-old", Salt: []byte{}, Hash: []byte{}}, old.Add(15*time.Minute), "")
+	s.CreatePairingCode(ctx, TokenRecord{ID: "pc-new", Salt: []byte{}, Hash: []byte{}}, recent.Add(15*time.Minute), "")
+	if n, err := s.PrunePairingCodes(ctx, recent.Add(-24*time.Hour)); err != nil || n != 1 {
+		t.Fatalf("pairing codes pruned %d, %v", n, err)
 	}
 	s.AddAudit(ctx, Audit{At: old, Actor: "x", Action: "old", Targets: []string{}})
 	s.AddAudit(ctx, Audit{At: recent, Actor: "x", Action: "new", Targets: []string{}})

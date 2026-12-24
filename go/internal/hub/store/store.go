@@ -258,6 +258,7 @@ type Store interface {
 	ListLoadTestSamples(ctx context.Context, testID string) ([]LoadTestSample, error)
 	PruneCommands(ctx context.Context, before time.Time) (int64, error)
 	PruneAudit(ctx context.Context, before time.Time) (int64, error)
+	PrunePairingCodes(ctx context.Context, before time.Time) (int64, error)
 
 	// StartHubSession records a hub start and returns the session id and the time the
 	// previous session was last known alive (nil on first start).

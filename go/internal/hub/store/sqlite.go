@@ -860,9 +860,29 @@ func (s *SQLite) Snapshot(ctx context.Context, dest string) error {
 }
 
 // PruneCommands deletes finished commands (and their output) created before
-// a time; queued and running ones stay.
+// a time; queued and running ones stay. Their signed batches (with the
+// script bodies) go too once no command needs them and they have expired
+// (an expired batch can't be replayed, so its id isn't needed either), and
+// so do decided or expired MCP proposals from before then.
 func (s *SQLite) PruneCommands(ctx context.Context, before time.Time) (int64, error) {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM commands WHERE created_at < ? AND finished_at IS NOT NULL`, ms(before))
+	if err != nil {
+		return 0, err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM command_batches WHERE expires_at < ?
+		AND NOT EXISTS (SELECT 1 FROM commands c WHERE c.batch_id = command_batches.batch_id)`, ms(before)); err != nil {
+		return 0, err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM mcp_proposals WHERE created_at < ? AND status != 'pending'`, ms(before)); err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// PrunePairingCodes deletes pairing codes that expired before a time, used
+// or not (only salted hashes, but nothing needs them).
+func (s *SQLite) PrunePairingCodes(ctx context.Context, before time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM pairing_codes WHERE expires_at < ?`, ms(before))
 	if err != nil {
 		return 0, err
 	}

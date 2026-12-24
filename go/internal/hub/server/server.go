@@ -355,6 +355,10 @@ func pruneHistory(ctx context.Context, st store.Store, get func() protocol.HubSe
 		case <-t.C:
 		}
 		h := get()
+		// Pairing codes last 15 minutes: a day after expiry nothing needs them.
+		if _, err := st.PrunePairingCodes(ctx, now().Add(-24*time.Hour)); err != nil {
+			slog.Error("prune pairing codes", "err", err)
+		}
 		if d := h.CommandRetentionDays; d > 0 {
 			if n, err := st.PruneCommands(ctx, now().AddDate(0, 0, -d)); err != nil {
 				slog.Error("prune command history", "err", err)
