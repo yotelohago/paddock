@@ -1,4 +1,4 @@
-# Validates every protocol fixture against its JSON Schema. Dev tool; needs `pip install jsonschema`.
+# Validates every protocol fixture against its JSON Schema. Needs jsonschema and referencing: pip install --require-hashes --only-binary :all: -r scripts/requirements-protocol.txt
 # Usage: python3 scripts/validate-protocol.py protocol
 import json, sys, pathlib
 from jsonschema import Draft202012Validator

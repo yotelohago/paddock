@@ -11,10 +11,62 @@ jobs:
   secret-scan:
     name: Secret scan
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - name: no keys, tokens or secret files in the tree
-        run: scripts/secret-scan.sh --all
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # every pushed commit, and the base branch's copy of the scanner
+          persist-credentials: false
+      - name: Take the scanner from the base branch
+        # A change can't weaken the scan of itself: pull requests use the base branch's
+        # copy, pushes the copy the branch had before the push.
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          zero=0000000000000000000000000000000000000000
+          if [ "$EVENT" = pull_request ]; then
+            trusted=$BASE_SHA
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "$zero" ] && { git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --quiet --no-tags origin "$BEFORE"; }; then
+            trusted=$BEFORE
+          else
+            trusted=$GITHUB_SHA
+            echo "::warning::no earlier commit to take the scanner from: using the pushed copy"
+          fi
+          dir=$RUNNER_TEMP/secret-scan
+          mkdir -p "$dir"
+          git show "$trusted:scripts/secret-scan.sh" > "$dir/secret-scan.sh"
+          if git cat-file -e "$trusted:scripts/secret-scan.public" 2>/dev/null; then
+            git show "$trusted:scripts/secret-scan.public" > "$dir/secret-scan.public"
+          fi
+          chmod +x "$dir/secret-scan.sh"
+          echo "SCAN=$dir/secret-scan.sh" >> "$GITHUB_ENV"
+          echo "scanner from $trusted"
+      - name: No keys, tokens, secret files or binaries in the tree
+        run: '"$SCAN" --all'
+      - name: Nor in any pushed commit
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          zero=0000000000000000000000000000000000000000
+          if [ "$EVENT" = pull_request ]; then
+            "$SCAN" --range "$BASE_SHA..$HEAD_SHA"
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = "$zero" ]; then
+            # A new branch: the commits no other branch or tag has.
+            others=$(git for-each-ref --format='%(objectname)' refs/remotes/origin refs/tags | grep -vx "$GITHUB_SHA" | sort -u || true)
+            "$SCAN" --range "$GITHUB_SHA" --not $others
+          else
+            # Also after a force-push: every commit the old head didn't have.
+            git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --quiet --no-tags origin "$BEFORE" \
+              || { echo "::error::can't fetch $BEFORE, the branch's previous head"; exit 1; }
+            "$SCAN" --range "$BEFORE..$GITHUB_SHA"
+          fi
+      - name: The scanner's own tests (this change's copy)
+        run: scripts/secret-scan-test.sh
 
   go:
     name: Go (${{ matrix.os }})
@@ -27,8 +79,10 @@ jobs:
       run:
         working-directory: go
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -55,7 +109,9 @@ jobs:
     name: Hub container image
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Build
         run: docker build -f packaging/container/Dockerfile --build-arg VERSION=0.0.0-ci -t paddock-hub:ci .
       - name: Run offline with a secret file, wait for healthy
@@ -75,8 +131,10 @@ jobs:
     name: Windows MSI
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -92,7 +150,7 @@ jobs:
             go -C go build -trimpath -tags readonly -ldflags "-s -w -X github.com/yotelohago/paddock/go/internal/agent.Version=0.0.0-ci" -o "../build/$($a.go)-ro/paddock.exe" ./cmd/paddock
             ./packaging/windows/build.ps1 -Version 0.0.0-ci -Arch $a.wix -Exe "build/$($a.go)-ro/paddock.exe" -Out dist -ReadOnly
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: msi
           path: dist/*.msi
@@ -102,7 +160,9 @@ jobs:
     name: Swift packages
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - run: swift test
         working-directory: apple
 
@@ -110,9 +170,11 @@ jobs:
     name: Protocol fixtures
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
-      - run: pip install jsonschema referencing
+      - run: "pip install --require-hashes --only-binary :all: -r scripts/requirements-protocol.txt"
       - run: python3 scripts/validate-protocol.py protocol

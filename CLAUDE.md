@@ -16,7 +16,7 @@ scripts/lab.sh up && scripts/lab.sh enroll   # real-systems lab: tiny Lima VMs +
 scripts/lab.sh status | stop | destroy
 scripts/dev-agent.sh install | update | status | logs | uninstall   # this Mac's agent as a LaunchDaemon (the user runs it: needs sudo)
 go/.bin/paddock agent collect --dir /tmp/pdk   # real inventory from this Mac, no root needed
-python3 scripts/validate-protocol.py protocol   # fixtures vs JSON Schema (needs `pip install jsonschema`)
+python3 scripts/validate-protocol.py protocol   # fixtures vs JSON Schema (pip install --require-hashes --only-binary :all: -r scripts/requirements-protocol.txt)
 cd apple && swift build && swift test
 scripts/secret-scan.sh --all && scripts/secret-scan-test.sh   # secret scanner over the tree, and its tests
 ```
