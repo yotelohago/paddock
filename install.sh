@@ -14,7 +14,9 @@
 #                      reports status and inventory but can't change the machine)
 #   --version vX.Y.Z   install that release instead of the latest
 #   --file PATH        install a package or tarball you already downloaded
-#                      (skips the download; checksum not verified)
+#                      (skips the download; a copy is made first and that copy
+#                      is installed, so the file can't change during the install)
+#   --file-sha256 HEX  with --file: install only if the copy has this SHA-256
 #   --replace          macOS: drop this Mac's earlier enrollment first (it was
 #                      enrolled with another hub, or its hub was reset)
 #   --proxy URL        reach GitHub and the hub through this proxy
@@ -34,7 +36,7 @@
 set -eu
 
 REPO="yotelohago/paddock"
-HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE="" NAME="paddock" CA="" REPLACE="" PROXY="" VALUES="" VALUES_SET=""
+HUB="" TOKEN="" FP="" KEYS="" VERSION="" FILE="" FILE_SHA="" NAME="paddock" CA="" REPLACE="" PROXY="" VALUES="" VALUES_SET=""
 
 die() { echo "paddock install: $*" >&2; exit 1; }
 say() { echo "==> $*" >&2; }
@@ -48,11 +50,12 @@ while [ $# -gt 0 ]; do
 		--admin-keys) KEYS="${2:-}"; shift 2 ;;
 		--version) VERSION="${2:-}"; shift 2 ;;
 		--file) FILE="${2:-}"; shift 2 ;;
+		--file-sha256) FILE_SHA="${2:-}"; shift 2 ;;
 		--read-only) NAME="paddock-readonly"; shift ;;
 		--replace) REPLACE=1; shift ;;
 		--proxy) PROXY="${2:-}"; shift 2 ;;
 		--values-file) VALUES="${2:-}" VALUES_SET=1; shift 2 ;;
-		-h|--help) sed -n '2,33p' "$0" 2>/dev/null || true; exit 0 ;;
+		-h|--help) sed -n '2,35p' "$0" 2>/dev/null || true; exit 0 ;;
 		*) die "unknown option $1 (see --help)" ;;
 	esac
 done
@@ -112,6 +115,11 @@ only "$CA" '/A-Za-z0-9._-' "--hub-ca"
 only "$KEYS" '0-9a-fA-F,' "--admin-keys"
 only "$VERSION" 'A-Za-z0-9.+-' "--version"
 only "$PROXY" ']A-Za-z0-9:/._@%[-' "--proxy"
+only "$FILE_SHA" '0-9a-f' "--file-sha256"
+if [ -n "$FILE_SHA" ]; then
+	[ -n "$FILE" ] || die "--file-sha256 goes with --file"
+	[ "${#FILE_SHA}" -eq 64 ] || die "--file-sha256 needs the 64 lowercase hex digits of a SHA-256"
+fi
 case "$PROXY" in ""|http://*|https://*|socks5://*|socks5h://*) ;; *) die "--proxy: use http://host:port or socks5://host:port" ;; esac
 if [ -n "$PROXY" ]; then
 	# This script's own downloads (curl understands socks5:// here too).
@@ -173,6 +181,18 @@ download() { # asset name → $TMP/asset, verified against checksums.txt
 	[ -n "$want" ] || die "$1 is not in checksums.txt"
 	[ "$(sha256 "$TMP/$1")" = "$want" ] || die "checksum mismatch for $1: refusing to install"
 	echo "$TMP/$1"
+}
+
+# --file: copy it into $TMP (root's own folder, mode 0700) and install the copy,
+# so nobody can change the file between the check and the install; with
+# --file-sha256 the copy must have that checksum.
+local_file() { # path, name in $TMP → $TMP/name
+	[ -f "$1" ] || die "--file: $1 is not a regular file"
+	cat < "$1" > "$TMP/$2" || die "--file: can't read $1"
+	if [ -n "$FILE_SHA" ]; then
+		[ "$(sha256 "$TMP/$2")" = "$FILE_SHA" ] || die "checksum mismatch for $(basename "$1"): refusing to install"
+	fi
+	echo "$TMP/$2"
 }
 
 write_enroll_env() {
@@ -261,8 +281,8 @@ case "$OS" in
 Linux)
 	T=$(pkgtype)
 	if [ -n "$FILE" ]; then
-		P="$FILE"
 		case "$FILE" in *.deb) T=deb ;; *.rpm) T=rpm ;; *.apk) T=apk ;; *) T=tar ;; esac
+		case "$T" in tar) P=$(local_file "$FILE" package.tar.gz) ;; *) P=$(local_file "$FILE" "package.$T") ;; esac
 	elif [ "$T" = tar ]; then
 		P=$(download "${NAME}_${V}_linux_${ARCH}.tar.gz")
 	else
@@ -290,7 +310,7 @@ Linux)
 	if [ "$T" != tar ] && no_init; then start_detached /usr/bin/paddock; fi
 	;;
 Darwin)
-	if [ -n "$FILE" ]; then P="$FILE"; else P=$(download "${NAME}_${V}_darwin_universal.tar.gz"); fi
+	if [ -n "$FILE" ]; then P=$(local_file "$FILE" package.tar.gz); else P=$(download "${NAME}_${V}_darwin_universal.tar.gz"); fi
 	tar -xzf "$P" -C "$TMP" paddock
 	# Copies the binary to /Library/Application Support/Paddock/bin, writes the
 	# LaunchDaemon, enrolls (when --hub is given) and starts the agent.

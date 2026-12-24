@@ -83,6 +83,160 @@ func TestInstallShValuesFile(t *testing.T) {
 	}
 }
 
+// install.sh --file-sha256: checked with the other options, before the script
+// asks for root.
+func TestInstallShFileSHA256Options(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("install.sh is for Linux and macOS")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("as root install.sh would go on to install")
+	}
+	script, err := filepath.Abs("../../../install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := strings.Repeat("0f", 32)
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"with --file", []string{"--file", "/tmp/paddock.deb", "--file-sha256", sum}, "run as root"},
+		{"without --file", []string{"--file-sha256", sum}, "--file-sha256 goes with --file"},
+		{"too short", []string{"--file", "/tmp/paddock.deb", "--file-sha256", "0f0f"}, "needs the 64 lowercase hex digits"},
+		{"uppercase", []string{"--file", "/tmp/paddock.deb", "--file-sha256", strings.ToUpper(sum)}, "--file-sha256 has unexpected characters"},
+		{"not hex", []string{"--file", "/tmp/paddock.deb", "--file-sha256", strings.Repeat("zz", 32)}, "--file-sha256 has unexpected characters"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cmd := exec.Command("sh", append([]string{script}, c.args...)...)
+			cmd.Env = append(os.Environ(), "SUDO_UID=", "PKEXEC_UID=")
+			out, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Fatalf("install.sh succeeded; output: %s", out)
+			}
+			if !strings.Contains(string(out), c.want) {
+				t.Fatalf("want %q in output, got: %s", c.want, out)
+			}
+		})
+	}
+}
+
+// shFunc cuts one top-level function (`name() {` … a line that is just `}`, or a
+// one-line definition) out of install.sh.
+func shFunc(t *testing.T, src, name string) string {
+	t.Helper()
+	lines := strings.Split(src, "\n")
+	for i, l := range lines {
+		if !strings.HasPrefix(l, name+"() {") {
+			continue
+		}
+		if strings.HasSuffix(strings.TrimSpace(l), "}") {
+			return l + "\n"
+		}
+		for j := i + 1; j < len(lines); j++ {
+			if lines[j] == "}" {
+				return strings.Join(lines[i:j+1], "\n") + "\n"
+			}
+		}
+	}
+	t.Fatalf("install.sh has no function %s", name)
+	return ""
+}
+
+// --file installs a copy made in install.sh's own temporary folder, and with
+// --file-sha256 only a copy with that checksum.
+func TestInstallShLocalFileCopiesAndChecks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("install.sh is for Linux and macOS")
+	}
+	b, err := os.ReadFile("../../../install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	helpers := shFunc(t, src, "die") + shFunc(t, src, "sha256") + shFunc(t, src, "local_file")
+
+	dir := t.TempDir()
+	tmp := filepath.Join(dir, "tmp")
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pkg := filepath.Join(dir, "paddock.deb")
+	body := "not really a package\n"
+	if err := os.WriteFile(pkg, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The package's checksum, computed by install.sh's own helper.
+	real := func() string {
+		out, err := exec.Command("sh", "-c", shFunc(t, src, "sha256")+"sha256 \"$1\"", "sh", pkg).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}()
+	if len(real) != 64 {
+		t.Fatalf("sha256 helper printed %q", real)
+	}
+
+	run := func(t *testing.T, fileSHA, path string) (string, error) {
+		t.Helper()
+		script := "set -eu\nTMP=" + tmp + " FILE_SHA=" + fileSHA + "\n" + helpers + "local_file \"$1\" package.deb\n"
+		out, err := exec.Command("sh", "-c", script, "sh", path).CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+	copyPath := filepath.Join(tmp, "package.deb")
+
+	t.Run("matching checksum installs the copy", func(t *testing.T) {
+		out, err := run(t, real, pkg)
+		if err != nil {
+			t.Fatalf("refused: %v: %s", err, out)
+		}
+		if out != copyPath {
+			t.Fatalf("installs %q, want the copy %q", out, copyPath)
+		}
+		got, err := os.ReadFile(copyPath)
+		if err != nil || string(got) != body {
+			t.Fatalf("copy = %q, %v", got, err)
+		}
+		// Changing the original afterwards doesn't change what gets installed.
+		if err := os.WriteFile(pkg, []byte("swapped\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(copyPath); string(got) != body {
+			t.Fatal("the copy followed the original")
+		}
+		if err := os.WriteFile(pkg, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("wrong checksum is refused", func(t *testing.T) {
+		out, err := run(t, strings.Repeat("0", 64), pkg)
+		if err == nil || !strings.Contains(out, "checksum mismatch for paddock.deb: refusing to install") {
+			t.Fatalf("want a checksum refusal, got %v: %s", err, out)
+		}
+	})
+	t.Run("no checksum: copied unchecked", func(t *testing.T) {
+		out, err := run(t, "", pkg)
+		if err != nil || out != copyPath {
+			t.Fatalf("got %v: %s", err, out)
+		}
+	})
+	t.Run("not a regular file", func(t *testing.T) {
+		out, err := run(t, real, dir)
+		if err == nil || !strings.Contains(out, "is not a regular file") {
+			t.Fatalf("want a refusal, got %v: %s", err, out)
+		}
+	})
+	t.Run("missing file", func(t *testing.T) {
+		out, err := run(t, real, filepath.Join(dir, "nope.deb"))
+		if err == nil || !strings.Contains(out, "is not a regular file") {
+			t.Fatalf("want a refusal, got %v: %s", err, out)
+		}
+	})
+}
+
 // install.sh hands the token to paddock in its environment when the binary
 // supports PADDOCK_ENROLL_TOKEN (it says so in `agent enroll --help`), and as
 // --token to older ones. The helpers are cut out of install.sh and run with
