@@ -3,12 +3,19 @@
 # current dev build, until real packages exist (M8). Run it as yourself: it
 # builds as you and asks for your password (sudo) only for the system steps.
 #
-#   scripts/dev-agent.sh install      build, install, migrate /tmp/pdk, start at boot
+#   scripts/dev-agent.sh install      build, install, migrate a foreground dev agent's state, start at boot
 #   scripts/dev-agent.sh update       rebuild and restart with the new binary
 #   scripts/dev-agent.sh enroll ARGS  enroll (ARGS as in `paddock agent enroll`, e.g. --hub … --token …)
 #   scripts/dev-agent.sh status       service state and agent status
 #   scripts/dev-agent.sh logs         follow the agent log
 #   scripts/dev-agent.sh uninstall [--purge]   stop and remove (--purge also deletes enrollment/state)
+#
+# install moves the enrollment of an agent you ran in a terminal
+# (`paddock agent run --dir DIR`) into the service, so the Mac keeps its
+# machine record. It takes it only from your own folder, $PADDOCK_DEV_AGENT_DIR
+# or ~/.paddock-dev-agent, and only if you alone can change everything in it:
+# the service runs as root and trusts the admin keys in that state, so state
+# from /tmp (where any user can plant a folder) is never copied.
 #
 # Layout (all root-owned, so nothing writable by your user runs as root):
 #   /Library/Application Support/Paddock-dev/            agent.json + state/ (enrollment, trust, buffer)
@@ -22,7 +29,8 @@ DIR="/Library/Application Support/Paddock-dev"
 BIN="$DIR/bin/paddock"
 PLIST="/Library/LaunchDaemons/$LABEL.plist"
 LOGDIR=/Library/Logs/Paddock-dev
-LEGACY=/tmp/pdk
+LEGACY="${PADDOCK_DEV_AGENT_DIR:-$HOME/.paddock-dev-agent}"
+OLD_TMP=/tmp/pdk # earlier versions ran the foreground agent here
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -81,7 +89,21 @@ start() {
   sudo launchctl enable "system/$LABEL"
 }
 
-foreground_agent_running() { pgrep -f "paddock agent run --dir $LEGACY" >/dev/null 2>&1; }
+foreground_agent_running() { pgrep -f "paddock agent run --dir ($LEGACY|$OLD_TMP)" >/dev/null 2>&1; }
+
+# state_dir_ok DIR [sudo]: DIR is a real folder (not a symlink) that only
+# you (and root) can change, and so is everything in it: owned by you or
+# root, not group- or world-writable, no symlinks, nothing but folders and
+# files. "sudo" reads it as root (a foreground agent run with sudo leaves
+# root-only files).
+state_dir_ok() {
+  local d="$1" as="${2:-}" uid bad
+  uid="$(id -u)"
+  [[ -d "$d" && ! -L "$d" && "$(stat -f %u "$d")" == "$uid" ]] || { echo "not migrating $d: not a folder of yours"; return 1; }
+  bad="$($as find "$d" \( -type l -o \( ! -type d ! -type f \) -o \( ! -user "$uid" ! -user 0 \) -o -perm -g+w -o -perm -o+w \) -print -quit 2>&1)" ||
+    { echo "not migrating $d: can't check it: $bad"; return 1; }
+  [[ -z "$bad" ]] || { echo "not migrating $d: $bad is a symlink, not a plain file, someone else's, or writable by others"; return 1; }
+}
 
 # Earlier dev installs used another label: stop and remove them so two agents
 # never share one identity (their state in $DIR is kept and reused).
@@ -103,11 +125,17 @@ cmd_install() {
   remove_old_labels
   build
   install_binary
-  # Keep this Mac's identity: copy the dev agent's state from /tmp/pdk (once).
+  # Keep this Mac's identity: copy a foreground dev agent's state (once),
+  # only from your own folder (see the top of this file).
   if ! enrolled && sudo test -f "$LEGACY/state/credentials.json"; then
-    echo "moving the existing enrollment from $LEGACY (same machine record, no re-enroll)"
-    sudo cp -Rp "$LEGACY/." "$DIR/"
-    install_binary # in case the copy brought an old binary along
+    if state_dir_ok "$LEGACY" sudo; then
+      echo "moving the existing enrollment from $LEGACY (same machine record, no re-enroll)"
+      sudo cp -R "$LEGACY/." "$DIR/"
+      install_binary # in case the copy brought an old binary along
+    fi
+  elif ! enrolled && sudo test -e "$OLD_TMP/state/credentials.json"; then
+    echo "note: not taking the enrollment in $OLD_TMP: any user can create folders in /tmp, and the service would trust its admin keys as root."
+    echo "      If that folder is yours, move it to $LEGACY and run install again, or enroll afresh."
   fi
   sudo chown -R root:wheel "$DIR"
   [[ ! -d "$DIR/state" ]] || sudo chmod 700 "$DIR/state"
@@ -169,5 +197,6 @@ case "${1:-}" in
   status) shift; cmd_status ;;
   logs) sudo tail -n 50 -F "$LOGDIR/agent.log" ;;
   uninstall) shift; cmd_uninstall "$@" ;;
-  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  check-state) shift; state_dir_ok "${1:?usage: scripts/dev-agent.sh check-state DIR}" && echo ok ;; # what install checks; no sudo
+  *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
