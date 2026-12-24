@@ -233,8 +233,10 @@ func TestULID(t *testing.T) {
 	}
 }
 
-// The RFC 3339 vectors shared with the Swift tests: Go writes each date back
-// as "go" (time.Time JSON in UTC: fractional seconds trimmed of zeros).
+// The RFC 3339 vectors shared with the Swift and Kotlin tests: Go writes each
+// date back as "go" (time.Time JSON in UTC: fractional seconds trimmed of
+// zeros), and refuses every "reject" string except those marked goAccepts
+// (encoding/json is laxer than the protocol there; the hub never writes them).
 func TestDateVectors(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(fixturesDir, "dates", "rfc3339.json"))
 	if err != nil {
@@ -247,6 +249,11 @@ func TestDateVectors(t *testing.T) {
 			Go    string `json:"go"`
 			Swift string `json:"swift"`
 		} `json:"vectors"`
+		Reject []struct {
+			In        string `json:"in"`
+			Why       string `json:"why"`
+			GoAccepts bool   `json:"goAccepts"`
+		} `json:"reject"`
 	}
 	decodeStrict(t, data, &f)
 	if len(f.Vectors) == 0 {
@@ -273,6 +280,19 @@ func TestDateVectors(t *testing.T) {
 			}
 		} else if tm.Nanosecond()%1000 != 0 {
 			t.Errorf("%s: below a microsecond, so Swift can't write it back: add a swift form", v.In)
+		}
+	}
+	if len(f.Reject) == 0 {
+		t.Fatal("no reject vectors")
+	}
+	for _, v := range f.Reject {
+		var tm time.Time
+		err := json.Unmarshal([]byte(`"`+v.In+`"`), &tm)
+		switch {
+		case v.GoAccepts && err != nil:
+			t.Errorf("%q (%s): Go now refuses it (%v): drop goAccepts", v.In, v.Why, err)
+		case !v.GoAccepts && err == nil:
+			t.Errorf("%q (%s): Go accepts it as %s", v.In, v.Why, tm.UTC().Format(time.RFC3339Nano))
 		}
 	}
 }

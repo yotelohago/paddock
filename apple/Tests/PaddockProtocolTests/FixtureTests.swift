@@ -130,7 +130,9 @@ final class FixtureTests: XCTestCase {
     func testDateVectors() throws {
         struct Vectors: Decodable {
             struct Vector: Decodable { let `in`: String; let go: String; let swift: String? }
+            struct Reject: Decodable { let `in`: String; let why: String }
             let vectors: [Vector]
+            let reject: [Reject]
         }
         let url = Self.fixtures.appendingPathComponent("dates/rfc3339.json")
         let f = try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: url))
@@ -146,6 +148,13 @@ final class FixtureTests: XCTestCase {
             XCTAssertEqual(String(decoding: encoded, as: UTF8.self), "[\"\(want)\"]", v.in)
             XCTAssertEqual(try PaddockJSON.makeDecoder().decode([Date].self, from: encoded), [PaddockDate.parse(want)!], v.in)
             if v.swift == nil { XCTAssertEqual(PaddockDate.parse(want), d, "exact round trip: \(v.in)") }
+        }
+        // Strict RFC 3339: every reject string is refused, by the parser and by the JSON decoder.
+        XCTAssertFalse(f.reject.isEmpty)
+        for r in f.reject {
+            XCTAssertNil(PaddockDate.parse(r.in), "\(r.in): \(r.why)")
+            let json = try JSONEncoder().encode([r.in])
+            XCTAssertThrowsError(try PaddockJSON.makeDecoder().decode([Date].self, from: json), "\(r.in): \(r.why)")
         }
     }
 
