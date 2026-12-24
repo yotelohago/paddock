@@ -272,6 +272,9 @@ type Store interface {
 
 	// Pairing and admin keys (M3).
 	CreatePairingCode(ctx context.Context, rec TokenRecord, expires time.Time, roleHint string) error
+	// LivePairingCodes: ids of unused, unexpired codes. ExpirePairingCode ends one now.
+	LivePairingCodes(ctx context.Context, now time.Time) ([]string, error)
+	ExpirePairingCode(ctx context.Context, id string, now time.Time) error
 	Pair(ctx context.Context, p PairParams) (approved bool, roleHint string, err error)
 	ListAdminKeys(ctx context.Context) ([]AdminKey, error)
 	GetAdminToken(ctx context.Context, id string) (AdminToken, error)

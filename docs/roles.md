@@ -170,6 +170,14 @@ make a new one). Without TLS of its own the hub's codes are just
 through the system for a hub behind a load balancer), or plain http to the
 same machine: `HubPin.pairingURLAllowed` refuses any other `http://` URL.
 
+Wrong codes are limited per source (an IPv4 address, an IPv6 `/64`): ten a
+minute, then `429` for that source only, so nobody can block pairing for
+everyone else. A wrong guess can't be told apart by code, so each one also
+counts against every live code; a code that has absorbed 1000 is withdrawn
+(audited as `admin.pairingCodeWithdrawn`) and the owner makes a new one.
+With a 40-bit secret half, that keeps the chance of guessing a code
+negligible however many addresses an attacker has.
+
 Every pending device has a **verification code**: SHA-256 over
 `"paddock.verify.v1\n" + hubId + "\n" + the public key in DER`
 (SubjectPublicKeyInfo, 91 bytes for P-256), the first 8 bytes as 16

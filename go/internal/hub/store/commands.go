@@ -56,6 +56,30 @@ var ErrDuplicate = errors.New("already exists")
 
 // CreatePairingCode stores a pairing code's hash, with an optional role hint
 // ("" none) that the device pairing with it keeps while it waits.
+// LivePairingCodes returns the ids of unused, unexpired pairing codes.
+func (s *SQLite) LivePairingCodes(ctx context.Context, now time.Time) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM pairing_codes WHERE used_at IS NULL AND expires_at > ?`, ms(now))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ExpirePairingCode ends a pairing code now.
+func (s *SQLite) ExpirePairingCode(ctx context.Context, id string, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE pairing_codes SET expires_at = ? WHERE id = ? AND expires_at > ?`, ms(now), id, ms(now))
+	return err
+}
+
 func (s *SQLite) CreatePairingCode(ctx context.Context, rec TokenRecord, expires time.Time, roleHint string) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO pairing_codes(id, salt, hash, expires_at, created_at, role) VALUES (?,?,?,?,?,?)`,
 		rec.ID, rec.Salt, rec.Hash, ms(expires), ms(rec.CreatedAt), nullStr(roleHint))

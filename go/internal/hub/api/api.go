@@ -89,8 +89,13 @@ type Server struct {
 	// MCP serves LLM access at /mcp (nil: PADDOCK_MCP is off).
 	MCP http.Handler
 
-	pairMu       sync.Mutex
-	pairFailures []time.Time // for rate limiting POST /pair
+	// Failed POST /pair attempts: per source (an IPv4 address, an IPv6 /64)
+	// and per live pairing code (pairCodeFails: wrong guesses while it was
+	// live). PairCodeMaxGuesses: 0 is pairCodeMaxGuesses.
+	pairMu             sync.Mutex
+	pairFailures       map[string][]time.Time
+	pairCodeFails      map[string]int
+	PairCodeMaxGuesses int
 
 	// Open admin event sockets, so a change to admin devices (a key set,
 	// a decline, a device pairing again) checks every one of them again at
@@ -780,33 +785,110 @@ func logRequests(h http.Handler) http.Handler {
 // ---- pairing (SPEC §4.1) ----
 
 const (
+	// pairMaxFailures wrong codes a minute from one source, then 429 for it
+	// alone: one client can't block pairing for everyone else.
 	pairMaxFailures = 10
 	pairWindow      = time.Minute
+	// pairMaxSources bounds the per-source table.
+	pairMaxSources = 10000
+	// pairCodeMaxGuesses wrong guesses (from every source together) a live
+	// pairing code absorbs before the hub withdraws it: a guess can't be
+	// told apart by code, so each counts against every live one. With a
+	// 40-bit secret that bounds any number of sources to a negligible
+	// chance per code; the owner makes a new one.
+	pairCodeMaxGuesses = 1000
 )
 
-func (s *Server) pairRateLimited() bool {
+// pairSource is who a pairing attempt counts against: the connection's
+// address (X-Forwarded-For isn't trusted), an IPv6 address by its /64.
+func pairSource(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return host
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
+}
+
+func (s *Server) pairRateLimited(src string) bool {
 	s.pairMu.Lock()
 	defer s.pairMu.Unlock()
 	cutoff := time.Now().Add(-pairWindow)
-	kept := s.pairFailures[:0]
-	for _, t := range s.pairFailures {
-		if t.After(cutoff) {
-			kept = append(kept, t)
+	recent := func(l []time.Time) []time.Time {
+		kept := l[:0]
+		for _, t := range l {
+			if t.After(cutoff) {
+				kept = append(kept, t)
+			}
+		}
+		return kept
+	}
+	if len(s.pairFailures) > pairMaxSources {
+		for k, l := range s.pairFailures {
+			if l = recent(l); len(l) == 0 {
+				delete(s.pairFailures, k)
+			} else {
+				s.pairFailures[k] = l
+			}
 		}
 	}
-	s.pairFailures = kept
-	return len(kept) >= pairMaxFailures
+	l := recent(s.pairFailures[src])
+	if len(l) == 0 {
+		delete(s.pairFailures, src)
+	} else {
+		s.pairFailures[src] = l
+	}
+	return len(l) >= pairMaxFailures
 }
 
-func (s *Server) pairFailed() {
+// pairFailed records a wrong code from src, and a guess against every live
+// code; a code that has absorbed too many is withdrawn.
+func (s *Server) pairFailed(ctx context.Context, src string) {
+	live, err := s.Store.LivePairingCodes(ctx, s.Clock.Now())
+	if err != nil {
+		slog.Error("pairing codes", "err", err)
+	}
+	max := s.PairCodeMaxGuesses
+	if max <= 0 {
+		max = pairCodeMaxGuesses
+	}
+	var withdraw []string
 	s.pairMu.Lock()
-	s.pairFailures = append(s.pairFailures, time.Now())
+	if s.pairFailures == nil {
+		s.pairFailures = map[string][]time.Time{}
+	}
+	if len(s.pairFailures) <= pairMaxSources || s.pairFailures[src] != nil {
+		s.pairFailures[src] = append(s.pairFailures[src], time.Now())
+	}
+	fails := make(map[string]int, len(live))
+	for _, id := range live { // codes no longer live drop out
+		if fails[id] = s.pairCodeFails[id] + 1; fails[id] >= max {
+			withdraw = append(withdraw, id)
+		}
+	}
+	s.pairCodeFails = fails
 	s.pairMu.Unlock()
+	for _, id := range withdraw {
+		if err := s.Store.ExpirePairingCode(ctx, id, s.Clock.Now()); err != nil {
+			slog.Error("withdraw pairing code", "err", err)
+			continue
+		}
+		slog.Warn("pairing code withdrawn after too many wrong guesses: make a new one", "guesses", max)
+		summary := fmt.Sprintf("pairing code withdrawn after %d wrong guesses", max)
+		s.Store.AddAudit(ctx, store.Audit{At: s.Clock.Now(), Actor: "hub", Action: "admin.pairingCodeWithdrawn", Targets: []string{}, Summary: &summary})
+	}
 }
 
 func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
-	if s.pairRateLimited() {
-		writeError(w, http.StatusTooManyRequests, "too many failed pairing attempts; wait a minute")
+	src := pairSource(r)
+	if s.pairRateLimited(src) {
+		writeError(w, http.StatusTooManyRequests, "too many failed pairing attempts from this address; wait a minute")
 		return
 	}
 	var req protocol.PairRequest
@@ -846,7 +928,7 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		Key: store.AdminKey{KeyID: keyID, PublicKey: req.AdminPublicKey, DeviceName: name}, Token: rec,
 	})
 	if errors.Is(err, store.ErrTokenInvalid) {
-		s.pairFailed()
+		s.pairFailed(r.Context(), src)
 		writeError(w, http.StatusUnauthorized, "invalid or expired pairing code")
 		return
 	} else if errors.Is(err, store.ErrKeyPaired) {
