@@ -47,6 +47,8 @@ type noSleep struct {
 	os   noSleepOS
 	path string
 	now  func() time.Time
+	// afterFunc: time.AfterFunc (tests swap it).
+	afterFunc func(time.Duration, func()) *time.Timer
 
 	mu    sync.Mutex
 	file  noSleepFile
@@ -54,6 +56,9 @@ type noSleep struct {
 	hold  platform.AwakeHold
 	err   string
 	timer *time.Timer
+	// gen counts sessions applied: a session's Until timer ends only the
+	// session that set it, even if it fired just as a new one began.
+	gen uint64
 
 	settingsAt time.Time
 	sleepAfter *int
@@ -63,7 +68,7 @@ type noSleep struct {
 func noSleepPath(p Paths) string { return filepath.Join(p.StateDir, "nosleep.json") }
 
 func newNoSleep(p Paths) *noSleep {
-	return &noSleep{os: defaultNoSleepOS(), path: noSleepPath(p), now: time.Now}
+	return &noSleep{os: defaultNoSleepOS(), path: noSleepPath(p), now: time.Now, afterFunc: time.AfterFunc}
 }
 
 // restore re-applies a saved session at agent start, or cleans up after one
@@ -123,6 +128,21 @@ func (n *noSleep) set(ctx context.Context, a protocol.NoSleepArgs) error {
 func (n *noSleep) apply(ctx context.Context, a protocol.NoSleepArgs, fresh bool) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	return n.applyLocked(ctx, a, fresh)
+}
+
+// expire ends session gen at its Until, unless another has replaced it.
+func (n *noSleep) expire(gen uint64) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.gen != gen {
+		return
+	}
+	n.applyLocked(context.Background(), protocol.NoSleepArgs{}, true)
+}
+
+func (n *noSleep) applyLocked(ctx context.Context, a protocol.NoSleepArgs, fresh bool) error {
+	n.gen++
 	if n.timer != nil {
 		n.timer.Stop()
 		n.timer = nil
@@ -169,7 +189,11 @@ func (n *noSleep) apply(ctx context.Context, a protocol.NoSleepArgs, fresh bool)
 	n.settingsAt = time.Time{}
 	n.saveLocked()
 	if a.Until != nil {
-		n.timer = time.AfterFunc(a.Until.Sub(n.now()), func() { n.apply(context.Background(), protocol.NoSleepArgs{}, true) })
+		gen, after := n.gen, n.afterFunc
+		if after == nil {
+			after = time.AfterFunc
+		}
+		n.timer = after(a.Until.Sub(n.now()), func() { n.expire(gen) })
 	}
 	return nil
 }

@@ -87,6 +87,7 @@ func (r *runner) start(ctx context.Context, v verified) {
 			r.mu.Lock()
 			delete(r.running, v.CommandID)
 			r.mu.Unlock()
+			r.a.takeTail(v.CommandID) // every command's, not only those that read it
 		}()
 		select {
 		case r.sem <- struct{}{}:

@@ -188,3 +188,31 @@ func TestNoSleepReadOnlyStatus(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 }
+
+// A session's Until timer that fires just as an admin starts a new session
+// (Stop comes too late) doesn't end the new one.
+func TestNoSleepOldTimerDoesntEndNewSession(t *testing.T) {
+	o := &fakeOS{}
+	n := newTestNoSleep(t, o)
+	var fired []func()
+	n.afterFunc = func(_ time.Duration, f func()) *time.Timer {
+		fired = append(fired, f)
+		return time.NewTimer(time.Hour)
+	}
+	soon := n.now().Add(time.Minute)
+	if err := n.set(context.Background(), protocol.NoSleepArgs{Enabled: true, Until: &soon}); err != nil {
+		t.Fatal(err)
+	}
+	later := n.now().Add(2 * time.Hour)
+	if err := n.set(context.Background(), protocol.NoSleepArgs{Enabled: true, Until: &later}); err != nil {
+		t.Fatal(err)
+	}
+	fired[0]() // the first session's timer, already running
+	if st := n.status(context.Background(), false); !st.Active || st.Until == nil || !st.Until.Equal(later) {
+		t.Fatalf("the new session ended: %+v", st)
+	}
+	fired[1]()
+	if st := n.status(context.Background(), false); st.Active {
+		t.Fatalf("its own timer didn't end it: %+v", st)
+	}
+}

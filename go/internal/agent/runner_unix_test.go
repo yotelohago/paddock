@@ -169,3 +169,27 @@ func TestShellArgsDecodedStrictly(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 }
+
+// A finished command's output tail is freed, whatever its kind and result.
+func TestOutputTailFreed(t *testing.T) {
+	s := newSigner()
+	a, _ := testAgent(t, s, nil)
+	for i, script := range []string{"echo out", "echo err >&2; exit 3"} {
+		id := "tail" + string(rune('a'+i))
+		run(a, s, batch(id, "shell", map[string]string{"script": script}, me(t), 30))
+		waitResult(t, a, id)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		a.mu.Lock()
+		n := len(a.tails)
+		a.mu.Unlock()
+		if n == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d tails kept after their commands finished", n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
