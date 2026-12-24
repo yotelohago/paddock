@@ -350,12 +350,20 @@ func TestMetricMinutesAddUpAndPrune(t *testing.T) {
 	if r := rows[1]; r.ION != 2 || r.IORead != 4000 || r.IOWrite != 14 || r.IOOpsN != 2 || r.IOReadOps != 4 || r.IOWriteOps != 6 || rows[0].ION != 0 {
 		t.Fatalf("disk I/O sums: %+v", rows)
 	}
-	if err := s.PruneSamples(ctx, t0.Add(-30*24*time.Hour)); err != nil {
+	// One from an agent whose clock is a year ahead: it would never age out.
+	future := t0.Add(365 * 24 * time.Hour)
+	s.AddMetricMinute(ctx, MetricMinute{MachineID: "m1", Minute: future, DiskN: 1, Disk: 5})
+	s.InsertSamples(ctx, []Sample{{MachineID: "m1", Seq: 9, Type: "heartbeat", SampledAt: future, Data: []byte(`{}`)},
+		{MachineID: "m1", Seq: 8, Type: "heartbeat", SampledAt: t0, Data: []byte(`{}`)}})
+	if err := s.PruneSamples(ctx, t0.Add(-30*24*time.Hour), t0.Add(24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	rows, _ = s.ListMetricMinutes(ctx, "m1", t0.Add(-50*24*time.Hour), t0)
+	rows, _ = s.ListMetricMinutes(ctx, "m1", t0.Add(-50*24*time.Hour), future.Add(time.Hour))
 	if len(rows) != 1 {
 		t.Fatalf("after prune %+v", rows)
+	}
+	if samples, _ := s.ListSamples(ctx, "m1", t0.Add(-time.Hour), future.Add(time.Hour)); len(samples) != 1 || samples[0].Seq != 8 {
+		t.Fatalf("samples after prune: %+v", samples)
 	}
 }
 
@@ -391,7 +399,7 @@ func TestRollupHours(t *testing.T) {
 		t.Fatalf("%+v", th)
 	}
 	// The minutes go after 30 days; the hours stay until a year.
-	s.PruneSamples(ctx, t0.Add(31*24*time.Hour).Add(-30*24*time.Hour+2*time.Hour))
+	s.PruneSamples(ctx, t0.Add(31*24*time.Hour).Add(-30*24*time.Hour+2*time.Hour), t0.Add(32*24*time.Hour))
 	s.RollupHours(ctx, t0) // nothing left to recompute from: hours untouched
 	if mh, _ = s.ListMetricHours(ctx, "m1", t0, t0.Add(2*time.Hour)); len(mh) != 2 || mh[0].CPU != 60 {
 		t.Fatalf("hours lost with the minutes: %+v", mh)

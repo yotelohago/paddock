@@ -626,14 +626,23 @@ func (s *SQLite) ListSamples(ctx context.Context, machineID string, from, to tim
 	return out, rows.Err()
 }
 
-func (s *SQLite) PruneSamples(ctx context.Context, before time.Time) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM samples WHERE sampled_at < ?`, ms(before)); err != nil {
+// PruneSamples deletes samples and minute rows from before before, and any
+// dated after after (an agent's clock far ahead: they'd never age out).
+func (s *SQLite) PruneSamples(ctx context.Context, before, after time.Time) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM samples WHERE sampled_at < ? OR sampled_at > ?`, ms(before), ms(after)); err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM traffic_minutes WHERE minute < ?`, ms(before)); err != nil {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM traffic_minutes WHERE minute < ? OR minute > ?`, ms(before), ms(after)); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM metric_minutes WHERE minute < ?`, ms(before))
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM metric_minutes WHERE minute < ? OR minute > ?`, ms(before), ms(after)); err != nil {
+		return err
+	}
+	// Hourly rollups keep longer (PruneHours); only the future ones go here.
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM traffic_hours WHERE hour > ?`, ms(after)); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM metric_hours WHERE hour > ?`, ms(after))
 	return err
 }
 

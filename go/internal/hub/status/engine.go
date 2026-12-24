@@ -132,7 +132,7 @@ func (e *Engine) Run(ctx context.Context, interval time.Duration) {
 			if err := e.Store.PruneStatusEvents(ctx, now.Add(-retention)); err != nil && ctx.Err() == nil {
 				slog.Error("prune status events", "err", err)
 			}
-			if err := e.Store.PruneSamples(ctx, now.Add(-retention)); err != nil && ctx.Err() == nil {
+			if err := e.Store.PruneSamples(ctx, now.Add(-retention), now.Add(24*time.Hour)); err != nil && ctx.Err() == nil {
 				slog.Error("prune samples", "err", err)
 			}
 			lastPrune = now

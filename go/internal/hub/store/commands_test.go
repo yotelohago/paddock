@@ -87,6 +87,12 @@ func TestCommandLifecycle(t *testing.T) {
 	if ok, _ := s.AppendOutput(ctx, "c1", "stderr", 1, "y", t0); ok {
 		t.Fatal("over cap stored")
 	}
+	// The cap is per stream: made-up stream names would each get another 1 MiB.
+	for _, stream := range []string{"stdout2", "", "STDOUT", "stderr\x00"} {
+		if ok, _ := s.AppendOutput(ctx, "c1", stream, 0, "z", t0); ok {
+			t.Fatalf("stream %q stored", stream)
+		}
+	}
 	out, errOut, _ := s.GetOutput(ctx, "c1")
 	if out != "hello world\n" || len(errOut) != MaxOutputPerStream {
 		t.Fatalf("output %q / %d", out, len(errOut))

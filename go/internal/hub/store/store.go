@@ -228,7 +228,9 @@ type Store interface {
 	// InsertSamples stores samples, ignoring duplicates (same machine+seq).
 	InsertSamples(ctx context.Context, samples []Sample) error
 	ListSamples(ctx context.Context, machineID string, from, to time.Time) ([]Sample, error)
-	PruneSamples(ctx context.Context, before time.Time) error
+	// PruneSamples drops samples and minute rows older than before, and any
+	// dated after after (an agent's clock far ahead).
+	PruneSamples(ctx context.Context, before, after time.Time) error
 	// AddTrafficMinutes adds bytes and seconds to each machine's minute (creating it).
 	AddTrafficMinutes(ctx context.Context, rows []TrafficMinute) error
 	ListTrafficMinutes(ctx context.Context, machineID string, from, to time.Time) ([]TrafficMinute, error)

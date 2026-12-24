@@ -383,8 +383,12 @@ func (s *SQLite) ExpireQueued(ctx context.Context, now time.Time) ([]string, err
 const MaxOutputPerStream = 1 << 20
 
 // AppendOutput stores a chunk unless the stream already holds MaxOutputPerStream.
-// It reports whether the chunk was stored (false = truncated or duplicate).
+// It reports whether the chunk was stored (false = truncated, duplicate, or
+// a stream other than stdout and stderr: the cap is per stream).
 func (s *SQLite) AppendOutput(ctx context.Context, commandID, stream string, seq int64, chunk string, at time.Time) (bool, error) {
+	if stream != "stdout" && stream != "stderr" {
+		return false, nil
+	}
 	var size int64
 	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(LENGTH(CAST(chunk AS BLOB))), 0) FROM command_output WHERE command_id = ? AND stream = ?`, commandID, stream).Scan(&size); err != nil {
 		return false, err

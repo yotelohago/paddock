@@ -30,6 +30,18 @@ const (
 	pingInterval    = 30 * time.Second
 	maxMessageBytes = 4 << 20 // inventory can be large
 	dedupeWindow    = 512
+	// maxBackfillRecords: records taken from one backfill message (agents
+	// send 500); the rest come again in the next one.
+	maxBackfillRecords = 1000
+	// futureSlack: a sample dated (after the clock offset) further ahead of
+	// the hub's clock is no measurement: it would outlive every retention.
+	futureSlack = 5 * time.Minute
+	// Samples one session may store (heartbeats, power events, backfilled
+	// records): a burst, then a steady rate. Real agents stay far below
+	// (one heartbeat a second at most); an agent above it is slowed down,
+	// its messages wait, rather than cut off.
+	defaultSampleBurst = 10000
+	defaultSampleRate  = 50 // a second
 )
 
 type Handler struct {
@@ -37,11 +49,13 @@ type Handler struct {
 	// containers: container requests in flight.
 	containers containerWaiters
 
-	Store  store.Store
-	Clock  clock.Clock
-	Engine *status.Engine
-	Bus    *events.Bus
-	Views  views.Loader
+	Store store.Store
+	Clock clock.Clock
+	// SampleBurst, SampleRate: a session's sample budget (0: the defaults).
+	SampleBurst, SampleRate float64
+	Engine                  *status.Engine
+	Bus                     *events.Bus
+	Views                   views.Loader
 	// Commands relays command messages; HubID and admin keys go into welcome.
 	Commands *commands.Service
 	// Dups flags machines whose identity is used by two agents at once.
@@ -91,6 +105,9 @@ type session struct {
 	skew      time.Duration // hub time - agent time, measured at hello
 	seen      map[string]struct{}
 	seenOrder []string
+	// The sample budget (read loop only).
+	budget   float64
+	budgetAt time.Time
 }
 
 // Send writes a message to the agent (used by commands in M3).
@@ -137,6 +154,40 @@ func (h *Handler) Broadcast(typ string, payload any) int {
 		}
 	}
 	return n
+}
+
+// take spends n of the session's sample budget, waiting (this agent's
+// messages only) when it is used up.
+func (h *Handler) take(ctx context.Context, s *session, n int) error {
+	burst, rate := h.SampleBurst, h.SampleRate
+	if burst <= 0 {
+		burst = defaultSampleBurst
+	}
+	if rate <= 0 {
+		rate = defaultSampleRate
+	}
+	now := h.Clock.Now()
+	if s.budgetAt.IsZero() {
+		s.budget, s.budgetAt = burst, now
+	}
+	if d := now.Sub(s.budgetAt); d > 0 {
+		s.budget, s.budgetAt = min(burst, s.budget+d.Seconds()*rate), now
+	}
+	s.budget -= float64(n)
+	if s.budget >= 0 {
+		return nil
+	}
+	wait := time.Duration(-s.budget / rate * float64(time.Second))
+	slog.Warn("agent sends more samples than any agent should: slowing it down", "machine", s.machineID, "wait", wait.Round(time.Millisecond))
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+	}
+	s.budget, s.budgetAt = 0, h.Clock.Now()
+	return nil
 }
 
 // connLock is the machine's stripe of h.conn.
@@ -401,6 +452,9 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		if err := json.Unmarshal(env.Payload, &p); err != nil {
 			return err
 		}
+		if err := h.take(ctx, s, 1); err != nil {
+			return err
+		}
 		stale := false
 		m, err := touch(func(m *store.Machine) {
 			if p.Seq <= m.LastSeq {
@@ -441,11 +495,15 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		if h.Services != nil {
 			h.Services.Update(id, p)
 		}
+		at := p.SampledAt.Add(s.skew).UTC()
+		if at.After(now.Add(futureSlack)) {
+			at = now
+		}
 		if h.OnCounters != nil {
-			h.OnCounters(id, p.SampledAt.Add(s.skew).UTC(), p.Net)
+			h.OnCounters(id, at, p.Net)
 		}
 		if h.OnMetrics != nil {
-			h.OnMetrics(ctx, id, p.SampledAt.Add(s.skew).UTC(), p)
+			h.OnMetrics(ctx, id, at, p)
 		}
 		h.Engine.Recompute(ctx, id)
 		if m, err = h.Store.GetMachine(ctx, id); err == nil {
@@ -456,6 +514,9 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 	case protocol.TypePower:
 		var p protocol.Power
 		if err := json.Unmarshal(env.Payload, &p); err != nil {
+			return err
+		}
+		if err := h.take(ctx, s, 1); err != nil {
 			return err
 		}
 		stale := false
@@ -486,6 +547,12 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		if p.Dropped > 0 {
 			slog.Warn("agent buffer overflowed while disconnected", "machine", id, "dropped", p.Dropped)
 		}
+		if len(p.Records) > maxBackfillRecords {
+			p.Records = p.Records[:maxBackfillRecords] // acked up to what was kept: the rest comes again
+		}
+		if err := h.take(ctx, s, len(p.Records)); err != nil {
+			return err
+		}
 		var samples []store.Sample
 		var maxSeq int64
 		for _, r := range p.Records {
@@ -496,8 +563,12 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 			if (r.Type != protocol.TypeHeartbeat && r.Type != protocol.TypePower) || json.Unmarshal(r.Payload, &hdr) != nil || hdr.Seq <= 0 {
 				continue
 			}
-			samples = append(samples, store.Sample{MachineID: id, Seq: hdr.Seq, Type: r.Type, SampledAt: hdr.SampledAt.Add(s.skew).UTC(), Data: r.Payload})
 			maxSeq = max(maxSeq, hdr.Seq)
+			at := hdr.SampledAt.Add(s.skew).UTC()
+			if at.After(now.Add(futureSlack)) {
+				continue // acked, not kept
+			}
+			samples = append(samples, store.Sample{MachineID: id, Seq: hdr.Seq, Type: r.Type, SampledAt: at, Data: r.Payload})
 		}
 		// Store first (idempotent), then advance LastSeq, so a failure can't lose records.
 		cur, err := h.Store.GetMachine(ctx, id)
