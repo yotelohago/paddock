@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
@@ -27,13 +29,51 @@ type Config struct {
 	Proxy string
 }
 
-// Validate: the hub-managed settings, and the local proxy.
+// Validate: the hub URL, the hub-managed settings, and the local proxy.
 func (c Config) Validate() error {
+	if c.HubURL != "" {
+		if err := CheckHubURL(c.HubURL); err != nil {
+			return err
+		}
+	}
 	if err := c.AgentConfig.Validate(); err != nil {
 		return err
 	}
 	_, err := ParseProxy(c.Proxy)
 	return err
+}
+
+// CheckHubURL accepts https://host[:port] and, only to this machine
+// (localhost, 127.0.0.0/8, ::1), http://. The agent token and everything
+// the agent reports would cross the network in clear over plain http://,
+// where anyone on the path could read the token and impersonate the
+// machine.
+func CheckHubURL(s string) error {
+	u, err := url.Parse(s)
+	if err != nil {
+		return fmt.Errorf("hub URL: %v", err)
+	}
+	if u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+		return fmt.Errorf("hub URL %q: expected https://host[:port]", s)
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return nil
+	case "http":
+		if loopbackHost(u.Hostname()) {
+			return nil
+		}
+		return fmt.Errorf("hub URL %q: use https:// (plain http:// sends the agent's token in clear; it's accepted only for a hub on this machine: localhost, 127.0.0.1 or ::1)", s)
+	}
+	return fmt.Errorf("hub URL %q: use https://host[:port]", s)
+}
+
+func loopbackHost(h string) bool {
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }
 
 // ParseProxy checks a proxy URL (nil for ""): a scheme the agent can use, a

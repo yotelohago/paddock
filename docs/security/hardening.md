@@ -10,8 +10,10 @@ A checklist for a locked-down deployment. Each item names the setting.
 - [ ] **Pin the admin keys at enrollment**: always pass `--admin-keys`
       (the app's Add Machine command does). Without it, the agent trusts the
       hub's keys at first contact.
-- [ ] **Pin the hub** (`--hub-fingerprint`) or trust your CA (`--hub-ca`);
-      never enroll over plain `http://` outside a lab.
+- [ ] **Pin the hub** (`--hub-fingerprint`) or trust your CA (`--hub-ca`).
+      Agents (and `paddock mcp`) refuse a plain `http://` hub URL, which
+      would send their token in clear, unless the hub is on the same
+      machine (`localhost`, `127.0.0.1`, `::1`).
 - [ ] **Short-lived enrollment tokens**: the app's default is one machine
       and 2 hours; raise the count only for a batch you're installing now.
 - [ ] **Deploy with your tools**: the MSI properties (`HUB_URL`,

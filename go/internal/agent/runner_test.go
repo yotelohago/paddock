@@ -51,7 +51,7 @@ func testAgent(t *testing.T, s *signer, consoleUser *string) (*Agent, *power) {
 	dir := t.TempDir()
 	paths := DefaultPaths(dir)
 	cfg := DefaultConfig()
-	cfg.HubURL = "http://hub.test"
+	cfg.HubURL = "https://hub.test"
 	if err := SaveConfig(paths.ConfigFile, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestSetAndResetConfig(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	cfg, _ := LoadConfig(a.Paths.ConfigFile)
-	if cfg.HeartbeatIntervalSec != 20 || cfg.ReconnectMaxSec != 30 || cfg.HubURL != "http://hub.test" {
+	if cfg.HeartbeatIntervalSec != 20 || cfg.ReconnectMaxSec != 30 || cfg.HubURL != "https://hub.test" {
 		t.Fatalf("saved %+v", cfg)
 	}
 	time.Sleep(700 * time.Millisecond)
@@ -254,7 +254,7 @@ func TestSetAndResetConfig(t *testing.T) {
 	waitResult(t, a, "rc1")
 	cfg, _ = LoadConfig(a.Paths.ConfigFile)
 	want := protocol.DefaultAgentConfig()
-	want.HubURL = "http://hub.test"
+	want.HubURL = "https://hub.test"
 	if cfg.AgentConfig != want {
 		t.Fatalf("reset: %+v", cfg)
 	}

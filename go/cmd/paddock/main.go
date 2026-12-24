@@ -329,6 +329,9 @@ func hubKeyFingerprint(dbPath string) (string, error) {
 // or a certificate authority (--hub-ca system, or a PEM file that is copied
 // next to the agent's state so it can't go missing or be swapped).
 func applyHubTrust(cfg *agent.Config, paths agent.Paths, hub, fp, ca string) error {
+	if err := agent.CheckHubURL(hub); err != nil {
+		return fmt.Errorf("--hub: %w", err)
+	}
 	if fp != "" && ca != "" {
 		return errors.New("use --hub-fingerprint (pin the hub's key) or --hub-ca (trust a certificate authority), not both")
 	}
@@ -365,7 +368,7 @@ func agentEnroll(ctx context.Context, args []string) error {
 	var hub, token, tokenFile, keys, hubFP, hubCA, proxy string
 	paths, err := agentFlags("enroll", args, func(fs *flag.FlagSet) {
 		fs.StringVar(&proxy, "proxy", "", "reach the hub and releases through this proxy (http://host:port or socks5://host:port), e.g. Tailscale's userspace proxy in a container; saved in agent.json")
-		fs.StringVar(&hub, "hub", "", "hub URL, e.g. http://mini-01.local:8080")
+		fs.StringVar(&hub, "hub", "", "hub URL, e.g. https://mini-01.local:8080 (http:// only for a hub on this machine)")
 		tokenFlags(fs, &token, &tokenFile)
 		fs.StringVar(&keys, "admin-keys", "", "comma-separated admin key ids to trust (from the admin app); empty = trust the hub's current keys")
 		fs.StringVar(&hubFP, "hub-fingerprint", "", "hub TLS key fingerprint to pin (from the admin app or `paddock hub fingerprint`)")

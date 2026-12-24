@@ -113,7 +113,7 @@ func daemonPlistXML() []byte {
 // once it is enrolled. Running it again with a newer binary updates the agent.
 func daemonInstall(args []string) error {
 	fs := flag.NewFlagSet("agent service install", flag.ContinueOnError)
-	hub := fs.String("hub", "", "hub URL to enroll with")
+	hub := fs.String("hub", "", "hub URL to enroll with, e.g. https://mini-01.local:8080 (http:// only for a hub on this machine)")
 	var token, tokenFile string
 	tokenFlags(fs, &token, &tokenFile)
 	hubFP := fs.String("hub-fingerprint", "", "hub TLS key fingerprint to pin")
@@ -129,6 +129,11 @@ func daemonInstall(args []string) error {
 	}
 	if (*hub == "") != (token == "") {
 		return errors.New("--hub and the token go together")
+	}
+	if *hub != "" {
+		if err := agent.CheckHubURL(*hub); err != nil {
+			return fmt.Errorf("--hub: %w", err) // before installing anything
+		}
 	}
 	if err := needRoot(); err != nil {
 		return err

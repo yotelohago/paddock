@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yotelohago/paddock/go/internal/agent"
 	"github.com/yotelohago/paddock/go/internal/hub/config"
 	"github.com/yotelohago/paddock/go/internal/tlspin"
 )
@@ -42,6 +43,9 @@ func mcpBridge(ctx context.Context, args []string) error {
 	}
 	if *hub == "" || token == "" {
 		return errors.New("paddock mcp needs --hub and a token (--token-file, PADDOCK_MCP_TOKEN or PADDOCK_MCP_TOKEN_FILE)")
+	}
+	if err := agent.CheckHubURL(*hub); err != nil {
+		return fmt.Errorf("--hub: %w", err) // the token mustn't cross the network in clear
 	}
 	if !strings.HasPrefix(token, "mt_") {
 		return errors.New("that isn't an MCP token (mt_…); create one in the app: Settings → hub → LLM Access")

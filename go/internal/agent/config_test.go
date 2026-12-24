@@ -13,9 +13,9 @@ func TestConfigDefaultsAndValidation(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "agent.json")
 	// Older config files without the new field still load with the default.
-	os.WriteFile(path, []byte(`{"hubURL":"http://hub:8080","heartbeatIntervalSec":15,"inventoryIntervalSec":21600,"bufferMaxHours":24,"bufferMaxMB":10}`), 0o644)
+	os.WriteFile(path, []byte(`{"hubURL":"https://hub:8080","heartbeatIntervalSec":15,"inventoryIntervalSec":21600,"bufferMaxHours":24,"bufferMaxMB":10}`), 0o644)
 	c, err := LoadConfig(path)
-	if err != nil || c.ReconnectMaxSec != 60 || c.HubURL != "http://hub:8080" {
+	if err != nil || c.ReconnectMaxSec != 60 || c.HubURL != "https://hub:8080" {
 		t.Fatalf("%+v %v", c, err)
 	}
 	c.ReconnectMaxSec = 30
@@ -94,5 +94,28 @@ func TestProxyConfig(t *testing.T) {
 	json.Unmarshal(b, &m)
 	if m["proxy"] != c.Proxy {
 		t.Errorf("file: %s", b)
+	}
+}
+
+// The agent token never crosses the network in clear: https, or http only
+// to this machine.
+func TestCheckHubURL(t *testing.T) {
+	for _, ok := range []string{"https://hub.example:8080", "https://192.0.2.10:8080/", "https://paddock-hub.tailnet.ts.net",
+		"http://127.0.0.1:8080", "http://localhost:8080", "http://[::1]:8080", "HTTPS://hub.example"} {
+		if err := CheckHubURL(ok); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"http://mini-01.local:8080", "http://192.0.2.10:8080", "http://hub.example", "http://127.0.0.1.example.com",
+		"ws://hub.example", "hub.example:8080", "https://", "https://alex:pw@hub.example", "https://hub.example/?x=1", "ftp://hub.example"} {
+		if err := CheckHubURL(bad); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "agent.json")
+	os.WriteFile(path, []byte(`{"hubURL":"http://hub.example:8080"}`), 0o600)
+	if _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), "https://") {
+		t.Fatalf("an http:// hub in agent.json: %v", err)
 	}
 }
