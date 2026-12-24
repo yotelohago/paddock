@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"hash/fnv"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -61,7 +62,11 @@ type Handler struct {
 
 	mu       sync.Mutex
 	sessions map[string]*session // machineID -> current session
-	active   sync.WaitGroup      // running connection handlers
+	// conn orders one machine's session swaps with their connectedAt /
+	// disconnectedAt writes (striped by machine id), so the database work
+	// and closing a replaced socket never hold mu.
+	conn   [64]sync.Mutex
+	active sync.WaitGroup // running connection handlers
 }
 
 // Wait blocks until every agent connection handler has finished (used on shutdown,
@@ -134,6 +139,13 @@ func (h *Handler) Broadcast(typ string, payload any) int {
 	return n
 }
 
+// connLock is the machine's stripe of h.conn.
+func (h *Handler) connLock(machineID string) *sync.Mutex {
+	f := fnv.New32a()
+	f.Write([]byte(machineID))
+	return &h.conn[f.Sum32()%uint32(len(h.conn))]
+}
+
 // Connected reports whether a machine has an open session.
 func (h *Handler) Connected(machineID string) bool {
 	h.mu.Lock()
@@ -187,21 +199,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	// Session registration and the connectedAt/disconnectedAt writes happen under
-	// h.mu, so a reconnect racing with the old socket's cleanup (e.g. on wake) can
-	// never leave disconnectedAt >= connectedAt for a live session.
+	// the machine's conn lock, so a reconnect racing with the old socket's cleanup
+	// (e.g. on wake) can never leave disconnectedAt >= connectedAt for a live
+	// session. h.mu is held only to swap the map entry: a stuck socket (its
+	// close handshake waits up to 5 s) or a slow write never stalls the others.
+	ml := h.connLock(machineID)
+	ml.Lock()
 	h.mu.Lock()
 	if h.sessions == nil {
 		h.sessions = map[string]*session{}
 	}
+	old := h.sessions[machineID]
+	h.sessions[machineID] = s
+	h.mu.Unlock()
 	flagged := false
-	if old := h.sessions[machineID]; old != nil {
+	if old != nil {
 		now := h.Clock.Now()
 		if h.Dups != nil && now.Sub(time.Unix(0, old.lastMsg.Load())) < dupAliveWithin {
 			flagged = h.Dups.Replaced(machineID, old.remote, r.RemoteAddr, now)
 		}
-		old.conn.Close(websocket.StatusGoingAway, protocol.CloseReasonReplaced)
+		go old.conn.Close(websocket.StatusGoingAway, protocol.CloseReasonReplaced)
 	}
-	h.sessions[machineID] = s
 	_, err = h.Store.UpdateMachine(ctx, machineID, func(m *store.Machine) error {
 		now := h.Clock.Now()
 		// Times are stored with millisecond precision: keep connectedAt strictly
@@ -213,9 +231,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		delete(h.sessions, machineID)
+		h.mu.Lock()
+		if h.sessions[machineID] == s {
+			delete(h.sessions, machineID)
+		}
+		h.mu.Unlock()
 	}
-	h.mu.Unlock()
+	ml.Unlock()
 	if err != nil {
 		slog.Error("agent connect", "machine", machineID, "err", err)
 		conn.Close(websocket.StatusInternalError, "")
@@ -255,10 +277,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	bg := context.WithoutCancel(ctx)
 
 	// Only the current session may mark the machine disconnected.
+	ml.Lock()
 	h.mu.Lock()
 	current := h.sessions[machineID] == s
 	if current {
 		delete(h.sessions, machineID)
+	}
+	h.mu.Unlock()
+	if current {
 		now := h.Clock.Now()
 		if _, err := h.Store.UpdateMachine(bg, machineID, func(m *store.Machine) error {
 			m.DisconnectedAt = &now
@@ -267,7 +293,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			slog.Error("agent disconnect", "machine", machineID, "err", err)
 		}
 	}
-	h.mu.Unlock()
+	ml.Unlock()
 	if current && !hubStopping {
 		// Re-evaluate once the reconnect grace period has passed (the sweeper would too).
 		grace := h.Engine.CurrentConfig().DisconnectGrace
