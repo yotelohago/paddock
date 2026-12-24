@@ -88,6 +88,8 @@ type Server struct {
 	Backup func(ctx context.Context, w io.Writer, h backup.Header, passphrase string) error
 	// MCP serves LLM access at /mcp (nil: PADDOCK_MCP is off).
 	MCP http.Handler
+	// BodyReadTimeout: how long a request body may take (0: a minute).
+	BodyReadTimeout time.Duration
 
 	// Failed POST /pair attempts: per source (an IPv4 address, an IPv6 /64)
 	// and per live pairing code (pairCodeFails: wrong guesses while it was
@@ -159,7 +161,31 @@ func (s *Server) Routes() http.Handler {
 	s.adminDeviceRoutes(mux)
 	// Owners only, and signed by the owner's own key (see backup.go).
 	mux.Handle("POST /api/v1/hub/backup", s.admin(protocol.ScopeManageAccess, s.postBackup))
-	return logRequests(mux)
+	return logRequests(s.bodyDeadline(mux))
+}
+
+// defaultBodyReadTimeout bounds how long a request body may take to arrive
+// (the largest, a vault save, is 8 MB). Headers have ReadHeaderTimeout.
+const defaultBodyReadTimeout = time.Minute
+
+// bodyDeadline gives a request with a body BodyReadTimeout to send all of
+// it, so a client trickling a body can't hold a connection (and a handler)
+// forever. Requests without a body, WebSocket upgrades among them, are left
+// alone: the deadline would outlive the request on a hijacked socket. Once
+// the body has been read to its end, net/http clears the deadline itself
+// (its check for the client going away), so a long response isn't cut off;
+// what a handler leaves unread is discarded within the deadline.
+func (s *Server) bodyDeadline(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength != 0 && r.Body != nil && r.Body != http.NoBody {
+			d := s.BodyReadTimeout
+			if d <= 0 {
+				d = defaultBodyReadTimeout
+			}
+			http.NewResponseController(w).SetReadDeadline(time.Now().Add(d))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // admin requires an admin token with scope (SPEC §34.2; "" = any admin

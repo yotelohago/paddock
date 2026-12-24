@@ -140,7 +140,9 @@ func Run(ctx context.Context, cfg config.Config) error {
 
 	// Request contexts derive from ctx so shutdown also ends hijacked WebSockets,
 	// which http.Server.Shutdown does not close.
-	httpSrv := &http.Server{Addr: cfg.Listen, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second,
+	// Request bodies have their own deadline (api.Server.BodyReadTimeout);
+	// IdleTimeout drops idle keep-alive connections (not WebSockets).
+	httpSrv := &http.Server{Addr: cfg.Listen, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	fingerprint := ""
 	if cfg.TLS && cfg.TLSCert != "" {
@@ -245,7 +247,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 	}
 	// Its own http.Server and a copy of the TLS config: sharing one config
 	// between two listeners lets net/http's HTTP/2 setup on one break the other.
-	tsSrv := &http.Server{Handler: httpSrv.Handler, ReadHeaderTimeout: httpSrv.ReadHeaderTimeout, BaseContext: httpSrv.BaseContext}
+	tsSrv := &http.Server{Handler: httpSrv.Handler, ReadHeaderTimeout: httpSrv.ReadHeaderTimeout, IdleTimeout: httpSrv.IdleTimeout, BaseContext: httpSrv.BaseContext}
 	var tsTLS *tls.Config
 	if httpSrv.TLSConfig != nil {
 		tsTLS = httpSrv.TLSConfig.Clone()
@@ -287,6 +289,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 		if err != nil {
 			return fmt.Errorf("public mode: listen on %s: %w (Linux: grant CAP_NET_BIND_SERVICE for port 443)", cfg.PublicListen, err)
 		}
+		ln = public.LimitConns(ln, public.MaxConnsPerIP)
 		go func() {
 			if err := pubSrv.ServeTLS(ln, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				slog.Error("public listener stopped", "err", err)
