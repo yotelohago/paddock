@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import PaddockProtocol
 @testable import PaddockVault
 import XCTest
 
@@ -186,22 +187,15 @@ final class VaultTests: XCTestCase {
 
 final class WrapRequestTests: XCTestCase {
     func testSignedRequestGrantsAccess() throws {
-        let macA = P256.KeyAgreement.PrivateKey()
+        let macA = TestDevice("Mac A"), macB = TestDevice("Mac B", role: AdminRole.admin)
         var v = UnlockedVault.create()
-        try v.addDeviceWrap(recipient: macA.publicKey, keyId: "kA", deviceName: "Mac A")
+        try v.addOwnAccess(macA.request(v.document.vaultId))
         _ = try v.newRecoveryKey()
-        try v.put(VaultItem(kind: .password, meta: .init(label: "sudo"), secret: "pw"), by: "kA")
+        try v.put(VaultItem(kind: .password, meta: .init(label: "sudo"), secret: "pw"), by: macA.keyId)
+        let keySet = [macA.adminKey, macB.adminKey]
 
-        // Mac B: its signing key (approved on the hub) and a new agreement key.
-        let signB = P256.Signing.PrivateKey()
-        let agreeB = P256.KeyAgreement.PrivateKey()
-        let signPub = signB.publicKey.x963Representation
-        let keyIdB = SHA256.hash(data: signPub).prefix(16).map { String(format: "%02x", $0) }.joined()
-        let at = Date(timeIntervalSince1970: 1_800_000_000)
-        let ka = agreeB.publicKey.x963Representation.base64EncodedString()
-        let sig = try signB.signature(for: WrapRequest.message(vaultId: v.document.vaultId, keyId: keyIdB, agreementKey: ka, requestedAt: at))
-        let req = WrapRequest(keyId: keyIdB, deviceName: "Mac B", agreementKey: ka, signingKey: signPub.base64EncodedString(),
-                              signature: sig.derRepresentation.base64EncodedString(), requestedAt: at)
+        // Mac B (approved in the key set Mac A verified) asks.
+        let req = try macB.request(v.document.vaultId)
         var docOnHub = v.document
         docOnHub.addRequest(req)
         XCTAssertEqual(docOnHub.openRequests.count, 1)
@@ -212,12 +206,17 @@ final class WrapRequestTests: XCTestCase {
         // A hub swapping in its own agreement key breaks the signature.
         var forged = req
         forged.agreementKey = P256.KeyAgreement.PrivateKey().publicKey.x963Representation.base64EncodedString()
-        XCTAssertThrowsError(try v.grant(forged, approvedSigningKey: req.signingKey))
-        // A request signed by a key that isn't the approved one is refused.
-        XCTAssertThrowsError(try v.grant(req, approvedSigningKey: P256.Signing.PrivateKey().publicKey.x963Representation.base64EncodedString()))
-        try v.grant(req, approvedSigningKey: req.signingKey)
+        XCTAssertThrowsError(try v.grant(forged, keySet: keySet, by: macA.keyId))
+        // A request from a key that isn't in the verified key set is refused.
+        XCTAssertThrowsError(try v.grant(TestDevice("hub's").request(v.document.vaultId), keySet: keySet, by: macA.keyId))
+        // Both devices show the same code for it.
+        XCTAssertEqual(req.accessCode(vaultId: v.document.vaultId),
+                       VaultAccessCode.of(vaultId: v.document.vaultId, signingKey: macB.signingX963.base64EncodedString(),
+                                          agreementKey: macB.agreement.publicKey.x963Representation.base64EncodedString()))
+        try v.grant(req, keySet: keySet, by: macA.keyId)
         XCTAssertTrue(v.document.openRequests.isEmpty)
-        let b = try UnlockedVault.unlock(v.document, keyId: keyIdB) { try agreeB.sharedSecretFromKeyAgreement(with: $0) }
+        XCTAssertTrue(v.isListed(keyId: macB.keyId))
+        let b = try macB.open(v.document)
         XCTAssertEqual(try b.revealSecret(id: b.items()[0].id), "pw")
     }
 

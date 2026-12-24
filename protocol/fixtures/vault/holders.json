@@ -1,0 +1,92 @@
+{
+  "_comment": "The vault's device list (docs/vault.md, 'The device list'). Test vectors only. vaultKey is the test vault key (32 bytes, base64). Each entry's sealed.box is AES-256-GCM (nonce || ciphertext || tag, base64) of plaintext under vaultKey with nonce and the additional data aad: 'paddock.vault.holder.v1|<vaultId>|<keyId>|<revision>|g<keyGeneration>|active' (or '|removed'); sealing plaintext with nonce must give the same box. An active entry's plaintext is JSON (keys sorted, '/' unescaped) of the device's own access request: keyId, deviceName, signingKey, agreementKey (X9.63, base64), requestedAt (Unix seconds), signature (its admin key over requestMessage, as in vault access requests); a removal's plaintext is empty. sig: the writer (updatedBy) signs signedBytes, the lines 'paddock.vault.holder.v1', vaultId, keyGeneration, keyId, revision, updatedAt as Unix milliseconds, updatedBy, removed (1|0), hex SHA-256 of the sealed.box string, joined by \\n (ECDSA P-256/SHA-256, DER, base64). Writer key: signing/batch.json (private scalar 6a1f3c0de0f1c2b3a4958677869a0b1c2d3e4f5061728394a5b6c7d8e9f00112, test only). wraps: whether a Secure Enclave wrap with that keyId and recipient is listed by these entries.",
+  "entries": [
+    {
+      "_comment": "Alex's Mac, listed by itself (it created the vault): the payload is its own signed request",
+      "aad": "paddock.vault.holder.v1|5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f|417f2c30990867ca1839e5b6ae927999|2|g1|active",
+      "holder": {
+        "keyId": "417f2c30990867ca1839e5b6ae927999",
+        "revision": 2,
+        "sealed": {
+          "box": "oaKjpKWmp6ipqqusXc3mCIYwWwLrEMY7MbvuSUDVZXw+AH/dtdZtJCVzKp1Q6+W/0zUviuJHktiIJD7C5lTI5AAxhJBvyQpBgFIeZpFICT1C7gdjn539Fq7DMvqGcGqcRpcd0FjhmcWIrTF/eu1Ofr8YBVHoxC05f7KPG84CQQYbXUzmBY4H7SXGtnEe58enSQp+enZzKh9CQKmsZ8ibOYNck3mWTdCXbnF9gKlz6pgI6yqCZ5OFmHpz2MJcnlTggzKElLGhCSJB2PwxAcp0ihQ9TY4mxr3pJh3MfBetLBQm8jPHMI1Og45LdzyMTtfyGumoofvQQ69XwRrr0wpewVkPHa6j17IYVlQLx6XAbLTho0bYtuCXdgTUqEsfJnFpe+Uhpo2ODKoafeoCtWGdMHKT7J8PQdXQ7aAfP6x9KVHyE4nOWH7euJcb5D/s4dRW6uXD+zEu2mM81at3R09viBa1XjwXw803iY5NH3Kj4IdJuXcVKas/reglUhKO121BqXKvE4CF46lN9DeoaY8ONQzX1YXAhLIGe/Hwi8UxdPv+9ApF1i9Z1ouBiK7K0JRr21QCX3AICv5HGlk0"
+        },
+        "sig": "MEUCIBdbnkpx5tBTrZLFHbwGCR8lxd6GYlManiDn7a9yNv/5AiEA942oN5YGGxijrd7wdE8LtXVB8XxArIvYryxrryX2aqM=",
+        "updatedAt": "2026-12-23T10:00:00Z",
+        "updatedBy": "417f2c30990867ca1839e5b6ae927999"
+      },
+      "nonce": "oaKjpKWmp6ipqqus",
+      "plaintext": "{\"agreementKey\":\"BOSIE+ZWIZtAkMKCoCD0Dge04e/WCj3RdJKhZnxXWO5bdg+bmxyEC09PY6tAQ8BTfKKbNRLDLlDlb15OjULQ0x4=\",\"deviceName\":\"Alex's Mac\",\"keyId\":\"417f2c30990867ca1839e5b6ae927999\",\"requestedAt\":1797757200,\"signature\":\"MEYCIQCBYP88sAgus/eDeArfXPqhgc9mpYWqs0D873sIYt7ZjAIhAKpgAb8Rz9C9elpEc3TNcoFHyr+UH0svvVHtugSeQvj+\",\"signingKey\":\"BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=\"}",
+      "requestMessage": "paddock.vault.request.v1|5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f|417f2c30990867ca1839e5b6ae927999|BOSIE+ZWIZtAkMKCoCD0Dge04e/WCj3RdJKhZnxXWO5bdg+bmxyEC09PY6tAQ8BTfKKbNRLDLlDlb15OjULQ0x4=|1797757200",
+      "signedBytes": "paddock.vault.holder.v1\n5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f\n1\n417f2c30990867ca1839e5b6ae927999\n2\n1798020000000\n417f2c30990867ca1839e5b6ae927999\n0\n3960e6c1d850e7d957ce3ada2c1499ee6974394ad5f2238f60712d5e9a065a4c"
+    },
+    {
+      "_comment": "Alex's iPhone, allowed by Alex's Mac: the payload is the iPhone's request, signed by the iPhone; sig is the Mac's",
+      "aad": "paddock.vault.holder.v1|5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f|f910a1a5d3f655e65094e1d1281bf262|1|g1|active",
+      "holder": {
+        "keyId": "f910a1a5d3f655e65094e1d1281bf262",
+        "revision": 1,
+        "sealed": {
+          "box": "sbKztLW2t7i5uru8GISFT4/xQ4roqL/mCh26wruGjJAbD2NINHkIdPEXlr5Ahz04GBUncIQwU16HVven8AVAVgBRtb0ayYJaWUI13nIz28EvO3EfyXj+N7bxmR3Wk7DyQmMYzBWkyJcevojakru3oarISSMHn5kkZZwB5r72cqi0m8VCMESgijLqFeVEqp2u6ZJpAHHgPDJIGChovg8rqxT9H+skBIfEWZ29H5fJG6PMRQMDI77FmN+mib0XV/60PZ/Usbw3Mvpd3x1c6nFL+/vQ02/OZJhH0E6IQqXe8pZwoBR7DGmsw4SAd5iJymUDdy/03Ii2vGRjJd7Nl9fJfMZoXwuxfYw7pZwoKktEkQGXj/G0wKMFujNCjXkwVvpUcTRiJY710466QNWVX6uVKecnt1ILdYytBDgLTbfhiTVSyFyWaCJJhtfw9LT8eTcQxq/roYeY2NoXefKgWU42648uBbfQV0qrZqx9QwA8fVCxVgfFXnJYgZ8fu64A5sQntWa7PUm7W0cw1sdoBIM8cyb2NXAw0OhzXG0Ii0jDP0/esOoK/og+GbVpIQ4rQP1qIDfuOiOZipYhpuibXVo5"
+        },
+        "sig": "MEUCIQD2X+NZ1eA+C3mPbssbmW/YJnK4EZQouaI1VNcYj3zmjgIgLD48oS5jtzXI0bS8RcxS4XAoNNvd412bGxpOuQ+yR0s=",
+        "updatedAt": "2026-12-23T10:00:00.25Z",
+        "updatedBy": "417f2c30990867ca1839e5b6ae927999"
+      },
+      "nonce": "sbKztLW2t7i5uru8",
+      "plaintext": "{\"agreementKey\":\"BNTpW8VCXcCLCozFM7iEhLSui0c5S12r+5Ut3QxwtkxN8HXnrvZEL/Ff3nh6AdrgziPvysOIqwYVrwi2ixkAelo=\",\"deviceName\":\"Alex's iPhone\",\"keyId\":\"f910a1a5d3f655e65094e1d1281bf262\",\"requestedAt\":1798019970,\"signature\":\"MEQCICBwU5ZH+f2CcLLdsNdxLba1wNTHqSOUAdZfxJfuU0svAiBP+clJ2h3+1C9l9TLM6hlmKqT7Lwb1axfzAy0As1gubw==\",\"signingKey\":\"BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=\"}",
+      "requestMessage": "paddock.vault.request.v1|5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f|f910a1a5d3f655e65094e1d1281bf262|BNTpW8VCXcCLCozFM7iEhLSui0c5S12r+5Ut3QxwtkxN8HXnrvZEL/Ff3nh6AdrgziPvysOIqwYVrwi2ixkAelo=|1798019970",
+      "signedBytes": "paddock.vault.holder.v1\n5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f\n1\nf910a1a5d3f655e65094e1d1281bf262\n1\n1798020000250\n417f2c30990867ca1839e5b6ae927999\n0\n5e897da7f2184d1f9d15fce72b8400e64c1b28afb31c5ef5c6e356ba12751431"
+    },
+    {
+      "_comment": "Alex's old iPad, removed by Alex's Mac: the sealed plaintext is empty",
+      "aad": "paddock.vault.holder.v1|5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f|9c8b7a6f5e4d3c2b1a09f8e7d6c5b4a3|3|g1|removed",
+      "holder": {
+        "keyId": "9c8b7a6f5e4d3c2b1a09f8e7d6c5b4a3",
+        "removed": true,
+        "revision": 3,
+        "sealed": {
+          "box": "wcLDxMXGx8jJysvMAgSR2w6UUHv2UkCG3hGVHw=="
+        },
+        "sig": "MEUCIE4+ry1XTkFd60KvqmcdSmTtNB5XF9DTJTth3emo4f2fAiEAxkKiO0hXVaAWroZ2JaTjktVZzd9DHh68Z2vU6z03Lqk=",
+        "updatedAt": "2026-12-23T10:01:00Z",
+        "updatedBy": "417f2c30990867ca1839e5b6ae927999"
+      },
+      "nonce": "wcLDxMXGx8jJysvM",
+      "plaintext": "",
+      "signedBytes": "paddock.vault.holder.v1\n5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f\n1\n9c8b7a6f5e4d3c2b1a09f8e7d6c5b4a3\n3\n1798020060000\n417f2c30990867ca1839e5b6ae927999\n1\n0b11a18fa1fcc763c7bee506b70f268f6a1ed48310f74f0b4f33aeee167d1863"
+    }
+  ],
+  "keyGeneration": 1,
+  "vaultId": "5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f",
+  "vaultKey": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "wraps": [
+    {
+      "_comment": "to the key in its entry: listed",
+      "keyId": "f910a1a5d3f655e65094e1d1281bf262",
+      "listed": true,
+      "recipient": "BNTpW8VCXcCLCozFM7iEhLSui0c5S12r+5Ut3QxwtkxN8HXnrvZEL/Ff3nh6AdrgziPvysOIqwYVrwi2ixkAelo="
+    },
+    {
+      "_comment": "same key id, another key (a swapped recipient): not listed",
+      "keyId": "f910a1a5d3f655e65094e1d1281bf262",
+      "listed": false,
+      "recipient": "BA0ZMQb2Cba7ngtWwISzarUl+jTNP/rQqzLvCI1EKFuE/TGMKwUiPYHKYwqNGeeOunWWGcE8Nd5hf1YYpd4L0Fo="
+    },
+    {
+      "_comment": "a removed device: not listed",
+      "keyId": "9c8b7a6f5e4d3c2b1a09f8e7d6c5b4a3",
+      "listed": false,
+      "recipient": "BA0ZMQb2Cba7ngtWwISzarUl+jTNP/rQqzLvCI1EKFuE/TGMKwUiPYHKYwqNGeeOunWWGcE8Nd5hf1YYpd4L0Fo="
+    },
+    {
+      "_comment": "no entry (a wrap from before the device list, or added by the hub): not listed",
+      "keyId": "00112233445566778899aabbccddeeff",
+      "listed": false,
+      "recipient": "BA0ZMQb2Cba7ngtWwISzarUl+jTNP/rQqzLvCI1EKFuE/TGMKwUiPYHKYwqNGeeOunWWGcE8Nd5hf1YYpd4L0Fo="
+    }
+  ],
+  "writer": {
+    "keyId": "417f2c30990867ca1839e5b6ae927999",
+    "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo="
+  }
+}

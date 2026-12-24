@@ -1,6 +1,7 @@
 import CommonCrypto
 import CryptoKit
 import Foundation
+import PaddockProtocol
 
 // Paddock vault (SPEC §17): connection details, SSH keys and passwords,
 // encrypted on the admin Mac. The hub (and backups, and export files) only
@@ -16,6 +17,9 @@ import Foundation
 //   asks for Touch ID again to reveal or copy it).
 // - Every ciphertext is bound (AES-GCM additional data) to the vault id, item
 //   id, part and revision, so a hub can't swap or roll back items unnoticed.
+// - The device list (`holders`, Holders.swift) says, under the vault key,
+//   which devices have access and to which key: wraps it doesn't list are
+//   never merged in or re-wrapped to.
 
 public enum VaultError: Error, Equatable, LocalizedError {
     case wrongKey
@@ -25,6 +29,9 @@ public enum VaultError: Error, Equatable, LocalizedError {
     /// The vault key was changed (on another device) since this copy was opened:
     /// lock and open it again.
     case keyChanged
+    /// An access change this device won't make: the device isn't in the
+    /// verified key set, its role doesn't allow it, its request isn't signed…
+    case notAllowed(String)
 
     public var errorDescription: String? {
         switch self {
@@ -33,6 +40,7 @@ public enum VaultError: Error, Equatable, LocalizedError {
         case .badRecoveryKey: "That isn't a valid recovery key (13 groups of 4 characters)."
         case .malformed(let s): "The vault is damaged: \(s)"
         case .keyChanged: "The vault key was changed on another device: open the vault again."
+        case .notAllowed(let s): s
         }
     }
 }
@@ -53,6 +61,9 @@ public struct VaultDocument: Codable, Sendable, Equatable {
     /// wrap and item is bound to it, and copies of different generations
     /// never merge: a device still holding an older key can't write.
     public var keyGeneration: Int?
+    /// The devices with access, authenticated under the vault key (absent in
+    /// vaults written before it; see Holders.swift and docs/vault.md).
+    public var holders: [VaultHolder]?
 
     public var generation: Int { keyGeneration ?? 0 }
 
@@ -220,26 +231,100 @@ public struct UnlockedVault: Sendable {
     }
 
     /// Merges another copy of the same vault (e.g. the hub's newer version):
-    /// per item, the higher revision wins; on a tie, the later write.
+    /// per item, the higher revision wins; on a tie, the later write. Device
+    /// list entries that don't open are refused, and wraps the device list
+    /// doesn't vouch for aren't taken (`mergeReport`).
     public mutating func merge(_ other: VaultDocument) throws {
+        try mergeReport(other, writers: nil)
+    }
+
+    /// The changes from `other` this merge refused or ignored.
+    public struct MergeReport: Sendable, Equatable {
+        /// Item ids kept as they were here: the change wasn't written by a
+        /// device whose role may write.
+        public var refusedItems: [String] = []
+        /// Device key ids whose device-list change was refused (see Holders.swift).
+        public var refusedHolders: [String] = []
+        /// Key ids of Secure Enclave wraps not taken: the device list doesn't
+        /// list them with that key, or lists the device as removed.
+        public var ignoredWraps: [String] = []
+        public var refused: [String] { refusedItems + refusedHolders }
+    }
+
+    /// `merge`, reporting what it refused. `writers` (from the verified key
+    /// set): changes must also be signed by a writer; nil checks only what
+    /// the vault key proves.
+    @discardableResult
+    public mutating func mergeReport(_ other: VaultDocument, writers: VaultWriters?) throws -> MergeReport {
         guard other.vaultId == document.vaultId else { throw VaultError.malformed("a different vault") }
         guard other.generation == document.generation else { throw VaultError.keyChanged }
-        var byId = Dictionary(uniqueKeysWithValues: document.items.map { ($0.id, $0) })
+        var report = MergeReport()
+        let vaultId = document.vaultId, generation = document.generation
+
+        var byId = Self.newest(document.items, id: \.id)
         for r in other.items {
             if let mine = byId[r.id], (mine.revision, mine.updatedAt) >= (r.revision, r.updatedAt) { continue }
+            guard writers?.accepts(r, vaultId: vaultId, generation: generation) ?? true else {
+                report.refusedItems.append(r.id)
+                continue
+            }
             byId[r.id] = r
         }
         document.items = byId.values.sorted { $0.id < $1.id }
+
+        var holders = Self.newest(document.holders ?? [], id: \.keyId)
+        for h in other.holders ?? [] {
+            if let mine = holders[h.keyId], (mine.revision, mine.updatedAt) >= (h.revision, h.updatedAt) { continue }
+            guard holderState(of: h).isAuthentic,
+                  writers?.acceptsHolder(h, current: holders[h.keyId], vaultId: vaultId, generation: generation) ?? true else {
+                report.refusedHolders.append(h.keyId)
+                continue
+            }
+            holders[h.keyId] = h
+        }
+        if !holders.isEmpty { document.holders = holders.values.sorted { $0.keyId < $1.keyId } }
+
+        // Once there is a device list, a Secure Enclave wrap is taken only
+        // when the list has the device, with this wrap's key, and this copy's
+        // wrap isn't to that key already. A wrap of a device with no entry
+        // (added by an app from before the list) is taken only for a device
+        // this copy has no wrap for, and only while every key in the set is
+        // an owner (as unsigned records): it is never re-wrapped to on a key
+        // change either way.
+        let listed = !(document.holders ?? []).isEmpty
+        let legacy = writers?.acceptsUnsigned ?? true
         for w in other.wraps where !document.wraps.contains(w) {
+            if listed, w.kind == .secureEnclave {
+                let k = w.keyId ?? ""
+                let mine = document.wraps.first { $0.kind == .secureEnclave && $0.keyId == k }
+                switch holderState(k) {
+                case .active(_, let p) where Self.sameKey(w.recipient, p.agreementKey) && !Self.sameKey(mine?.recipient, p.agreementKey): break
+                case .none where legacy && mine == nil: break
+                default:
+                    report.ignoredWraps.append(k)
+                    continue
+                }
+            }
             // Keep one wrap per Secure Enclave key (and one recovery/passphrase).
             document.wraps.removeAll { $0.kind == w.kind && $0.keyId == w.keyId }
             document.wraps.append(w)
+        }
+        if listed {
+            // A removal in the device list takes the wrap away here too.
+            let removed = Set(document.wraps.compactMap(\.keyId).filter { holderState($0).isRemoved })
+            document.wraps.removeAll { $0.kind == .secureEnclave && removed.contains($0.keyId ?? "") }
         }
         for r in other.requests ?? [] where !(document.requests ?? []).contains(r) {
             document.addRequest(r)
         }
         document.requests = document.openRequests.isEmpty ? nil : document.openRequests
         document.updatedAt = max(document.updatedAt, other.updatedAt)
+        return report
+    }
+
+    /// One entry per id (a hub can send duplicates): the newest revision.
+    static func newest<T: VersionedEntry>(_ list: [T], id: KeyPath<T, String>) -> [String: T] {
+        Dictionary(list.map { ($0[keyPath: id], $0) }) { a, b in (a.revision, a.updatedAt) >= (b.revision, b.updatedAt) ? a : b }
     }
 
     /// Restores from an export of the same vault (opened with its recovery
@@ -301,12 +386,25 @@ public struct UnlockedVault: Sendable {
     }
 
     /// Changes the vault key (e.g. after removing a lost device): a new key,
-    /// every item and tombstone re-sealed with it at a higher revision, the
-    /// new key wrapped to every remaining device (their public keys are in
-    /// their wraps) and to `newRecoveryKey`. The passphrase wrap is dropped
-    /// (set it again with `setPassphrase`). Open requests are kept. Copies of
-    /// the previous generation no longer open or merge.
-    public mutating func changeKey(newRecoveryKey rk: RecoveryKey, by keyId: String, now: Date = .now) throws {
+    /// every item and tombstone re-sealed with it at a higher revision, and
+    /// the new key wrapped to `newRecoveryKey` and to the devices that keep
+    /// access: only those `changeKeyPlan(keySet:)` lists as kept, from the
+    /// agreement keys in their own signed requests (never a wrap's
+    /// `recipient`). Every other device must ask for access again. `keySet`
+    /// is the key set this device verified (KeySetVerifier), never the hub's
+    /// device list; `keyId` must be a writer in it and a listed device. The
+    /// passphrase wrap is dropped (set it again with `setPassphrase`), open
+    /// requests are kept, and copies of the previous generation no longer
+    /// open or merge. Sign the result (`signRecords`) before saving.
+    @discardableResult
+    public mutating func changeKey(newRecoveryKey rk: RecoveryKey, by keyId: String, keySet: [AdminKey], now: Date = .now) throws -> VaultKeyChange {
+        guard VaultWriters(keySet: keySet).writers[keyId] != nil else {
+            throw VaultError.notAllowed("This device's role can't change the vault key.")
+        }
+        let plan = changeKeyPlan(keySet: keySet)
+        guard plan.kept.contains(where: { $0.keyId == keyId }) else {
+            throw VaultError.notAllowed("This device isn't in the vault's device list yet: save the vault once, then change the key.")
+        }
         let now = VaultRecord.wholeMilliseconds(now)
         var next = UnlockedVault(document: VaultDocument(vaultId: document.vaultId, updatedAt: now), key: SymmetricKey(size: .bits256))
         next.document.keyGeneration = document.generation + 1
@@ -324,13 +422,15 @@ public struct UnlockedVault: Sendable {
                 meta: try meta.map { try next.seal($0, item: r.id, part: "meta", revision: revision) },
                 secret: try secret.map { try next.seal($0, item: r.id, part: "secret", revision: revision) }))
         }
-        for w in document.wraps where w.kind == .secureEnclave {
-            guard let k = w.keyId, let r = w.recipient.flatMap({ Data(base64Encoded: $0) }) else { continue }
-            try next.addDeviceWrap(recipient: P256.KeyAgreement.PublicKey(x963Representation: r), keyId: k, deviceName: w.deviceName ?? "")
+        for d in plan.kept {
+            guard case .active(let h, let p) = holderState(d.keyId), let recipient = p.agreementPublicKey else { continue }
+            try next.writeHolder(keyId: d.keyId, payload: p, revision: h.revision + 1, by: keyId, now: now)
+            try next.addDeviceWrap(recipient: recipient, keyId: d.keyId, deviceName: p.deviceName)
         }
         try next.setRecoveryKey(rk)
         next.document.updatedAt = now
         self = next
+        return plan
     }
 
     /// Sets (or, with nil, removes) the optional recovery passphrase.
@@ -378,16 +478,16 @@ public struct UnlockedVault: Sendable {
 
     // MARK: item crypto
 
-    private func aad(_ item: String, _ part: String, _ revision: Int) -> Data {
+    func aad(_ item: String, _ part: String, _ revision: Int) -> Data {
         let g = document.generation
         return Data(("paddock.vault.item.v1|\(document.vaultId)|\(item)|\(part)|\(revision)" + (g > 0 ? "|g\(g)" : "")).utf8)
     }
 
-    private func seal(_ plain: Data, item: String, part: String, revision: Int) throws -> Sealed {
+    func seal(_ plain: Data, item: String, part: String, revision: Int) throws -> Sealed {
         try Wrapping.seal(plain, with: key, aad: aad(item, part, revision))
     }
 
-    private func open(_ s: Sealed, item: String, part: String, revision: Int) throws -> Data {
+    func open(_ s: Sealed, item: String, part: String, revision: Int) throws -> Data {
         do { return try Wrapping.open(s, with: key, aad: aad(item, part, revision)) } catch {
             throw VaultError.malformed("item \(item) doesn't decrypt (tampered or corrupted)")
         }
@@ -483,8 +583,9 @@ public enum Wrapping {
         return SymmetricKey(data: out)
     }
 
-    static func seal(_ plain: Data, with key: SymmetricKey, aad: Data) throws -> Sealed {
-        let box = try AES.GCM.seal(plain, using: key, authenticating: aad)
+    /// `nonce` only for fixtures: a random one otherwise.
+    static func seal(_ plain: Data, with key: SymmetricKey, aad: Data, nonce: AES.GCM.Nonce? = nil) throws -> Sealed {
+        let box = try AES.GCM.seal(plain, using: key, nonce: nonce ?? AES.GCM.Nonce(), authenticating: aad)
         guard let combined = box.combined else { throw VaultError.malformed("seal") }
         return Sealed(box: combined.base64EncodedString())
     }
@@ -505,4 +606,19 @@ extension JSONEncoder {
         e.outputFormatting = [.sortedKeys]
         return e
     }
+
+    /// Sorted keys, "/" not escaped: what the device list seals.
+    static var canonical: JSONEncoder {
+        let e = JSONEncoder()
+        e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return e
+    }
 }
+
+/// Something merged per id by revision, then time.
+protocol VersionedEntry {
+    var revision: Int { get }
+    var updatedAt: Date { get }
+}
+
+extension VaultRecord: VersionedEntry {}

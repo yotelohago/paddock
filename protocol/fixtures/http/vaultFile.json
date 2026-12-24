@@ -34,6 +34,18 @@
           "box": "ZXhhbXBsZSByZWNvdmVyeSB3cmFw"
         }
       }
+    ],
+    "holders": [
+      {
+        "keyId": "417f2c30990867ca1839e5b6ae927999",
+        "revision": 1,
+        "updatedAt": "2026-12-21T10:00:00Z",
+        "updatedBy": "417f2c30990867ca1839e5b6ae927999",
+        "sealed": {
+          "box": "ZXhhbXBsZSBkZXZpY2UgbGlzdCBlbnRyeQ=="
+        },
+        "sig": "ZXhhbXBsZSBzaWduYXR1cmU="
+      }
     ]
   }
 }

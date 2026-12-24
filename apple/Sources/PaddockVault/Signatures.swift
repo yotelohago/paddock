@@ -16,8 +16,10 @@ import PaddockProtocol
 // The boxes are already bound to vault, item, part, revision and generation
 // by their AES-GCM additional data; the signature binds them to the writer.
 //
-// Wraps and access requests are not signed: anyone holding the vault key
-// can give it away, so a wrap signature wouldn't protect anything.
+// Device-list entries (Holders.swift) are signed the same way, with their
+// own type line. Wraps and access requests are not signed: anyone holding
+// the vault key can give it away, so a wrap signature wouldn't protect
+// anything; the device list says which wraps count.
 
 extension VaultRecord {
     public static let signatureType = "paddock.vault.record.v1"
@@ -62,6 +64,7 @@ public enum VaultSignatureStatus: Sendable, Equatable {
 /// Who may write the vault, from a verified admin key set (SPEC §34.2).
 public struct VaultWriters: Sendable {
     let writers: [String: Data] // keyId -> X9.63 public key, roles with vault write
+    let readers: Set<String> // roles with vault read
     let known: [String: Data]
     /// Unsigned records are accepted only while every key in the set is an
     /// owner (a set from before roles: every device could write anyway, and
@@ -70,13 +73,14 @@ public struct VaultWriters: Sendable {
     public let acceptsUnsigned: Bool
 
     public init(keySet keys: [AdminKey]) {
-        var w: [String: Data] = [:], k: [String: Data] = [:]
+        var w: [String: Data] = [:], k: [String: Data] = [:], r = Set<String>()
         for key in keys {
             guard let pk = Data(base64Encoded: key.publicKey) else { continue }
             k[key.keyId] = pk
             if RoleRights.of(key.role).vaultWrite { w[key.keyId] = pk }
+            if RoleRights.of(key.role).vaultRead { r.insert(key.keyId) }
         }
-        writers = w; known = k
+        writers = w; known = k; readers = r
         acceptsUnsigned = keys.allSatisfy { AdminRole.effective($0.role) == AdminRole.owner }
     }
 
@@ -95,6 +99,19 @@ public struct VaultWriters: Sendable {
         case .invalid, .notAWriter: false
         }
     }
+
+    /// Whether a device-list change made elsewhere may be applied: signed by
+    /// a writer, or by the device itself about itself (giving its access up,
+    /// or listing itself with a role that reads the vault, unless another
+    /// device wrote its current entry: a removal or grant by someone else is
+    /// changed only by a writer). Unsigned entries never count.
+    func acceptsHolder(_ h: VaultHolder, current: VaultHolder?, vaultId: String, generation: Int) -> Bool {
+        guard let pk = known[h.updatedBy], h.hasValidSignature(vaultId: vaultId, generation: generation, publicKeyX963: pk) else { return false }
+        if writers[h.updatedBy] != nil { return true }
+        guard h.updatedBy == h.keyId else { return false }
+        if h.removed == true { return true }
+        return readers.contains(h.keyId) && (current == nil || current?.updatedBy == h.keyId)
+    }
 }
 
 extension UnlockedVault {
@@ -104,40 +121,40 @@ extension UnlockedVault {
         document.items.filter { $0.updatedBy == keyId && $0.sig == nil }.map(\.id)
     }
 
-    /// Signs every record this device wrote and hasn't signed yet, with one
-    /// presence check (`signAll` is AdminSigner.signAll). Call before saving.
+    /// Ids of device-list entries written by `keyId` that aren't signed yet.
+    public func unsignedHolders(by keyId: String) -> [String] {
+        (document.holders ?? []).filter { $0.updatedBy == keyId && $0.sig == nil }.map(\.keyId)
+    }
+
+    /// Signs every record and device-list entry this device wrote and hasn't
+    /// signed yet, with one presence check (`signAll` is AdminSigner.signAll).
+    /// Call before saving.
     public mutating func signRecords(by keyId: String, signAll: ([Data]) async throws -> [Data]) async throws {
+        let (vaultId, generation) = (document.vaultId, document.generation)
         let idx = document.items.indices.filter { document.items[$0].updatedBy == keyId && document.items[$0].sig == nil }
-        guard !idx.isEmpty else { return }
-        let bytes = idx.map { document.items[$0].signedBytes(vaultId: document.vaultId, generation: document.generation) }
+        let hdx = (document.holders ?? []).indices.filter { document.holders![$0].updatedBy == keyId && document.holders![$0].sig == nil }
+        guard !idx.isEmpty || !hdx.isEmpty else { return }
+        let bytes = idx.map { document.items[$0].signedBytes(vaultId: vaultId, generation: generation) }
+            + hdx.map { document.holders![$0].signedBytes(vaultId: vaultId, generation: generation) }
         let sigs = try await signAll(bytes)
-        guard sigs.count == idx.count else { throw VaultError.malformed("signing returned \(sigs.count) signatures for \(idx.count) records") }
+        guard sigs.count == bytes.count else { throw VaultError.malformed("signing returned \(sigs.count) signatures for \(bytes.count) records") }
         for (i, s) in zip(idx, sigs) { document.items[i].sig = s.base64EncodedString() }
+        for (i, s) in zip(hdx, sigs.dropFirst(idx.count)) { document.holders![i].sig = s.base64EncodedString() }
     }
 
     /// Every record's signature status (for showing who wrote what, and
     /// records nobody allowed could have written).
     public func signatureStatus(writers: VaultWriters) -> [String: VaultSignatureStatus] {
-        Dictionary(uniqueKeysWithValues: document.items.map { ($0.id, writers.status(of: $0, vaultId: document.vaultId, generation: document.generation)) })
+        Self.newest(document.items, id: \.id).mapValues { writers.status(of: $0, vaultId: document.vaultId, generation: document.generation) }
     }
 
-    /// `merge`, applying only changes `writers` accepts: a record from
-    /// `other` that would replace (or add to) this copy needs a writer's
-    /// signature. Returns the ids of the changes refused (kept as they are here).
+    /// `merge`, applying only changes `writers` accepts: a record or device
+    /// entry from `other` that would replace (or add to) this copy needs a
+    /// writer's signature (see `mergeReport`). Returns the ids of the changes
+    /// refused (kept as they are here): item ids, and the key ids of refused
+    /// device-list entries.
     @discardableResult
     public mutating func merge(_ other: VaultDocument, writers: VaultWriters) throws -> [String] {
-        guard other.vaultId == document.vaultId else { throw VaultError.malformed("a different vault") }
-        guard other.generation == document.generation else { throw VaultError.keyChanged }
-        let mine = Dictionary(uniqueKeysWithValues: document.items.map { ($0.id, $0) })
-        var filtered = other
-        var refused: [String] = []
-        filtered.items = other.items.compactMap { r in
-            if let m = mine[r.id], (m.revision, m.updatedAt) >= (r.revision, r.updatedAt) { return r } // loses anyway
-            if writers.accepts(r, vaultId: other.vaultId, generation: other.generation) { return r }
-            refused.append(r.id)
-            return mine[r.id]
-        }
-        try merge(filtered)
-        return refused
+        try mergeReport(other, writers: writers).refused
     }
 }

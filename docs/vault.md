@@ -50,18 +50,90 @@ A device applies a record written elsewhere only if it is signed by a key
 whose role in the verified admin key set may write the vault
 ([roles](roles.md)); anything else is kept as it was and reported. Records
 without `sig` (written before roles) stay readable, and still merge while
-every key in the set is an owner (a set from before roles). Wraps and
-requests aren't signed: whoever holds the vault key can give it away.
+every key in the set is an owner (a set from before roles). Device-list
+entries are signed the same way (next section).
+Wraps and requests aren't signed: whoever holds the vault key can give it
+away, so the device list, not the wraps, says who has access.
 
-## More admin Macs
+## The device list
 
-A Mac without access adds a request to the document: its key-agreement
-public key, signed with its admin signing key. A Mac with the vault open
-checks the signature against that Mac's approved admin key and, after a
-person clicks Allow, wraps the vault key to it. Admin Macs removed from the
-hub lose their wrap on the next save. Removing a wrap doesn't change the
-vault key: a removed device may still have the key and copies of what it
-saw. For a lost or stolen device, change the key too.
+A Secure Enclave wrap says nothing trustworthy about who it is for: its
+`recipient`, `keyId` and `deviceName` are plaintext the hub can change, and a
+hub can add wraps of its own (with a device that still has the vault key,
+even working ones). So the document carries `holders`, the vault's own list
+of who has access and to which key:
+
+```json
+"holders": [
+  {
+    "keyId": "f910a1a5d3f655e65094e1d1281bf262",
+    "revision": 1,
+    "updatedAt": "2026-12-23T10:00:00.25Z",
+    "updatedBy": "417f2c30990867ca1839e5b6ae927999",
+    "sealed": { "box": "…" },
+    "sig": "…"
+  },
+  { "keyId": "9c8b…", "revision": 3, "removed": true, "sealed": { "box": "…" }, … }
+]
+```
+
+- `sealed` is AES-256-GCM under the vault key with the additional data
+  `paddock.vault.holder.v1|<vault id>|<key id>|<revision>|g<generation>|active`
+  (or `|removed`), so only a device holding the vault key can write an
+  entry, and an entry can't be moved to another device, revision,
+  generation or state. An active entry seals the device's own signed access
+  request as JSON (keys sorted): `keyId`, `deviceName`, `signingKey`,
+  `agreementKey` (X9.63, base64), `requestedAt` (Unix seconds) and
+  `signature`, its admin key over
+  `paddock.vault.request.v1|<vault id>|<key id>|<agreement key>|<requestedAt>`
+  (the request it made, below). Nobody but the device can bind a key to its
+  key id. A removal seals an empty plaintext and stays in the list, so no
+  merge brings the device's wrap back.
+- `sig` is the writer's (`updatedBy`) admin signature over these lines
+  joined by `\n`: `paddock.vault.holder.v1`, the vault id, the key
+  generation, the key id, the revision, `updatedAt` in Unix milliseconds,
+  `updatedBy`, `1` or `0` for removed, and the hex SHA-256 of the box string.
+- Entries merge per key id like items: the higher revision wins. A device
+  applies an entry written elsewhere only if it opens, its request verifies
+  and, with a verified key set, it is signed by a writer, or by the device
+  itself about itself: giving its access up, or listing itself with a role
+  that reads the vault, but never over an entry another device wrote (a
+  removal or a grant is changed only by a writer).
+- A Secure Enclave wrap counts only when the list has the device, active,
+  with the wrap's `recipient` as its agreement key. Once a vault has a list,
+  merges take only such wraps: never one the list doesn't have with that
+  key, never one of a removed device (a removal also takes the wrap away).
+  A wrap of a device with no entry at all (from an app before the list) is
+  still taken for a device this copy has no wrap for, while every key in
+  the verified set is an owner; it is never re-wrapped to.
+- Names shown for devices with access come from the list
+  (`accessList(keySet:)`), with what the vault proves about each one:
+  verified, unlisted, wrong key, removed, no wrap, not in the key set, or a
+  role that can't read.
+
+Test vectors: `protocol/fixtures/vault/holders.json`.
+
+## More devices
+
+A device without access adds a request to the document: its key-agreement
+public key, signed with its admin signing key. A device with the vault open
+allows it only if the request verifies and its signing key is the one the
+admin key set this device verified itself has for that key id (never the
+hub's device list), with a role that reads the vault; the allowing device
+must be a writer. Both devices show the request's **access code** and the
+person checks they match before clicking Allow: SHA-256 over
+`"paddock.vault.access.v1\n" + vault id + "\n"` + the signing public key
+(65-byte X9.63) + the agreement public key (65-byte X9.63), the first 8
+bytes as 16 uppercase hex characters in four groups (`7F3A-91C2-04BE-D6E5`;
+`protocol/fixtures/vault/access-codes.json`). The device asking shows the
+code of its own keys, the one allowing shows the code of the request it is
+about to grant. Allowing wraps the vault key to the requested key and lists
+the device with its request.
+
+Remove Access deletes the device's wrap and request and makes its entry a
+removal. Removing access doesn't change the vault key: a removed device may
+still have the key and copies of what it saw. For a lost or stolen device,
+change the key too.
 
 ## Changing the vault key
 
@@ -69,9 +141,17 @@ saw. For a lost or stolen device, change the key too.
 
 - makes a new random vault key and re-seals every item and tombstone with
   it, one revision higher;
-- wraps it to every remaining device (their public keys are in their wraps)
-  and to a new recovery key, which the user saves again. The passphrase wrap
-  is dropped, and the user can set it again;
+- wraps it to a new recovery key, which the user saves again, and to the
+  devices that keep access: those the device list has, active, whose wrap is
+  still to the key in their entry, and whose signing key is in the admin key
+  set the device changing the key verified, with a role that reads the
+  vault. It wraps to the agreement key in each device's own request, never
+  to a wrap's `recipient`, and lists them again in the new generation. Every
+  other device (removed from the hub, a role without vault read, a wrap the
+  list doesn't have or to another key) must ask for access again; the app
+  shows who keeps access before the key changes. The device changing the
+  key must be a writer and listed itself. The passphrase wrap is dropped,
+  and the user can set it again;
 - increments `keyGeneration`.
 
 From generation 1 on, the wrap additional data ends in `|g<generation>`, and
@@ -87,6 +167,24 @@ Both are AES-256-GCM with a random nonce and the additional data
 the hub can't swap parts between items, or roll an item back to an older
 revision, without the Mac noticing.
 
+## Vaults from before the device list
+
+Older documents have no `holders` and open as before; nothing has to be
+converted at once:
+
+- a device that opens a vault it isn't listed in lists itself on its next
+  save, from its own signed request for its own agreement key
+  (`addOwnAccess`; it knows that key is its own, it opened its wrap with
+  it). The vault's creator and a device that opened the vault with the
+  recovery key do the same. Devices that can only read the vault save
+  through the hub only their own access changes, which don't include the
+  device list yet: they are listed when a writer allows them;
+- until a device is listed, its wrap still opens the vault for it, but a
+  key change drops it and it asks for access again;
+- apps from before it leave `holders` out of what they save (newer apps
+  keep their own copy of the list through merges), and the wraps they add
+  aren't listed. Update every app.
+
 ## Storage and sync
 
 The hub keeps the document as an opaque blob with a revision
@@ -99,9 +197,10 @@ are kept as tombstones) and saves again.
 A paired device that has no wrap in the stored vault (it was never allowed,
 or its access was removed) gets the document with `items` empty and
 `"restricted": true` (header `X-Paddock-Vault-Access: none`). Fields the hub
-doesn't know are left out too. It still sees the vault id, the key
-generation, the wraps and the requests: enough to ask for access, or to open
-the vault with the recovery key on a new device. Its saves can only add or
+doesn't know (`holders` included) are left out too. It still sees the vault
+id, the key generation, the wraps and the requests: enough to ask for
+access, or to open the vault with the recovery key on a new device (it then
+lists itself, see above). Its saves can only add or
 replace its own access request and add its own `secureEnclave` wrap. The hub
 applies those to the stored document and ignores the rest of the device's
 copy. It may also withdraw its own pending request (for example when it

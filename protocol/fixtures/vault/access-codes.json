@@ -1,0 +1,35 @@
+{
+  "_comment": "Vault access codes (docs/vault.md, 'More devices'): both devices show it before a request is allowed. SHA-256 over 'paddock.vault.access.v1\\n' + vaultId + '\\n' + the admin signing public key (65-byte X9.63) + the vault agreement public key (65-byte X9.63); the first 8 bytes as 16 uppercase hex characters, shown in four groups. Keys that aren't base64 of a 65-byte P-256 point have no code ('').",
+  "cases": [
+    {
+      "agreementKey": "BNTpW8VCXcCLCozFM7iEhLSui0c5S12r+5Ut3QxwtkxN8HXnrvZEL/Ff3nh6AdrgziPvysOIqwYVrwi2ixkAelo=",
+      "code": "5E561E1B48DF54F8",
+      "display": "5E56-1E1B-48DF-54F8",
+      "signingKey": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=",
+      "vaultId": "5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f"
+    },
+    {
+      "agreementKey": "BOSIE+ZWIZtAkMKCoCD0Dge04e/WCj3RdJKhZnxXWO5bdg+bmxyEC09PY6tAQ8BTfKKbNRLDLlDlb15OjULQ0x4=",
+      "code": "9631F53952A8D984",
+      "display": "9631-F539-52A8-D984",
+      "signingKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+      "vaultId": "5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f"
+    },
+    {
+      "agreementKey": "BNTpW8VCXcCLCozFM7iEhLSui0c5S12r+5Ut3QxwtkxN8HXnrvZEL/Ff3nh6AdrgziPvysOIqwYVrwi2ixkAelo=",
+      "code": "70A6CD68E76A2B12",
+      "display": "70A6-CD68-E76A-2B12",
+      "signingKey": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs=",
+      "vaultId": "0b9c4a8e-1f2d-4e3c-9a7b-6c5d4e3f2a1b"
+    },
+    {
+      "_comment": "not a 65-byte point: no code",
+      "agreementKey": "BNTpW8VCXcCLCozFM7iEhLSui0c5S12r+5Ut3QxwtkxN8HXnrvZEL/Ff3nh6AdrgziPvysOIqwYVrwi2ixkAelo=",
+      "code": "",
+      "display": "",
+      "signingKey": "AAAA",
+      "vaultId": "5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f"
+    }
+  ],
+  "type": "paddock.vault.access.v1"
+}

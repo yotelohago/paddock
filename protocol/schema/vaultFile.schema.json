@@ -49,6 +49,53 @@
         "keyGeneration": {
           "type": "integer",
           "minimum": 0
+        },
+        "holders": {
+          "type": "array",
+          "description": "the device list (docs/vault.md): who has access and to which key, each entry sealed under the vault key and signed by its writer; absent in vaults from before it. Left out of a restricted document",
+          "items": {
+            "type": "object",
+            "required": [
+              "keyId",
+              "revision",
+              "updatedAt",
+              "updatedBy",
+              "sealed"
+            ],
+            "properties": {
+              "keyId": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedBy": {
+                "type": "string"
+              },
+              "removed": {
+                "type": "boolean"
+              },
+              "sealed": {
+                "type": "object",
+                "required": [
+                  "box"
+                ],
+                "properties": {
+                  "box": {
+                    "type": "string"
+                  }
+                }
+              },
+              "sig": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },
