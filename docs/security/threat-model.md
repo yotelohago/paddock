@@ -63,6 +63,18 @@ and SHA-256, and the agent refuses anything else, older versions included
 - **Trust on first use when `--admin-keys` is omitted**: the agent then
   trusts the keys the hub reports at enrollment. The app's Add Machine
   command always includes `--admin-keys`; scripts should too.
+- **What a hub can ask for without a signature.** The watch list (which
+  services, files and ports to report), process lists and container
+  overviews aren't signed: they only read. A hub you don't control can
+  therefore learn whether any path it names exists on a machine and how old
+  it is (the agent checks paths as root), list processes with their command
+  lines, and
+  probe local ports. The agent bounds this work: one heartbeat at a time,
+  at most one a second however many watches arrive; a few process or
+  container answers at once (the rest are dropped); each file check within
+  3 s, never two at once for one path; and no lookups below `/net`,
+  `/Network` or another automount point, so a path can't make the machine
+  mount a share.
 - **Command history and the audit log are kept until you set a retention**
   (hub Settings → History); the defaults keep everything.
 - **The admin's Secure Enclave key is per Mac**: losing every approved admin

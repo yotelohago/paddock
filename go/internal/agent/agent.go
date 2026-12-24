@@ -85,6 +85,8 @@ type Agent struct {
 
 	// containers: Docker and Podman engines (nil: unavailable, e.g. tests).
 	containers *containers.Manager
+	// liveWork bounds the unsigned live requests answered at once.
+	liveWork liveWorkers
 
 	replay *replayCache
 	run    *runner
@@ -132,6 +134,7 @@ func New(cfg Config, paths Paths, p platform.Platform, log *slog.Logger) (*Agent
 		runCtx:      context.Background(),
 		traffic:     trafficWatch{kick: make(chan struct{}, 1)},
 		live:        liveMode{kick: make(chan struct{}, 1)},
+		liveWork:    newLiveWorkers(),
 		trafficSrc:  platformTraffic{},
 		readMetrics: platform.ReadMetrics,
 		readProcs:   platform.Processes,
@@ -196,6 +199,15 @@ func (a *Agent) sampleLoop(ctx context.Context) {
 				continue // the interval changed: wait again from the last heartbeat
 			case <-a.hbNow:
 				t.Stop()
+				// However often one is asked for (a watch, No Sleep), at
+				// most one heartbeat per minHeartbeatGap.
+				if gap := minHeartbeatGap - time.Since(last); gap > 0 {
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(gap):
+					}
+				}
 			case <-t.C:
 			}
 			break
@@ -205,6 +217,9 @@ func (a *Agent) sampleLoop(ctx context.Context) {
 		}
 	}
 }
+
+// minHeartbeatGap: the least time between two heartbeats asked for early.
+const minHeartbeatGap = time.Second
 
 func (a *Agent) recordHeartbeat(ctx context.Context) {
 	s, err := a.Platform.Sample(ctx)

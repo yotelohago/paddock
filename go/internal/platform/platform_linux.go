@@ -470,3 +470,13 @@ func ownerOf(path string) string {
 	}
 	return u.Username
 }
+
+// AutomountPoints lists autofs mount points: looking anything up below one
+// mounts a filesystem (possibly a remote one) on demand.
+func AutomountPoints() []string {
+	b, err := os.ReadFile("/proc/self/mounts")
+	if err != nil {
+		return nil
+	}
+	return ParseProcMountsAutofs(b)
+}

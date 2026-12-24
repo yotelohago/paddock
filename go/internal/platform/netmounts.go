@@ -118,3 +118,16 @@ func ProbeMounts(ms []protocol.NetworkMount, size func(path string) (total, free
 	}
 	wg.Wait()
 }
+
+// ParseProcMountsAutofs lists the autofs mount points in /proc/mounts
+// (the automounter's maps and systemd automount units).
+func ParseProcMountsAutofs(b []byte) []string {
+	var out []string
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 3 && f[2] == "autofs" {
+			out = append(out, unescapeMount(f[1]))
+		}
+	}
+	return out
+}

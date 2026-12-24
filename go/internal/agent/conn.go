@@ -178,6 +178,48 @@ func (a *Agent) runSession(ctx context.Context) error {
 	}
 }
 
+// applyWatch takes the hub's (unsigned) watch list. The heartbeat that
+// reports it comes from the one sampling loop, asked once however many
+// watches arrive: a hub sending them in a loop can't pile up heartbeats.
+func (a *Agent) applyWatch(w protocol.Watch) {
+	a.services.set(w.Services)
+	a.services.setChecks(w.Files, w.Ports)
+	if a.publicIP.set(w.PublicIP) {
+		signal(a.invReq) // add or drop the public IP now
+	}
+	signal(a.hbNow) // report the new list now, not at the next tick
+}
+
+// workers runs at most cap(slots) answers of one kind at a time; a request
+// that arrives while they're all busy is dropped (the app asks again).
+// Process lists and container overviews are asked for unsigned, so a hub
+// can't make the agent run any number of them at once.
+type workers struct{ slots chan struct{} }
+
+func newWorkers(n int) workers { return workers{slots: make(chan struct{}, n)} }
+
+func (w workers) try(f func()) bool {
+	select {
+	case w.slots <- struct{}{}:
+	default:
+		return false
+	}
+	go func() {
+		defer func() { <-w.slots }()
+		f()
+	}()
+	return true
+}
+
+// liveWorkers: the bounds per kind of unsigned live request.
+type liveWorkers struct{ processes, containers workers }
+
+const maxLiveAnswers = 2
+
+func newLiveWorkers() liveWorkers {
+	return liveWorkers{processes: newWorkers(maxLiveAnswers), containers: newWorkers(maxLiveAnswers)}
+}
+
 func (a *Agent) readLoop(ctx context.Context, s *session) error {
 	for {
 		_, data, err := s.conn.Read(ctx)
@@ -211,22 +253,17 @@ func (a *Agent) readLoop(ctx context.Context, s *session) error {
 		case protocol.TypeWatch:
 			var w protocol.Watch
 			if json.Unmarshal(env.Payload, &w) == nil {
-				a.services.set(w.Services)
-				a.services.setChecks(w.Files, w.Ports)
-				if a.publicIP.set(w.PublicIP) {
-					signal(a.invReq) // add or drop the public IP now
-				}
-				go a.recordHeartbeat(ctx) // report the new list now, not at the next tick
+				a.applyWatch(w)
 			}
 		case protocol.TypeProcessListRequest:
 			var r protocol.ProcessListRequest
 			if json.Unmarshal(env.Payload, &r) == nil {
-				go a.answerProcessList(r)
+				a.liveWork.processes.try(func() { a.answerProcessList(r) })
 			}
 		case protocol.TypeContainerRequest:
 			var r protocol.ContainerRequest
 			if json.Unmarshal(env.Payload, &r) == nil {
-				go a.answerContainers(r)
+				a.liveWork.containers.try(func() { a.answerContainers(r) })
 			}
 		case protocol.TypeLiveHeartbeat:
 			var l protocol.LiveHeartbeat

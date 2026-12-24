@@ -79,3 +79,14 @@ func TestRouteSourceIP(t *testing.T) {
 		t.Fatalf("got %v", ip)
 	}
 }
+
+func TestParseProcMountsAutofs(t *testing.T) {
+	in := "sysfs /sys sysfs rw 0 0\n" +
+		"systemd-1 /proc/sys/fs/binfmt_misc autofs rw,fd=29 0 0\n" +
+		"/etc/auto.misc /mnt/auto\\040share autofs rw 0 0\n" +
+		"192.0.2.10:/export /mnt/nfs nfs4 rw 0 0\n"
+	got := ParseProcMountsAutofs([]byte(in))
+	if len(got) != 2 || got[0] != "/proc/sys/fs/binfmt_misc" || got[1] != "/mnt/auto share" {
+		t.Fatalf("%q", got)
+	}
+}

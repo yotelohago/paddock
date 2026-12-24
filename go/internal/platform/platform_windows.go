@@ -490,3 +490,6 @@ func windowsSSHDir() string {
 	}
 	return filepath.Join(pd, "ssh")
 }
+
+// AutomountPoints: Windows has no autofs.
+func AutomountPoints() []string { return nil }

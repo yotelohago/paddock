@@ -351,3 +351,20 @@ func ownerOf(path string) string {
 	}
 	return u.Username
 }
+
+// AutomountPoints lists autofs mount points (/net, /home, /Network/Servers…):
+// looking anything up below one mounts a filesystem (possibly a remote one)
+// on demand.
+func AutomountPoints() []string {
+	all, err := mounts()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, st := range all {
+		if cStr(st.Fstypename[:]) == "autofs" {
+			out = append(out, cStr(st.Mntonname[:]))
+		}
+	}
+	return out
+}
