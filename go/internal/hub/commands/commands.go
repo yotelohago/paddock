@@ -200,7 +200,11 @@ func (s *Service) Create(ctx context.Context, req protocol.CommandsRequest) (pro
 	for i, c := range cmds {
 		if c.Status == protocol.CmdQueued && connected[c.MachineID] {
 			if s.Deliver(c.MachineID, protocol.TypeCommand, protocol.Command{CommandID: c.ID, Batch: req.Batch}) {
-				cmds[i], _ = s.Store.UpdateCommand(ctx, c.ID, func(x *store.Command) error { x.Status = protocol.CmdSent; return nil })
+				if u, err := s.Store.UpdateCommand(ctx, c.ID, sentIfQueued); err == nil {
+					cmds[i] = u
+				} else if u, err := s.Store.GetCommand(ctx, c.ID); err == nil {
+					cmds[i] = u
+				}
 				continue
 			}
 			if !req.QueueIfOffline { // disconnected in between
@@ -316,7 +320,7 @@ func (s *Service) DeliverQueued(ctx context.Context, machineID string) {
 		}
 		signed := protocol.Signed{Payload: b.Payload, KeyID: b.KeyID, Signature: b.Signature}
 		if s.Deliver(machineID, protocol.TypeCommand, protocol.Command{CommandID: c.ID, Batch: signed}) {
-			if c, err = s.Store.UpdateCommand(ctx, c.ID, func(x *store.Command) error { x.Status = protocol.CmdSent; return nil }); err == nil {
+			if c, err = s.Store.UpdateCommand(ctx, c.ID, sentIfQueued); err == nil {
 				s.publish(c)
 			}
 		}
@@ -372,13 +376,37 @@ func terminal(status string) bool {
 	return false
 }
 
+// agentFinal: the final statuses an agent may report in a result. Rejected
+// has its own message; queued, sent, running and expired are the hub's.
+func agentFinal(status string) bool {
+	switch status {
+	case protocol.CmdSucceeded, protocol.CmdFailed, protocol.CmdTimedOut, protocol.CmdCancelled:
+		return true
+	}
+	return false
+}
+
+// errUnchanged: an agent report that doesn't apply (the command finished
+// already, or it went back a step); nothing is written or published.
+var errUnchanged = errors.New("unchanged")
+
+// sentIfQueued marks a delivered command sent, unless the agent already
+// accepted or finished it in between.
+func sentIfQueued(x *store.Command) error {
+	if x.Status != protocol.CmdQueued {
+		return errUnchanged
+	}
+	x.Status = protocol.CmdSent
+	return nil
+}
+
 func (s *Service) Accepted(ctx context.Context, machineID string, p protocol.CommandAccepted) {
 	if _, ok := s.owned(ctx, machineID, p.CommandID); !ok {
 		return
 	}
 	c, err := s.Store.UpdateCommand(ctx, p.CommandID, func(c *store.Command) error {
-		if terminal(c.Status) {
-			return nil
+		if c.Status != protocol.CmdQueued && c.Status != protocol.CmdSent {
+			return errUnchanged // running already, or finished
 		}
 		started := p.StartedAt.UTC()
 		c.Status, c.AcceptedAt = protocol.CmdRunning, &started
@@ -400,6 +428,9 @@ func (s *Service) Rejected(ctx context.Context, machineID string, p protocol.Com
 	}
 	slog.Warn("agent rejected command", "machine", machineID, "command", p.CommandID, "reason", msg)
 	c, err := s.Store.UpdateCommand(ctx, p.CommandID, func(c *store.Command) error {
+		if terminal(c.Status) {
+			return errUnchanged
+		}
 		c.Status, c.Error, c.FinishedAt = protocol.CmdRejected, &msg, &now
 		return nil
 	})
@@ -426,13 +457,23 @@ func (s *Service) Result(ctx context.Context, machineID string, p protocol.Comma
 	if _, ok := s.owned(ctx, machineID, p.CommandID); !ok {
 		return
 	}
+	if !agentFinal(p.Status) {
+		slog.Warn("agent reported an unknown command status", "machine", machineID, "command", p.CommandID)
+		return
+	}
 	now := s.Clock.Now()
 	c, err := s.Store.UpdateCommand(ctx, p.CommandID, func(c *store.Command) error {
+		if terminal(c.Status) {
+			return errUnchanged // a result is final: the first one stands
+		}
 		c.Status, c.ExitCode, c.Error, c.FinishedAt = p.Status, p.ExitCode, p.Error, &now
 		d := p.DurationMs
 		c.DurationMs, c.StdoutTruncated, c.StderrTruncated = &d, p.StdoutTruncated, p.StderrTruncated
 		return nil
 	})
+	if errors.Is(err, errUnchanged) {
+		return
+	}
 	if err != nil {
 		slog.Error("command result", "err", err)
 		return
