@@ -25,6 +25,9 @@ func TestTokenFileACLWindows(t *testing.T) {
 	me := tu.User.Sid.String()
 	path := filepath.Join(t.TempDir(), "token.txt")
 	os.WriteFile(path, []byte("et_abc.DEF-123\n"), 0o600)
+	// Owned by this user, as when the admin app writes the file: an elevated
+	// process's new files may be owned by Administrators instead, and then
+	// this user's own entry is someone else's.
 	set := func(sddl string) {
 		sd, err := windows.SecurityDescriptorFromString(sddl)
 		if err != nil {
@@ -32,7 +35,8 @@ func TestTokenFileACLWindows(t *testing.T) {
 		}
 		dacl, _, _ := sd.DACL()
 		if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
-			windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil); err != nil {
+			windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+			tu.User.Sid, nil, dacl, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
