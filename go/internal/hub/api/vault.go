@@ -268,15 +268,16 @@ func hasVaultAccess(doc []byte, keyID string) bool {
 }
 
 // restrictedVaultDocument: what a device without access gets, enough to
-// ask for access or open with the recovery key (wraps, requests), never
-// the items. An allowlist: fields a newer app adds stay out too.
+// ask for access or open with the recovery key (wraps, requests, and the
+// device list, holders, so a restored device keeps it), never the items.
+// An allowlist: fields a newer app adds stay out too.
 func restrictedVaultDocument(doc []byte) ([]byte, error) {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(doc, &m); err != nil {
 		return nil, err
 	}
 	out := map[string]json.RawMessage{"items": json.RawMessage("[]")}
-	for _, k := range []string{"format", "vaultId", "wraps", "requests", "updatedAt", "keyGeneration"} {
+	for _, k := range []string{"format", "vaultId", "wraps", "requests", "holders", "updatedAt", "keyGeneration"} {
 		if v, ok := m[k]; ok {
 			out[k] = v
 		}
@@ -288,7 +289,8 @@ const maxOwnAccessEntry = 16 << 10
 
 // applyOwnAccessChanges takes the stored document and applies only the
 // caller's own access request and its own Secure Enclave wrap from the body
-// it sent; every other field stays as stored. false: the body has neither.
+// it sent, and with that wrap its own device-list entry (applyOwnHolder);
+// every other field stays as stored. false: the body has neither.
 func applyOwnAccessChanges(stored, body []byte, keyID string, mayAddWrap bool) ([]byte, bool, error) {
 	var cur map[string]json.RawMessage
 	if err := json.Unmarshal(stored, &cur); err != nil {
@@ -349,11 +351,104 @@ func applyOwnAccessChanges(stored, body []byte, keyID string, mayAddWrap bool) (
 		if err := list("wraps", myWrap); err != nil {
 			return nil, false, err
 		}
+		if _, err := applyOwnHolder(cur, body, keyID, nil); err != nil {
+			return nil, false, err
+		}
 	}
 	if myRequest != nil {
 		if err := list("requests", myRequest); err != nil {
 			return nil, false, err
 		}
+	}
+	b, err := json.Marshal(cur)
+	return b, err == nil, err
+}
+
+// holderEntry is what the hub reads of a device-list entry (holders): the
+// rest (sealed under the vault key, signed) is opaque to it and never logged.
+type holderEntry struct {
+	KeyID    string `json:"keyId"`
+	Revision int    `json:"revision"`
+	Removed  bool   `json:"removed"`
+}
+
+// applyOwnHolder puts the caller's own device-list entry from body into cur
+// (the stored document) when the stored list has none for it or the sent
+// one has a higher revision; every other entry stays as stored. removed:
+// nil takes either kind, else only an entry with that removed flag.
+// Clients check the entry (it opens with the vault key, who signed it);
+// the hub only keeps a device from listing anyone but itself.
+func applyOwnHolder(cur map[string]json.RawMessage, body []byte, keyID string, removed *bool) (bool, error) {
+	var sent struct {
+		Holders []json.RawMessage `json:"holders"`
+	}
+	if json.Unmarshal(body, &sent) != nil {
+		return false, nil
+	}
+	var mine json.RawMessage
+	var e holderEntry
+	for _, raw := range sent.Holders {
+		var x holderEntry
+		if len(raw) <= maxOwnAccessEntry && json.Unmarshal(raw, &x) == nil && x.KeyID == keyID && x.Revision >= 1 &&
+			(removed == nil || x.Removed == *removed) {
+			mine, e = raw, x
+			break
+		}
+	}
+	if mine == nil {
+		return false, nil
+	}
+	var stored []json.RawMessage
+	if raw, ok := cur["holders"]; ok && string(raw) != "null" {
+		if err := json.Unmarshal(raw, &stored); err != nil {
+			return false, err
+		}
+	}
+	kept := make([]json.RawMessage, 0, len(stored)+1)
+	for _, raw := range stored {
+		var x holderEntry
+		if json.Unmarshal(raw, &x) == nil && x.KeyID == keyID {
+			if x.Revision >= e.Revision {
+				return false, nil // the stored one is as new or newer
+			}
+			continue
+		}
+		kept = append(kept, raw)
+	}
+	b, err := json.Marshal(append(kept, mine))
+	if err != nil {
+		return false, err
+	}
+	cur["holders"] = b
+	return true, nil
+}
+
+// listOwnHolder: a device with access whose role can't write lists itself
+// (or records its own removal) in the device list. The body still has its
+// own Secure Enclave wrap and a newer entry of its own; what is written is
+// the stored document with that entry. false: the body isn't such a change.
+func listOwnHolder(stored, body []byte, keyID string) ([]byte, bool, error) {
+	var cur map[string]json.RawMessage
+	if err := json.Unmarshal(stored, &cur); err != nil {
+		return nil, false, err
+	}
+	var sent struct {
+		Wraps []struct {
+			Kind  string `json:"kind"`
+			KeyID string `json:"keyId"`
+		} `json:"wraps"`
+	}
+	if json.Unmarshal(body, &sent) != nil || !slices.ContainsFunc(sent.Wraps, func(w struct {
+		Kind  string `json:"kind"`
+		KeyID string `json:"keyId"`
+	}) bool {
+		return w.Kind == "secureEnclave" && w.KeyID == keyID
+	}) {
+		return nil, false, nil
+	}
+	ok, err := applyOwnHolder(cur, body, keyID, nil)
+	if err != nil || !ok {
+		return nil, false, err
 	}
 	b, err := json.Marshal(cur)
 	return b, err == nil, err
@@ -500,8 +595,10 @@ func withdrawOwnRequest(stored, body []byte, keyID string) ([]byte, bool, error)
 // removeOwnWrap: a device gives up its own vault access (it leaves the hub,
 // or its role no longer reads the vault). The stored document has the
 // caller's Secure Enclave wrap and the body doesn't; what is written is the
-// stored document minus that wrap (and the caller's request, if any).
-// Nothing else of the body is applied. false: the body isn't such a change.
+// stored document minus that wrap (and the caller's request, if any), with
+// the caller's own removal entry in the device list if the body has a newer
+// one. Nothing else of the body is applied. false: the body isn't such a
+// change.
 func removeOwnWrap(stored, body []byte, keyID string) ([]byte, bool, error) {
 	var cur map[string]json.RawMessage
 	if err := json.Unmarshal(stored, &cur); err != nil {
@@ -551,8 +648,42 @@ func removeOwnWrap(stored, body []byte, keyID string) ([]byte, bool, error) {
 	if _, err := drop("requests", false); err != nil {
 		return nil, false, err
 	}
+	removed := true
+	if _, err := applyOwnHolder(cur, body, keyID, &removed); err != nil {
+		return nil, false, err
+	}
 	b, err := json.Marshal(cur)
 	return b, err == nil, err
+}
+
+// keyGeneration reads a document's key generation (absent: 0).
+func keyGeneration(doc []byte) int {
+	var d struct {
+		KeyGeneration int `json:"keyGeneration"`
+	}
+	json.Unmarshal(doc, &d)
+	return d.KeyGeneration
+}
+
+// keepStoredHolders: a full save from an app from before the device list
+// has no holders. In the same key generation the stored list still holds
+// (its entries are sealed for that generation): it is kept, so an old
+// app's save doesn't drop it. After a key change it's left out (the old
+// entries no longer open). The document is otherwise unchanged.
+func keepStoredHolders(stored, body []byte) ([]byte, error) {
+	var cur, next map[string]json.RawMessage
+	if json.Unmarshal(stored, &cur) != nil || json.Unmarshal(body, &next) != nil {
+		return body, nil
+	}
+	if h, ok := next["holders"]; ok && string(h) != "null" {
+		return body, nil
+	}
+	h, ok := cur["holders"]
+	if !ok || string(h) == "null" || keyGeneration(stored) != keyGeneration(body) {
+		return body, nil
+	}
+	next["holders"] = h
+	return json.Marshal(next)
 }
 
 // removedKeys carries the list of removed devices forward: a save that
@@ -652,11 +783,17 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "this device's role can't write the vault")
 		return
 	}
-	withdrawn, left := "", "" // the key id whose request was withdrawn / who removed its own wrap
+	withdrawn, left, listed := "", "", "" // the key id whose request was withdrawn / who removed its own wrap / who listed itself
 	if cur.Revision > 0 {
 		var old vaultShape
 		if json.Unmarshal(cur.Document, &old) == nil && old.VaultID != shape.VaultID {
 			writeError(w, http.StatusConflict, "this hub already has a different vault")
+			return
+		}
+		// Never back to a key from before a key change: devices that had
+		// the old key (a lost one included) could read what is saved next.
+		if have, sent := keyGeneration(cur.Document), keyGeneration(body); sent < have {
+			writeError(w, http.StatusConflict, fmt.Sprintf("this copy of the vault is from before a key change (key generation %d, the hub has %d): fetch the vault, open it again and retry", sent, have))
 			return
 		}
 		// A device without access, or whose role can't write, can only ask
@@ -687,6 +824,11 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 					left = k
 				}
 			}
+			if err == nil && !ok && access {
+				if merged, ok, err = listOwnHolder(cur.Document, body, k); ok {
+					listed = k
+				}
+			}
 			if err != nil {
 				internalError(w, err)
 				return
@@ -703,6 +845,9 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 			}
 			body = merged
 			json.Unmarshal(body, &shape)
+		} else if body, err = keepStoredHolders(cur.Document, body); err != nil {
+			internalError(w, err)
+			return
 		}
 	}
 	next := vaultFileJSON{Revision: cur.Revision + 1, Document: body, RemovedKeys: removedKeys(cur, body), SavedAt: s.Clock.Now().UTC(), SavedBy: k}
@@ -717,6 +862,9 @@ func (s *Server) putVault(w http.ResponseWriter, r *http.Request) {
 	}
 	if left != "" {
 		action, summary = "vault.removeOwnAccess", fmt.Sprintf("device gave up its vault access (admin key %s, revision %d)", short(left), next.Revision)
+	}
+	if listed != "" {
+		action, summary = "vault.listOwnAccess", fmt.Sprintf("device updated its own device-list entry (admin key %s, revision %d)", short(listed), next.Revision)
 	}
 	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: action, Targets: []string{}, Summary: &summary})
 	s.vaultSaved(r, cur.Document, body, next.Revision)
@@ -835,6 +983,11 @@ func (s *Server) vaultRollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	old := h.Revisions[i]
+	// Like a save: never back to a key from before a key change.
+	if have, then := keyGeneration(cur.Document), keyGeneration(old.Document); then < have {
+		writeError(w, http.StatusConflict, fmt.Sprintf("revision %d is from before a key change (key generation %d, the vault is at %d): it can't be restored", old.Revision, then, have))
+		return
+	}
 	by, _ := principal(r).Device()
 	next := vaultFileJSON{Revision: cur.Revision + 1, Document: old.Document, RemovedKeys: removedKeys(cur, old.Document),
 		SavedAt: s.Clock.Now().UTC(), SavedBy: by}

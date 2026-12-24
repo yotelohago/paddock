@@ -178,7 +178,10 @@ From generation 1 on, the wrap additional data ends in `|g<generation>`, and
 so does the item additional data. A wrap or item copied from an older
 generation doesn't open. Copies of different generations never merge: an app
 that still has the old generation open gets a "key changed" error on its next
-save, locks, and opens the vault again (if it still can). An app with the new
+save, locks, and opens the vault again (if it still can). The hub refuses
+any save whose `keyGeneration` is lower than the stored one (`409`, "from
+before a key change"), an app from before this field included: it would
+bring the old key back to every device that had it. An app with the new
 generation open that is sent an older one gets a "rolled back" error instead,
 and doesn't reopen anything (see Rollback). Generation 0 keeps the original
 binding, so vaults written before this field existed open unchanged.
@@ -239,18 +242,22 @@ are kept as tombstones) and saves again.
 A paired device that has no wrap in the stored vault (it was never allowed,
 or its access was removed) gets the document with `items` empty and
 `"restricted": true` (header `X-Paddock-Vault-Access: none`). Fields the hub
-doesn't know (`holders` included) are left out too. It still sees the vault
-id, the key generation, the wraps and the requests: enough to ask for
-access, or to open the vault with the recovery key on a new device (it then
-lists itself, see above). Its saves can only add or
+doesn't know are left out too. It still sees the vault id, the key
+generation, the wraps, the requests and the device list (`holders`, sealed
+entries it can't read): enough to ask for access, or to open the vault with
+the recovery key on a new device, keep the list and then list itself (see
+above). Its saves can only add or
 replace its own access request and add its own `secureEnclave` wrap. The hub
 applies those to the stored document and ignores the rest of the device's
 copy. Its own wrap is applied only on the recovery-key restore path, which
 is exactly what the apps send after opening the vault with the recovery key
 (or passphrase): the restricted document it was given (items empty, same key
 generation, the stored wraps by kind and key id) plus one `secureEnclave`
-wrap with its own key id, from a role that reads the vault. Anything else in
-such a save means the wrap isn't applied. The hub can't check the wrap
+wrap with its own key id, from a role that reads the vault. With that wrap
+the hub also takes the device's own `holders` entry (key id its own), when
+the stored list has none for it or the sent one has a higher revision;
+every other entry stays as stored. Anything else in such a save means the
+wrap isn't applied. The hub can't check the wrap
 itself, so after it the device is an ordinary writer: full saves still need
 `vaultWrite`, and the apps still verify every record's signature. It may also withdraw its own pending request (for example when it
 leaves the hub): it sends the document it was given, with only its own
@@ -271,8 +278,17 @@ and takes full saves only from tokens with `vaultWrite`. A device whose role
 reads but can't write (operator, vault reader) may still ask for access and
 withdraw its request, as above, and may give up its own wrap: a save
 without its `secureEnclave` wrap stores the stored document minus that wrap
-(and its request), audited as `vault.removeOwnAccess`. Nothing else of its
-copy is applied.
+(and its request), audited as `vault.removeOwnAccess`, with its own removal
+entry (`"removed": true`) in `holders` if the save has a newer one. With
+its wrap kept, it may list itself: a save with a newer `holders` entry of its
+own stores the stored document with that entry, audited as
+`vault.listOwnAccess`. Nothing else of its copy is applied. The hub can't
+open the entries (they're sealed under the vault key and signed): it reads
+only `keyId`, `revision` and `removed`, and the apps check the rest.
+
+A full save without `holders` (an app from before the device list) keeps
+the stored list when its key generation is the stored one; after a key
+change the old entries no longer open and are left out.
 
 The static admin token (`PADDOCK_ADMIN_TOKEN`) isn't a device: it's the hub
 owner's credential and keeps full access, like every other admin endpoint.
@@ -292,9 +308,9 @@ documents) and roll back with `POST /api/v1/vault/rollback`
 `{"revision": 12}` and `If-Match` the current revision: the kept document is
 stored again as a new revision, audited as `vault.rollback`, and the
 revision it replaces is kept too, so a rollback can be undone the same way.
-A device whose wrap the older document has gets its access back, and an
-older key generation comes back with its own key: both are the owner's
-call.
+A device whose wrap the older document has gets its access back: the
+owner's call. A revision from before a key change can't be restored
+(`409`), like a save.
 
 After every save the hub sends a `vault.changed` event to the admin apps:
 the revision, who saved it (an admin key id), and how many devices are asking

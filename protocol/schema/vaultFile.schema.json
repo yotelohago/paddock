@@ -52,7 +52,7 @@
         },
         "holders": {
           "type": "array",
-          "description": "the device list (docs/vault.md): who has access and to which key, each entry sealed under the vault key and signed by its writer; absent in vaults from before it. Left out of a restricted document",
+          "description": "the device list (docs/vault.md): who has access and to which key, each entry sealed under the vault key and signed by its writer; absent in vaults from before it. Kept in a restricted document, so a device opening the vault with the recovery key keeps the list",
           "items": {
             "type": "object",
             "required": [
