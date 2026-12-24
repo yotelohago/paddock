@@ -264,8 +264,17 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 	if tok.ReplaceMachineID != nil {
 		params.ReplaceMachineID = *tok.ReplaceMachineID
 	}
+	// The same installation enrolling again proves it with its current
+	// agent token, and keeps its record. Anything else claiming an enrolled
+	// machine's identifiers needs a token bound to that record.
+	if m, ok := s.Agents.Authenticate(r); ok {
+		params.ProvenMachineID = m
+	}
 	machineID, err := s.Store.EnrollMachine(r.Context(), params)
 	switch {
+	case errors.Is(err, store.ErrAlreadyEnrolled):
+		writeError(w, http.StatusConflict, "this machine is already enrolled with this hub: enroll it again with a replacement token from its page in the admin app, or remove it there first")
+		return
 	case errors.Is(err, store.ErrIdentityInUse):
 		writeError(w, http.StatusConflict, "this machine is already enrolled as another record; merge them in the admin app instead")
 		return

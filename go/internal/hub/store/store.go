@@ -13,7 +13,10 @@ var (
 	ErrNotFound      = errors.New("not found")
 	ErrTokenInvalid  = errors.New("token invalid, expired or used up")
 	ErrIdentityInUse = errors.New("this machine's identity already belongs to another machine record")
-	ErrConflict      = errors.New("conflict: state changed, reload and try again")
+	// ErrAlreadyEnrolled: the identifiers match an existing record, and the
+	// request has neither a token bound to it nor its current agent token.
+	ErrAlreadyEnrolled = errors.New("this machine is already enrolled")
+	ErrConflict        = errors.New("conflict: state changed, reload and try again")
 	// ErrKeyPaired: pairing a key the hub already has, without proof of
 	// holding it (PairParams.Proven).
 	ErrKeyPaired = errors.New("this admin key is already paired with this hub")
@@ -99,10 +102,15 @@ type EnrollParams struct {
 	FirmwareUUID     string // optional extra identifiers used for matching
 	MachineID        string
 	ReplaceMachineID string // take over this record (from a bound enrollment token)
-	Serial           string
-	Hostname         string
-	AgentToken       TokenRecord
-	Now              time.Time
+	// ProvenMachineID: the record whose current agent token the request
+	// presented (the same installation enrolling again). A record matched by
+	// identifiers is taken over only with this or ReplaceMachineID: hardware
+	// UUIDs, serials and machine-ids aren't secret.
+	ProvenMachineID string
+	Serial          string
+	Hostname        string
+	AgentToken      TokenRecord
+	Now             time.Time
 }
 
 type StatusEvent struct {
@@ -194,7 +202,8 @@ type Store interface {
 
 	// EnrollMachine creates or re-enrolls a machine (matched on any of its identifiers,
 	// or the bound ReplaceMachineID), revokes its old agent tokens and stores the new one.
-	// Returns the machine ID.
+	// Returns the machine ID. A matched record whose agent has connected,
+	// without ReplaceMachineID or ProvenMachineID for it, is ErrAlreadyEnrolled.
 	EnrollMachine(ctx context.Context, p EnrollParams) (string, error)
 	GetAgentToken(ctx context.Context, id string) (AgentToken, error)
 

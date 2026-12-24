@@ -22,11 +22,18 @@ import (
 )
 
 // fakePlatform is a deterministic platform for tests.
-type fakePlatform struct{ samples atomic.Int64 }
+type fakePlatform struct {
+	samples atomic.Int64
+	hw      string // hardware UUID; "" = TEST-HW-1
+}
 
 func (f *fakePlatform) Info(ctx context.Context) (platform.Info, error) {
+	hw := f.hw
+	if hw == "" {
+		hw = "TEST-HW-1"
+	}
 	return platform.Info{OS: protocol.OSLinux, OSVersion: "Test OS 1", OSBuild: "1", Hostname: "test-host",
-		BootTime: time.Now().Add(-time.Hour).Truncate(time.Second), HardwareUUID: "TEST-HW-1", Serial: "S1"}, nil
+		BootTime: time.Now().Add(-time.Hour).Truncate(time.Second), HardwareUUID: hw, Serial: "S1"}, nil
 }
 func (f *fakePlatform) Sample(ctx context.Context) (platform.Sample, error) {
 	f.samples.Add(1)

@@ -166,7 +166,7 @@ func daemonInstall(args []string) error {
 	}
 
 	paths := agent.DefaultPaths("")
-	_, credErr := agent.LoadCredentials(paths)
+	prev, credErr := agent.LoadCredentials(paths)
 	enrolled := credErr == nil
 	if *hub != "" {
 		if enrolled && *replace {
@@ -190,7 +190,9 @@ func daemonInstall(args []string) error {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		creds, err := agent.Enroll(ctx, paths, cfg, *hub, token, splitIDs(*keys), platform.New())
+		// prev: read before --replace dropped it, so enrolling again with the
+		// same hub keeps this Mac's record.
+		creds, err := agent.EnrollAgain(ctx, paths, cfg, *hub, token, splitIDs(*keys), platform.New(), prev)
 		if err != nil {
 			return fmt.Errorf("enroll: %w", err)
 		}

@@ -489,8 +489,21 @@ func mergeInventory(dst, src *protocol.Inventory) {
 
 // Enroll registers this machine with the hub and stores credentials, the hub URL
 // and the pinned trust (hub id + admin keys). With fingerprints (--admin-keys),
-// enrollment fails unless the hub offers exactly those keys.
+// enrollment fails unless the hub offers exactly those keys. Enrolling again
+// with the same hub proves the machine's record with its current agent
+// token (see EnrollAgain).
 func Enroll(ctx context.Context, paths Paths, cfg Config, hubURL, token string, fingerprints []string, p platform.Platform) (Credentials, error) {
+	prev, _ := LoadCredentials(paths)
+	return EnrollAgain(ctx, paths, cfg, hubURL, token, fingerprints, p, prev)
+}
+
+// EnrollAgain is Enroll for a machine that was enrolled with prev (read
+// before its state was dropped). The hub lets an enrolled machine's record
+// change hands only with proof: a token bound to that record, or the
+// record's current agent token, which this sends (Authorization: Bearer)
+// when cfg's saved hub URL is hubURL. Never to another hub: the token is
+// that hub's secret.
+func EnrollAgain(ctx context.Context, paths Paths, cfg Config, hubURL, token string, fingerprints []string, p platform.Platform, prev Credentials) (Credentials, error) {
 	info, err := p.Info(ctx)
 	if err != nil {
 		return Credentials{}, err
@@ -514,6 +527,9 @@ func Enroll(ctx context.Context, paths Paths, cfg Config, hubURL, token string, 
 	hubURL = strings.TrimRight(hubURL, "/")
 	req, _ := http.NewRequestWithContext(ctx, "POST", hubURL+"/api/v1/enroll", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	if prev.AgentToken != "" && cfg.HubURL != "" && strings.TrimRight(cfg.HubURL, "/") == hubURL {
+		req.Header.Set("Authorization", "Bearer "+prev.AgentToken)
+	}
 	client, err := tlspin.Client(cfg.HubCertFingerprint, cfg.HubCA, 30*time.Second)
 	if err != nil {
 		return Credentials{}, err

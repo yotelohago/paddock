@@ -107,6 +107,25 @@ published it returns 404. Use the release's own link instead, for example
 `https://github.com/yotelohago/paddock/releases/download/v0.3.0-beta.1/install.sh`
 with `--version v0.3.0-beta.1`. Add Machine already writes it that way.
 
+#### Enrolling a machine again
+
+The hub matches a machine on its hardware UUID, firmware UUID and OS
+machine-id, so a renamed or reinstalled machine keeps its record. Those
+identifiers aren't secret, so a plain enrollment token takes over an
+existing record only with proof:
+
+- **The same installation** (`paddock agent enroll` again, `install.sh
+  --replace`, a package reinstall that kept `/var/lib/paddock`): the agent
+  sends its current agent token, and only to the hub URL it was enrolled
+  with. It keeps its record.
+- **A record whose agent never connected** (enrolling failed on the
+  machine, e.g. a wrong `--admin-keys`): a retry takes it over.
+- **Anything else** (an OS reinstall, a cloned disk, state deleted, an older
+  agent): the hub answers `409 this machine is already enrolled with this
+  hub`, and the enrolled agent keeps working. Enroll with a **replacement
+  token** for that machine (its page in the admin app), or remove the
+  machine there first.
+
 ### Read-only agents
 
 Every release also ships a **read-only agent** (`paddock-readonly_…`

@@ -75,7 +75,33 @@ func TestReenrollKeepsMachineAndRevokesOldToken(t *testing.T) {
 	if err := s.AddStatusEvent(ctx, StatusEvent{MachineID: "m1", From: "neverSeen", To: "online", At: t0, Reason: "connected"}); err != nil {
 		t.Fatal(err)
 	}
+	// Its agent never connected (enrolling failed on the agent's side): a
+	// plain retry takes the record over.
+	p.NewMachineID, p.AgentToken.ID = "m0", "a0"
+	if id, err := s.EnrollMachine(ctx, p); err != nil || id != "m1" {
+		t.Fatalf("retry before the agent connected: %s %v", id, err)
+	}
+	connected := t0.Add(time.Minute)
+	s.UpdateMachine(ctx, "m1", func(m *Machine) error { m.ConnectedAt, m.LastSeenAt = &connected, &connected; return nil })
+	p.AgentToken.ID = "a1"
+	s.db.Exec(`UPDATE agent_tokens SET revoked_at = NULL WHERE id = 'a1'`)
+	s.db.Exec(`DELETE FROM agent_tokens WHERE id = 'a0'`)
 	p.NewMachineID, p.AgentToken.ID, p.Hostname = "m2", "a2", "mini-01-renamed"
+	// Once it has: identifiers alone (or proof of another record) don't take it over.
+	for _, proven := range []string{"", "m9"} {
+		p.ProvenMachineID = proven
+		if _, err := s.EnrollMachine(ctx, p); !errors.Is(err, ErrAlreadyEnrolled) {
+			t.Fatalf("proven %q: want ErrAlreadyEnrolled, got %v", proven, err)
+		}
+	}
+	if tok, _ := s.GetAgentToken(ctx, "a1"); tok.RevokedAt != nil {
+		t.Fatal("a refused enrollment revoked the agent's token")
+	}
+	if _, err := s.GetAgentToken(ctx, "a2"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a refused enrollment stored its token: %v", err)
+	}
+	// The same installation, proving the record with its current agent token.
+	p.ProvenMachineID = "m1"
 	id, err = s.EnrollMachine(ctx, p)
 	if err != nil || id != "m1" {
 		t.Fatalf("re-enroll: %s %v", id, err)
@@ -147,11 +173,19 @@ func TestIdentityMatchingReplaceAndMerge(t *testing.T) {
 	tok := func(id string) TokenRecord { return TokenRecord{ID: id, Salt: []byte{}, Hash: []byte{}} }
 	// A Linux box enrolled with machine-id as its primary identity (agents before v3).
 	id1, _ := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1", HardwareUUID: "MID-1", MachineID: "mid-1", Hostname: "box", AgentToken: tok("a1"), Now: t0})
-	// OS reinstalled: new machine-id, same firmware UUID → same record.
-	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1b", HardwareUUID: "FW-1", FirmwareUUID: "fw-1", MachineID: "mid-1", Hostname: "box", AgentToken: tok("a2"), Now: t0})
-	id3, err := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1c", HardwareUUID: "FW-1", FirmwareUUID: "fw-1", MachineID: "mid-NEW", Hostname: "box", AgentToken: tok("a3"), Now: t0})
+	// The agent, enrolling again with its state kept (proving m1), now also
+	// reports the firmware UUID; then a new machine-id → same record.
+	s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1b", HardwareUUID: "FW-1", FirmwareUUID: "fw-1", MachineID: "mid-1", ProvenMachineID: "m1", Hostname: "box", AgentToken: tok("a2"), Now: t0})
+	id3, err := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1c", HardwareUUID: "FW-1", FirmwareUUID: "fw-1", MachineID: "mid-NEW", ProvenMachineID: "m1", Hostname: "box", AgentToken: tok("a3"), Now: t0})
 	if err != nil || id1 != "m1" || id3 != "m1" {
-		t.Fatalf("reinstall should keep the record: %s %s %v", id1, id3, err)
+		t.Fatalf("re-enrolling should keep the record: %s %s %v", id1, id3, err)
+	}
+	// Matching on any identifier, without proof, once its agent connected:
+	// refused, not a new record.
+	seen := t0.Add(time.Minute)
+	s.UpdateMachine(ctx, "m1", func(m *Machine) error { m.ConnectedAt = &seen; return nil })
+	if _, err := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "m1d", HardwareUUID: "OTHER", MachineID: "mid-NEW", Hostname: "box", AgentToken: tok("a3x"), Now: t0}); !errors.Is(err, ErrAlreadyEnrolled) {
+		t.Fatalf("machine-id match without proof: %v", err)
 	}
 	// Junk firmware UUIDs never match different machines.
 	j1, _ := s.EnrollMachine(ctx, EnrollParams{NewMachineID: "j1", HardwareUUID: "MID-J1", FirmwareUUID: "03000200-0400-0500-0006-000700080009", Hostname: "cheap1", AgentToken: tok("j1"), Now: t0})

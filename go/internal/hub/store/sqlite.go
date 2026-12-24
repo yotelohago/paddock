@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -281,7 +282,21 @@ func (s *SQLite) EnrollMachine(ctx context.Context, p EnrollParams) (string, err
 			}
 		}
 	case len(matches) > 0:
-		id = matches[0]
+		// Identifiers aren't secret: an existing record changes hands only
+		// with proof (a token bound to it, above, or its current agent
+		// token), or while its agent has never connected (an enrollment that
+		// failed on the agent's side, e.g. a wrong --admin-keys, so retrying
+		// works): no agent to cut off yet.
+		var never bool
+		tx.QueryRowContext(ctx, `SELECT connected_at IS NULL AND last_seen_at IS NULL FROM machines WHERE id = ?`, matches[0]).Scan(&never)
+		switch {
+		case slices.Contains(matches, p.ProvenMachineID):
+			id = p.ProvenMachineID
+		case never:
+			id = matches[0]
+		default:
+			return "", ErrAlreadyEnrolled
+		}
 	default:
 		id = p.NewMachineID
 		if _, err := tx.ExecContext(ctx,

@@ -94,7 +94,7 @@ func enrollAndRun(t *testing.T, hubURL, adminURL string, admin *http.Client, fp,
 	paths := agent.DefaultPaths(dir)
 	cfg := agent.DefaultConfig()
 	cfg.HubCertFingerprint, cfg.HubCA = fp, caFile
-	fpl := &fakePlatform{}
+	fpl := &fakePlatform{hw: "TEST-HW-" + filepath.Base(dir)} // one machine per call
 	creds, err := agent.Enroll(context.Background(), paths, cfg, hubURL, et.Token, nil, fpl)
 	if err != nil {
 		t.Fatalf("enroll: %v", err)
