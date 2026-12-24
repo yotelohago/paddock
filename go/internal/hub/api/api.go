@@ -598,6 +598,10 @@ func (s *Server) publishMachine(ctx context.Context, m store.Machine) protocol.M
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	// Subscribe before the handshake completes: a client that acts as soon as
+	// it is connected must still get the events its action causes.
+	ch, cancel := s.Bus.Subscribe(1024)
+	defer cancel()
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -611,8 +615,6 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	// every EventsRecheck: a token that no longer resolves (revoked,
 	// declined, removed) closes the stream.
 	p := principal(r)
-	ch, cancel := s.Bus.Subscribe(1024)
-	defer cancel()
 	recheck := s.addSocket()
 	defer s.removeSocket(recheck)
 	ping := time.NewTicker(30 * time.Second)
