@@ -162,7 +162,7 @@ func TestPairAndSignedCommands(t *testing.T) {
 	// Agent reports; the hub records and publishes.
 	send(t, agent, protocol.TypeCommandAccepted, protocol.CommandAccepted{CommandID: "C-ON", StartedAt: now})
 	send(t, agent, protocol.TypeCommandOutput, protocol.CommandOutput{CommandID: "C-ON", Stream: "stdout", Seq: 0, Chunk: "ProductName: macOS\n"})
-	code0 := 0
+	code0 := int64(0)
 	send(t, agent, protocol.TypeCommandResult, protocol.CommandResult{CommandID: "C-ON", ExitCode: &code0, DurationMs: 42, Status: "succeeded"})
 	// An agent can't report on another machine's command.
 	send(t, agent, protocol.TypeCommandResult, protocol.CommandResult{CommandID: "C-OFF", Status: "succeeded"})

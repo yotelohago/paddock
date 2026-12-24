@@ -2,7 +2,10 @@ package commands
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,7 +51,7 @@ func status(t *testing.T, st store.Store, id string) string {
 // haven't finished, and never moves one back a step.
 func TestAgentReportsFollowTheLifecycle(t *testing.T) {
 	ctx := context.Background()
-	zero, one := 0, 1
+	zero, one := int64(0), int64(1)
 	for _, final := range []string{protocol.CmdSucceeded, protocol.CmdFailed, protocol.CmdTimedOut, protocol.CmdCancelled, protocol.CmdRejected, protocol.CmdExpired} {
 		t.Run("after "+final, func(t *testing.T) {
 			s, st := newService(t, final)
@@ -103,5 +106,35 @@ func TestSentOnlyFromQueued(t *testing.T) {
 	}
 	if got := status(t, st, "c0"); got != protocol.CmdRunning {
 		t.Fatalf("status %s", got)
+	}
+}
+
+// A Windows exit code (unsigned 32-bit, 0xC0000005 = 3221225477) goes from
+// the agent's result through the store to the command record whole, and is
+// 64-bit in every type it passes through, so a 32-bit hub (linux/arm) can
+// hold it.
+func TestWindowsExitCodeKeptWhole(t *testing.T) {
+	const crash = 3221225477
+	for _, typ := range []reflect.Type{reflect.TypeOf(protocol.CommandResult{}), reflect.TypeOf(protocol.CommandRecord{}),
+		reflect.TypeOf(store.Command{}), reflect.TypeOf(protocol.Container{})} {
+		f, _ := typ.FieldByName("ExitCode")
+		if f.Type != reflect.TypeOf((*int64)(nil)) {
+			t.Errorf("%s.ExitCode is %s: a 32-bit hub can't hold %d", typ, f.Type, int64(crash))
+		}
+	}
+	ctx := context.Background()
+	s, st := newService(t, protocol.CmdSent)
+	var res protocol.CommandResult
+	if err := json.Unmarshal([]byte(`{"commandId":"c0","exitCode":3221225477,"durationMs":5,"status":"failed"}`), &res); err != nil {
+		t.Fatal(err)
+	}
+	s.Result(ctx, "m1", res)
+	c, err := st.GetCommand(ctx, "c0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(Record(c))
+	if !strings.Contains(string(b), `"exitCode":3221225477`) {
+		t.Fatalf("record %s", b)
 	}
 }

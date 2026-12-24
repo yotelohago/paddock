@@ -206,7 +206,7 @@ func getProposal(ctx context.Context, s *Server, c caller, raw json.RawMessage) 
 			CommandID string  `json:"commandId"`
 			MachineID string  `json:"machineId"`
 			Status    string  `json:"status"`
-			ExitCode  *int    `json:"exitCode,omitempty"`
+			ExitCode  *int64  `json:"exitCode,omitempty"`
 			Error     *string `json:"error,omitempty"`
 		}
 		list := []cmd{}

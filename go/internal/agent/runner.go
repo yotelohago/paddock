@@ -63,13 +63,13 @@ func newRunner(a *Agent) *runner {
 
 // cmdResult is a finished command, before being sent.
 type cmdResult struct {
-	exit                     *int
+	exit                     *int64
 	status, err              string
 	stdoutTrunc, stderrTrunc bool
 	afterSend                func() // e.g. reboot after the result is reported
 }
 
-func ok() cmdResult { z := 0; return cmdResult{exit: &z, status: protocol.CmdSucceeded} }
+func ok() cmdResult { var z int64; return cmdResult{exit: &z, status: protocol.CmdSucceeded} }
 func failed(format string, a ...any) cmdResult {
 	return cmdResult{status: protocol.CmdFailed, err: fmt.Sprintf(format, a...)}
 }
@@ -665,10 +665,10 @@ func (r *runner) runCmd(ctx context.Context, v verified, cmd *exec.Cmd, cred *cr
 		}
 	}
 	res := cmdResult{stdoutTrunc: outTrunc, stderrTrunc: errTrunc}
-	code := 0
+	var code int64
 	var ee *exec.ExitError
 	if errors.As(waitErr, &ee) {
-		code = ee.ExitCode()
+		code = int64(ee.ExitCode())
 	} else if waitErr != nil {
 		code = -1
 	}

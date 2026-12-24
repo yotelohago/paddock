@@ -83,7 +83,7 @@ type apiInspect struct {
 	State struct {
 		Status     string `json:"Status"`
 		Running    bool   `json:"Running"`
-		ExitCode   int    `json:"ExitCode"`
+		ExitCode   int64  `json:"ExitCode"`
 		StartedAt  string `json:"StartedAt"`
 		FinishedAt string `json:"FinishedAt"`
 	} `json:"State"`
@@ -341,7 +341,7 @@ func contains(l []string, s string) bool {
 // Inspected is what /containers/{id}/json adds to the list.
 type Inspected struct {
 	StartedAt, FinishedAt *time.Time
-	ExitCode              *int
+	ExitCode              *int64
 	RestartPolicy         string
 	Tty                   bool
 }

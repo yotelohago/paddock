@@ -48,7 +48,7 @@ func (a *agent) finishFake(ctx context.Context, id string, start time.Time, out 
 		return
 	}
 	a.send(ctx, protocol.TypeCommandOutput, protocol.CommandOutput{CommandID: id, Stream: "stdout", Seq: 0, Chunk: out})
-	code := 0
+	code := int64(0)
 	a.send(ctx, protocol.TypeCommandResult, protocol.CommandResult{CommandID: id, ExitCode: &code, DurationMs: time.Since(start).Milliseconds(), Status: "succeeded"})
 }
 

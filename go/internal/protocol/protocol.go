@@ -392,7 +392,7 @@ type CommandOutput struct {
 
 type CommandResult struct {
 	CommandID       string  `json:"commandId"`
-	ExitCode        *int    `json:"exitCode"`
+	ExitCode        *int64  `json:"exitCode"` // int64: Windows codes are unsigned 32-bit (3221225477), beyond a 32-bit hub's int
 	DurationMs      int64   `json:"durationMs"`
 	Status          string  `json:"status"`
 	Error           *string `json:"error,omitempty"`
@@ -585,7 +585,7 @@ type CommandRecord struct {
 	RunAs           string          `json:"runAs"`
 	TimeoutSec      int             `json:"timeoutSec"`
 	Status          string          `json:"status"`
-	ExitCode        *int            `json:"exitCode,omitempty"`
+	ExitCode        *int64          `json:"exitCode,omitempty"`
 	Error           *string         `json:"error,omitempty"`
 	Actor           string          `json:"actor"`
 	CreatedAt       time.Time       `json:"createdAt"`

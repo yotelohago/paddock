@@ -658,13 +658,13 @@ func (a *agent) echoCommand(ctx context.Context, cmd protocol.Command) {
 			return
 		}
 		a.send(ctx, protocol.TypeCommandOutput, protocol.CommandOutput{CommandID: id, Stream: "stdout", Seq: 0, Chunk: out})
-		code := 0
+		code := int64(0)
 		a.send(ctx, protocol.TypeCommandResult, protocol.CommandResult{CommandID: id, ExitCode: &code, DurationMs: time.Since(start).Milliseconds(), Status: "succeeded"})
 		return
 	}
 	a.send(ctx, protocol.TypeCommandOutput, protocol.CommandOutput{CommandID: id, Stream: "stdout", Seq: 0,
 		Chunk: fmt.Sprintf("[%s] %s %s as %s\n", a.hostname, c.Kind, string(c.Args), c.RunAs)})
-	code := 0
+	code := int64(0)
 	a.send(ctx, protocol.TypeCommandResult, protocol.CommandResult{CommandID: id, ExitCode: &code, DurationMs: time.Since(start).Milliseconds(), Status: "succeeded"})
 	if c.Kind == "refreshInventory" || c.Kind == "checkUpdates" {
 		a.sendInventory(ctx)

@@ -113,7 +113,7 @@ type Container struct {
 	CreatedAt      time.Time       `json:"createdAt"`
 	StartedAt      *time.Time      `json:"startedAt,omitempty"`
 	FinishedAt     *time.Time      `json:"finishedAt,omitempty"`
-	ExitCode       *int            `json:"exitCode,omitempty"`
+	ExitCode       *int64          `json:"exitCode,omitempty"` // Windows containers' codes are unsigned 32-bit
 	RestartPolicy  string          `json:"restartPolicy,omitempty"`
 	Ports          []ContainerPort `json:"ports,omitempty"`
 	Volumes        []string        `json:"volumes,omitempty"` // named volumes it uses

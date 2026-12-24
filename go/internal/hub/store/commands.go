@@ -245,7 +245,7 @@ type Command struct {
 	RunAs           string
 	TimeoutSec      int
 	Status          string
-	ExitCode        *int
+	ExitCode        *int64
 	Error           *string
 	Actor           string // from the batch
 	CreatedAt       time.Time

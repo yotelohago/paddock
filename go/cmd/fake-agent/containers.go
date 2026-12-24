@@ -41,7 +41,7 @@ func (a *agent) docker() *fakeDocker {
 	now := time.Now().UTC()
 	ago := func(h int) time.Time { return now.Add(-time.Duration(h) * time.Hour).Truncate(time.Second) }
 	started := ago(5)
-	finished, zero := ago(2), 0
+	finished, zero := ago(2), int64(0)
 	d := &fakeDocker{
 		containers: []protocol.Container{
 			{Engine: "docker", ID: "c0ffee0000000000000000000000000000000000000000000000000000000001", Name: "shop-web-1", Image: "nginx:1.27-alpine",
@@ -192,7 +192,7 @@ func (a *agent) applyContainer(raw json.RawMessage) (string, error) {
 		if state == "running" {
 			d.containers[i].StartedAt, d.containers[i].Status, d.containers[i].FinishedAt, d.containers[i].ExitCode = &now, "Up 1 second", nil, nil
 		} else {
-			code := 0
+			code := int64(0)
 			if args.Action == protocol.ContainerKill {
 				code = 137
 			}
