@@ -62,6 +62,7 @@ final class KeyChangeTests: XCTestCase {
         try v.changeKey(newRecoveryKey: .generate(), by: macA.keyId, keySet: keySet)
         for r in v.document.items { XCTAssertEqual(r.revision, revs[r.id]! + 1, "re-sealed at a higher revision") }
         XCTAssertEqual(v.document.items.first { $0.id == "gone" }?.deleted, true, "deleted items stay deleted")
+        XCTAssertTrue(v.opens(try XCTUnwrap(v.document.items.first { $0.id == "gone" })), "and the tombstone is sealed with the new key")
         XCTAssertNil(try v.item(id: "gone"))
         let o = try macA.open(v.document)
         XCTAssertNil(try o.item(id: "gone"))

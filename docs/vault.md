@@ -50,10 +50,30 @@ A device applies a record written elsewhere only if it is signed by a key
 whose role in the verified admin key set may write the vault
 ([roles](roles.md)); anything else is kept as it was and reported. Records
 without `sig` (written before roles) stay readable, and still merge while
-every key in the set is an owner (a set from before roles). Device-list
-entries are signed the same way (next section).
+every key in the set is an owner (a set from before roles); deletions never
+do (below). Device-list entries are signed the same way (next section).
 Wraps and requests aren't signed: whoever holds the vault key can give it
 away, so the device list, not the wraps, says who has access.
+
+Every merge, with or without a key set, also checks what the vault key
+proves: a record written elsewhere replaces this copy's only if its parts
+decrypt (and the meta decodes). A record that doesn't is refused, and when
+the vault is opened it is left out of the items and reported
+(`unreadableItems`) instead of hiding the rest. If a copy has the same id
+twice (only a hub would send that), the newest record that decrypts is kept.
+
+### Deleting items
+
+A deletion is a record with `deleted: true` whose `meta` is an empty
+plaintext sealed under the vault key with the item additional data and the
+part `tombstone`
+(`paddock.vault.item.v1|<vault id>|<item id>|tombstone|<revision>`, plus
+`|g<generation>` from generation 1 on), so the signature covers it. A device
+applies a deletion made elsewhere only if that box opens, and, with a
+verified key set, only if a writer signed it, even in a set of owners only.
+The hub can't make a deletion up; a device that can only read can't delete.
+Deletions written by apps from before this (no box) aren't applied by newer
+apps. Test vectors: `protocol/fixtures/vault/tombstones.json`.
 
 ## The device list
 
@@ -140,7 +160,7 @@ change the key too.
 `keyGeneration` (absent: 0) counts key changes. A key change:
 
 - makes a new random vault key and re-seals every item and tombstone with
-  it, one revision higher;
+  it, one revision higher (records that don't decrypt are left out);
 - wraps it to a new recovery key, which the user saves again, and to the
   devices that keep access: those the device list has, active, whose wrap is
   still to the key in their entry, and whose signing key is in the admin key
@@ -181,9 +201,10 @@ converted at once:
   device list yet: they are listed when a writer allows them;
 - until a device is listed, its wrap still opens the vault for it, but a
   key change drops it and it asks for access again;
-- apps from before it leave `holders` out of what they save (newer apps
-  keep their own copy of the list through merges), and the wraps they add
-  aren't listed. Update every app.
+- deletions written by apps from before this aren't sealed, so newer apps
+  don't apply them; apps from before it leave `holders` out of what they
+  save (newer apps keep their own copy of the list through merges), and the
+  wraps they add aren't listed. Update every app.
 
 ## Storage and sync
 

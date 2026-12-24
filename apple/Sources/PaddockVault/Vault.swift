@@ -81,6 +81,8 @@ public struct VaultRecord: Codable, Sendable, Equatable, Identifiable {
     public var updatedBy: String
     /// A deleted item keeps its id and revision (so merges don't bring it back).
     public var deleted: Bool?
+    /// The sealed meta; for a deleted item, an empty box sealed as part
+    /// "tombstone", so only a device holding the vault key can delete.
     public var meta: Sealed?
     public var secret: Sealed?
     /// The writer's signature (SPEC §34.2): base64 DER ECDSA P-256/SHA-256 by
@@ -181,9 +183,22 @@ public struct UnlockedVault: Sendable {
 
     // MARK: items
 
-    /// Every live item with its meta decrypted (secrets stay sealed).
-    public func items() throws -> [VaultItem] {
-        try document.items.filter { $0.deleted != true }.map(item(from:)).filter { $0.kind != .unknown }
+    /// Every live item with its meta decrypted (secrets stay sealed). A
+    /// record that doesn't decrypt is left out (see `unreadableItems`), so
+    /// one damaged or forged record can't hide the rest of the vault.
+    public func items() throws -> [VaultItem] { readItems().items }
+
+    /// Ids of live records whose meta doesn't decrypt or decode (tampered,
+    /// corrupted, or sealed with another key): show them as damaged.
+    public var unreadableItems: [String] { readItems().unreadable }
+
+    func readItems() -> (items: [VaultItem], unreadable: [String]) {
+        var items: [VaultItem] = [], unreadable: [String] = []
+        for r in document.items where r.deleted != true {
+            guard let i = try? item(from: r) else { unreadable.append(r.id); continue }
+            if i.kind != .unknown { items.append(i) }
+        }
+        return (items, unreadable)
     }
 
     public func item(id: String) throws -> VaultItem? {
@@ -223,25 +238,41 @@ public struct UnlockedVault: Sendable {
         document.updatedAt = now
     }
 
+    /// Deletes an item: a tombstone one revision higher, sealed under the
+    /// vault key (and signed by `signRecords` before saving).
     public mutating func delete(id: String, by keyId: String, now: Date = .now) {
         let now = VaultRecord.wholeMilliseconds(now)
         guard let i = document.items.firstIndex(where: { $0.id == id }) else { return }
-        document.items[i] = VaultRecord(id: id, revision: document.items[i].revision + 1, updatedAt: now, updatedBy: keyId, deleted: true)
+        document.items[i] = tombstone(id: id, revision: document.items[i].revision + 1, by: keyId, now: now)
         document.updatedAt = now
     }
 
+    /// A deletion record: `meta` is an empty plaintext sealed as part
+    /// "tombstone", so the hub can't forge one. (Sealing an empty box with a
+    /// 256-bit key can't fail; if it ever did, the unsealed tombstone would
+    /// be refused by every other device, which is the safe side.)
+    func tombstone(id: String, revision: Int, by keyId: String, now: Date) -> VaultRecord {
+        VaultRecord(id: id, revision: revision, updatedAt: now, updatedBy: keyId, deleted: true,
+                    meta: try? seal(Data(), item: id, part: Self.tombstonePart, revision: revision))
+    }
+
+    static let tombstonePart = "tombstone"
+
     /// Merges another copy of the same vault (e.g. the hub's newer version):
-    /// per item, the higher revision wins; on a tie, the later write. Device
-    /// list entries that don't open are refused, and wraps the device list
-    /// doesn't vouch for aren't taken (`mergeReport`).
+    /// per item, the higher revision wins; on a tie, the later write. Without
+    /// a verified key set (see `merge(_:writers:)`), every change still has
+    /// to be sealed under the vault key: a record that doesn't decrypt, or a
+    /// deletion without its sealed tombstone, is refused, and wraps the
+    /// device list doesn't vouch for aren't taken (`mergeReport`).
     public mutating func merge(_ other: VaultDocument) throws {
         try mergeReport(other, writers: nil)
     }
 
     /// The changes from `other` this merge refused or ignored.
     public struct MergeReport: Sendable, Equatable {
-        /// Item ids kept as they were here: the change wasn't written by a
-        /// device whose role may write.
+        /// Item ids kept as they were here: the change doesn't decrypt, is a
+        /// deletion without a sealed and signed tombstone, or wasn't written
+        /// by a device whose role may write.
         public var refusedItems: [String] = []
         /// Device key ids whose device-list change was refused (see Holders.swift).
         public var refusedHolders: [String] = []
@@ -252,8 +283,9 @@ public struct UnlockedVault: Sendable {
     }
 
     /// `merge`, reporting what it refused. `writers` (from the verified key
-    /// set): changes must also be signed by a writer; nil checks only what
-    /// the vault key proves.
+    /// set): changes must also be signed by a writer (and deletions always,
+    /// even in a set of owners only); nil checks only what the vault key
+    /// proves.
     @discardableResult
     public mutating func mergeReport(_ other: VaultDocument, writers: VaultWriters?) throws -> MergeReport {
         guard other.vaultId == document.vaultId else { throw VaultError.malformed("a different vault") }
@@ -264,7 +296,7 @@ public struct UnlockedVault: Sendable {
         var byId = Self.newest(document.items, id: \.id)
         for r in other.items {
             if let mine = byId[r.id], (mine.revision, mine.updatedAt) >= (r.revision, r.updatedAt) { continue }
-            guard writers?.accepts(r, vaultId: vaultId, generation: generation) ?? true else {
+            guard opens(r), writers?.acceptsRecord(r, vaultId: vaultId, generation: generation) ?? true else {
                 report.refusedItems.append(r.id)
                 continue
             }
@@ -327,6 +359,19 @@ public struct UnlockedVault: Sendable {
         Dictionary(list.map { ($0[keyPath: id], $0) }) { a, b in (a.revision, a.updatedAt) >= (b.revision, b.updatedAt) ? a : b }
     }
 
+    /// Whether a record is what a device holding the vault key wrote: its
+    /// meta (and secret) decrypt and decode; a deletion has its sealed tombstone.
+    func opens(_ r: VaultRecord) -> Bool {
+        guard let m = r.meta else { return false }
+        if r.deleted == true {
+            return r.secret == nil && (try? open(m, item: r.id, part: Self.tombstonePart, revision: r.revision)) != nil
+        }
+        guard let plain = try? open(m, item: r.id, part: "meta", revision: r.revision),
+              (try? JSONDecoder().decode(MetaPayload.self, from: plain)) != nil else { return false }
+        if let s = r.secret, (try? open(s, item: r.id, part: "secret", revision: r.revision)) == nil { return false }
+        return true
+    }
+
     /// Restores from an export of the same vault (opened with its recovery
     /// key): items the file has that are deleted or missing here come back,
     /// and items newer in the file replace older ones here; items changed
@@ -340,8 +385,8 @@ public struct UnlockedVault: Sendable {
         for r in file.document.items where r.deleted != true {
             let mine = document.items.first { $0.id == r.id }
             let restore = mine == nil || mine?.deleted == true || (mine!.revision < r.revision)
-            guard restore else { continue }
-            var item = try file.item(id: r.id)!
+            // A record that doesn't decrypt can't be restored (file.unreadableItems).
+            guard restore, var item = try? file.item(id: r.id) else { continue }
             item.secret = try file.revealSecret(id: r.id)
             // put() bumps past the current revision (tombstone included).
             try put(item, by: keyId, now: now)
@@ -394,8 +439,9 @@ public struct UnlockedVault: Sendable {
     /// is the key set this device verified (KeySetVerifier), never the hub's
     /// device list; `keyId` must be a writer in it and a listed device. The
     /// passphrase wrap is dropped (set it again with `setPassphrase`), open
-    /// requests are kept, and copies of the previous generation no longer
-    /// open or merge. Sign the result (`signRecords`) before saving.
+    /// requests are kept, records that don't decrypt are left out, and
+    /// copies of the previous generation no longer open or merge. Sign the
+    /// result (`signRecords`) before saving.
     @discardableResult
     public mutating func changeKey(newRecoveryKey rk: RecoveryKey, by keyId: String, keySet: [AdminKey], now: Date = .now) throws -> VaultKeyChange {
         guard VaultWriters(keySet: keySet).writers[keyId] != nil else {
@@ -412,9 +458,10 @@ public struct UnlockedVault: Sendable {
         for r in document.items {
             let revision = r.revision + 1
             guard r.deleted != true else {
-                next.document.items.append(VaultRecord(id: r.id, revision: revision, updatedAt: now, updatedBy: keyId, deleted: true))
+                next.document.items.append(next.tombstone(id: r.id, revision: revision, by: keyId, now: now))
                 continue
             }
+            guard !plan.unreadableItems.contains(r.id) else { continue }
             let meta = try r.meta.map { try open($0, item: r.id, part: "meta", revision: r.revision) }
             let secret = try r.secret.map { try open($0, item: r.id, part: "secret", revision: r.revision) }
             next.document.items.append(VaultRecord(
@@ -473,7 +520,27 @@ public struct UnlockedVault: Sendable {
         guard doc.format == VaultDocument.format else { throw VaultError.malformed("format \(doc.format)") }
         guard let raw = try? Wrapping.open(w.sealed, with: wk, aad: Wrapping.aad(doc.vaultId, w.kind, w.kind == .secureEnclave ? w.keyId : nil, generation: doc.generation)),
               raw.count == 32 else { throw VaultError.wrongKey }
-        return UnlockedVault(document: doc, key: SymmetricKey(data: raw))
+        var v = UnlockedVault(document: doc, key: SymmetricKey(data: raw))
+        v.dropDuplicates()
+        return v
+    }
+
+    /// One record per item id and one entry per device. Only a hub would
+    /// send duplicates; of each, keep the newest that opens (then the newest),
+    /// so a forged copy at a higher revision can't hide the real one.
+    mutating func dropDuplicates() {
+        func pick<T: VersionedEntry>(_ list: [T], _ id: (T) -> String, _ ok: (T) -> Bool) -> [T] {
+            var order: [String] = [], groups: [String: [T]] = [:]
+            for e in list {
+                if groups[id(e)] == nil { order.append(id(e)) }
+                groups[id(e), default: []].append(e)
+            }
+            guard order.count < list.count else { return list }
+            let older = { (a: T, b: T) in (a.revision, a.updatedAt) < (b.revision, b.updatedAt) }
+            return order.compactMap { k in groups[k]!.filter(ok).max(by: older) ?? groups[k]!.max(by: older) }
+        }
+        document.items = pick(document.items, \.id) { opens($0) }
+        if let h = document.holders { document.holders = pick(h, \.keyId) { holderState(of: $0).isAuthentic } }
     }
 
     // MARK: item crypto

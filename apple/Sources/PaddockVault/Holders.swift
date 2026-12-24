@@ -132,6 +132,8 @@ public struct VaultKeyChange: Sendable, Equatable {
     /// Devices with a wrap now that won't get the new key, and why: they must
     /// ask for access again.
     public var dropped: [VaultDeviceAccess]
+    /// Items that don't decrypt and are left out of the new generation.
+    public var unreadableItems: [String]
 }
 
 extension UnlockedVault {
@@ -275,7 +277,9 @@ extension UnlockedVault {
     /// for the new recovery key.
     public func changeKeyPlan(keySet: [AdminKey]) -> VaultKeyChange {
         let all = accessList(keySet: keySet)
+        let unreadable = document.items.filter { $0.deleted != true && !opens($0) }.map(\.id)
         return VaultKeyChange(kept: all.filter { $0.status == .verified },
-                              dropped: all.filter { $0.status != .verified && $0.hasWrap })
+                              dropped: all.filter { $0.status != .verified && $0.hasWrap },
+                              unreadableItems: unreadable)
     }
 }

@@ -5,8 +5,8 @@ import PaddockProtocol
 import XCTest
 
 /// What a hub (or a device that still has the vault key, like a lost one)
-/// can't do to the vault: get a new key wrapped to itself, or get its own key
-/// allowed (docs/vault.md).
+/// can't do to the vault: get a new key wrapped to itself, get its own key
+/// allowed, or delete items (docs/vault.md).
 final class AuthenticityTests: XCTestCase {
     let macA = TestDevice("Mac A")
     let macB = TestDevice("Mac B", role: AdminRole.admin)
@@ -150,6 +150,73 @@ final class AuthenticityTests: XCTestCase {
         XCTAssertThrowsError(try mine.grant(newcomer.request(mine.document.vaultId), keySet: keySet + [op.adminKey, newcomer.adminKey], by: op.keyId))
         // The codes differ when the key isn't the device's.
         XCTAssertNotEqual(swapped.accessCode(vaultId: mine.document.vaultId), try macB.request(mine.document.vaultId).accessCode(vaultId: mine.document.vaultId))
+    }
+
+    // MARK: deletions
+
+    /// A tombstone the hub makes up (higher revision, no sealed box, no
+    /// signature) doesn't delete anything, with or without a key set.
+    func testForgedTombstoneDeletesItem() async throws {
+        let mine = try await vault()
+        var hub = mine.document
+        let i = try XCTUnwrap(hub.items.firstIndex { $0.id == "pw" })
+        hub.items[i] = VaultRecord(id: "pw", revision: hub.items[i].revision + 1, updatedAt: .now, updatedBy: macA.keyId, deleted: true)
+        let owners = VaultWriters(keySet: [macA.adminKey, lost.adminKey])
+        XCTAssertTrue(owners.acceptsUnsigned)
+        for writers in [nil, owners, VaultWriters(keySet: keySet)] {
+            var v = mine
+            XCTAssertEqual(try v.mergeReport(hub, writers: writers).refusedItems, ["pw"])
+            XCTAssertEqual(try v.revealSecret(id: "pw"), "hunter2")
+        }
+        // The lost iPhone (it has the key) seals one: without a writer's
+        // signature it is refused wherever there is a key set, even of owners.
+        var lostCopy = try lost.open(mine.document)
+        lostCopy.delete(id: "pw", by: lost.keyId)
+        for writers in [owners, VaultWriters(keySet: keySet)] {
+            var v = mine
+            XCTAssertEqual(try v.mergeReport(lostCopy.document, writers: writers).refusedItems, ["pw"])
+            XCTAssertNotNil(try v.item(id: "pw"))
+        }
+        try await lostCopy.signRecords(by: lost.keyId, signAll: lost.signAll)
+        var v = mine
+        XCTAssertEqual(try v.merge(lostCopy.document, writers: VaultWriters(keySet: keySet)), ["pw"], "signed, but not in the key set")
+        // A writer's deletion, sealed and signed, is applied.
+        var bCopy = try macB.open(mine.document)
+        bCopy.delete(id: "pw", by: macB.keyId)
+        try await bCopy.signRecords(by: macB.keyId, signAll: macB.signAll)
+        XCTAssertEqual(try v.merge(bCopy.document, writers: VaultWriters(keySet: keySet)), [])
+        XCTAssertNil(try v.item(id: "pw"))
+    }
+
+    /// A record that doesn't decrypt is left out of items() (reported), and
+    /// never replaces a good one in a merge; duplicate ids don't crash.
+    func testGarbageRecordDoesNotBreakTheVault() async throws {
+        let mine = try await vault()
+        var hub = mine.document
+        let garbage = Sealed(box: Data(repeating: 7, count: 64).base64EncodedString())
+        hub.items.append(VaultRecord(id: "junk", revision: 1, updatedAt: .now, updatedBy: macA.keyId, meta: garbage))
+        let i = try XCTUnwrap(hub.items.firstIndex { $0.id == "pw" })
+        var newer = hub.items[i]
+        newer.revision += 1
+        newer.meta = garbage
+        hub.items.append(newer) // a duplicate id, newer and garbage
+        // Opened fresh: the real "pw" wins over its garbage twin, "junk" is reported.
+        let opened = try macA.open(hub)
+        XCTAssertEqual(opened.document.items.map(\.id).sorted(), ["junk", "pw"])
+        XCTAssertEqual(try opened.items().map(\.id), ["pw"])
+        XCTAssertEqual(try opened.revealSecret(id: "pw"), "hunter2")
+        XCTAssertEqual(opened.unreadableItems, ["junk"])
+        // Merged: neither replaces anything.
+        var v = mine
+        XCTAssertEqual(Set(try v.mergeReport(hub, writers: nil).refusedItems), ["junk", "pw"])
+        XCTAssertEqual(try v.revealSecret(id: "pw"), "hunter2")
+        XCTAssertEqual(v.signatureStatus(writers: VaultWriters(keySet: keySet)).count, 1)
+        // A key change leaves the garbage out instead of failing.
+        var rekey = try macA.open(hub)
+        let change = try rekey.changeKey(newRecoveryKey: .generate(), by: macA.keyId, keySet: keySet + [lost.adminKey])
+        XCTAssertEqual(change.unreadableItems, ["junk"])
+        XCTAssertNil(rekey.document.items.first { $0.id == "junk" })
+        XCTAssertEqual(try rekey.revealSecret(id: "pw"), "hunter2")
     }
 
     // MARK: the device list

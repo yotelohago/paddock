@@ -1,0 +1,49 @@
+{
+  "_comment": "A deleted item (docs/vault.md, 'Deleting items'). Test vectors only; vaultKey and the signing key as in holders.json. record.meta.box is AES-256-GCM of an empty plaintext under vaultKey with nonce and the additional data aad, the item additional data with the part 'tombstone': 'paddock.vault.item.v1|<vaultId>|<id>|tombstone|<revision>' plus '|g<keyGeneration>' from generation 1 on. sig covers it like any record (record-signatures.json). A device applies a deletion made elsewhere only if its box opens and, with a verified key set, a writer signed it. refused: deletions that must not be applied, each signed by the writer.",
+  "aad": "paddock.vault.item.v1|5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f|7d3e1c2a-0b4f-4e5d-9c8b-1a2b3c4d5e6f|tombstone|4|g1",
+  "keyGeneration": 1,
+  "keyId": "417f2c30990867ca1839e5b6ae927999",
+  "nonce": "0dLT1NXW19jZ2tvc",
+  "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+  "record": {
+    "deleted": true,
+    "id": "7d3e1c2a-0b4f-4e5d-9c8b-1a2b3c4d5e6f",
+    "meta": {
+      "box": "0dLT1NXW19jZ2tvc/I2Mq7jFDB5sXoVxqiD0Tw=="
+    },
+    "revision": 4,
+    "sig": "MEUCIQDK4e8zVfIBKUzrro5078qJ7g5/qjbg6bPTO/tGD4e4/QIgDWT/Leb/aQE/8sUCMw5BFdAm1nEfoOlxTTTOz54ECL4=",
+    "updatedAt": "2026-12-23T10:02:00.5Z",
+    "updatedBy": "417f2c30990867ca1839e5b6ae927999"
+  },
+  "refused": [
+    {
+      "_comment": "no sealed box (what a hub can make up)",
+      "record": {
+        "deleted": true,
+        "id": "7d3e1c2a-0b4f-4e5d-9c8b-1a2b3c4d5e6f",
+        "revision": 5,
+        "sig": "MEUCIQDTWYlowG8qoCkg0gpE5FmmltPiC/bQHgYaftWqnG1plwIgeZ7LXe/fNuC3SpJmlp9NZsGfkyozoGt2HkxxRgRpNuQ=",
+        "updatedAt": "2026-12-23T10:03:00Z",
+        "updatedBy": "417f2c30990867ca1839e5b6ae927999"
+      }
+    },
+    {
+      "_comment": "the box of revision 4 under revision 5",
+      "record": {
+        "deleted": true,
+        "id": "7d3e1c2a-0b4f-4e5d-9c8b-1a2b3c4d5e6f",
+        "meta": {
+          "box": "0dLT1NXW19jZ2tvc/I2Mq7jFDB5sXoVxqiD0Tw=="
+        },
+        "revision": 5,
+        "sig": "MEQCIHKTCTO4MkaKkx4GKc0wVPjWlY4dq/8p3B9swSStIROtAiBtQb1IhN01PlCVvcxDhtvKm4tL8UoPXo6IrMqLwFjP4A==",
+        "updatedAt": "2026-12-23T10:02:00.5Z",
+        "updatedBy": "417f2c30990867ca1839e5b6ae927999"
+      }
+    }
+  ],
+  "signedBytes": "paddock.vault.record.v1\n5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f\n1\n7d3e1c2a-0b4f-4e5d-9c8b-1a2b3c4d5e6f\n4\n1798020120500\n417f2c30990867ca1839e5b6ae927999\n1\nc752159916916c63f80f3c9575cc47aca87ec9bc9da57fe12f32b98d5ec67c5b\n",
+  "vaultId": "5f0c2b1e-9a7d-4c3e-8b21-0a1b2c3d4e5f",
+  "vaultKey": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+}

@@ -78,6 +78,31 @@ final class VaultFixtureTests: XCTestCase {
         }
     }
 
+    struct Tombstones: Decodable {
+        struct Refused: Decodable { var record: VaultRecord }
+        var vaultId: String; var keyGeneration: Int; var vaultKey: String; var keyId: String; var publicKey: String
+        var record: VaultRecord; var aad: String; var nonce: String; var signedBytes: String; var refused: [Refused]
+    }
+
+    func testTombstones() throws {
+        let f = try load("tombstones.json", as: Tombstones.self)
+        let v = try vault(f.vaultId, f.keyGeneration, f.vaultKey)
+        let pk = try XCTUnwrap(Data(base64Encoded: f.publicKey))
+        let r = f.record
+        XCTAssertEqual(String(decoding: v.aad(r.id, UnlockedVault.tombstonePart, r.revision), as: UTF8.self), f.aad)
+        let nonce = try AES.GCM.Nonce(data: XCTUnwrap(Data(base64Encoded: f.nonce)))
+        XCTAssertEqual(try Wrapping.seal(Data(), with: v.key, aad: Data(f.aad.utf8), nonce: nonce), r.meta)
+        XCTAssertEqual(String(decoding: r.signedBytes(vaultId: f.vaultId, generation: f.keyGeneration), as: UTF8.self), f.signedBytes)
+        XCTAssertTrue(r.hasValidSignature(vaultId: f.vaultId, generation: f.keyGeneration, publicKeyX963: pk))
+        XCTAssertTrue(v.opens(r))
+        let writers = VaultWriters(keySet: [AdminKey(keyId: f.keyId, publicKey: f.publicKey)])
+        XCTAssertTrue(writers.acceptsRecord(r, vaultId: f.vaultId, generation: f.keyGeneration))
+        for x in f.refused {
+            XCTAssertTrue(x.record.hasValidSignature(vaultId: f.vaultId, generation: f.keyGeneration, publicKeyX963: pk), "signed, and still refused")
+            XCTAssertFalse(v.opens(x.record))
+        }
+    }
+
     struct AccessCodes: Decodable {
         struct Case: Decodable { var vaultId: String; var signingKey: String; var agreementKey: String; var code: String; var display: String }
         var type: String; var cases: [Case]

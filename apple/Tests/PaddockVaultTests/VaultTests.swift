@@ -90,7 +90,9 @@ final class VaultTests: XCTestCase {
         var rolled = v.document
         rolled.items[0].revision = 7
         let u = try UnlockedVault.unlock(rolled, keyId: "kA") { try self.macA.sharedSecretFromKeyAgreement(with: $0) }
-        XCTAssertThrowsError(try u.items())
+        // The tampered item is reported, the others still open.
+        XCTAssertEqual(try u.items().map(\.id), [rolled.items[1].id])
+        XCTAssertEqual(u.unreadableItems, [rolled.items[0].id])
         // Moving a wrap to another vault id doesn't open it either.
         var other = v.document
         other.vaultId = "someone-elses"

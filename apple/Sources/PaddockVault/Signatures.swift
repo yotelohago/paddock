@@ -15,6 +15,7 @@ import PaddockProtocol
 //   hex SHA-256 of meta.box (empty if none), hex SHA-256 of secret.box.
 // The boxes are already bound to vault, item, part, revision and generation
 // by their AES-GCM additional data; the signature binds them to the writer.
+// A deletion's sealed tombstone is in `meta`, so the signature covers it.
 //
 // Device-list entries (Holders.swift) are signed the same way, with their
 // own type line. Wraps and access requests are not signed: anyone holding
@@ -98,6 +99,14 @@ public struct VaultWriters: Sendable {
         case .unsigned: acceptsUnsigned
         case .invalid, .notAWriter: false
         }
+    }
+
+    /// `accepts`, except that a deletion always needs a writer's signature,
+    /// even in a set of owners only: nothing old enough to leave records
+    /// unsigned could seal a tombstone either.
+    func acceptsRecord(_ r: VaultRecord, vaultId: String, generation: Int) -> Bool {
+        r.deleted == true ? status(of: r, vaultId: vaultId, generation: generation) == .valid
+                          : accepts(r, vaultId: vaultId, generation: generation)
     }
 
     /// Whether a device-list change made elsewhere may be applied: signed by
