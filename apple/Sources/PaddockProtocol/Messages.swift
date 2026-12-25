@@ -34,6 +34,7 @@ public enum MessageType {
     public static let commandResultEvent = "command.result"
     public static let alarmChanged = "alarm.changed"
     public static let adminKeys = "adminKeys"
+    public static let hubAddresses = "hubAddresses"
     public static let adminDevicesChanged = "adminDevices.changed"
     public static let vaultChanged = "vault.changed"
     public static let notificationPosted = "notification.posted"
@@ -77,6 +78,7 @@ public enum Message: Sendable, Hashable {
     case commandResultEvent(CommandResultEvent)
     case alarmChanged(AlarmChange)
     case adminKeys(AdminKeysUpdate)
+    case hubAddresses(HubAddressesUpdate)
     case adminDevicesChanged(AdminDevices)
     case vaultChanged(VaultChanged)
     case notificationPosted(PostedNotification)
@@ -135,6 +137,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .commandResultEvent: MessageType.commandResultEvent
         case .alarmChanged: MessageType.alarmChanged
         case .adminKeys: MessageType.adminKeys
+        case .hubAddresses: MessageType.hubAddresses
         case .adminDevicesChanged: MessageType.adminDevicesChanged
         case .vaultChanged: MessageType.vaultChanged
         case .notificationPosted: MessageType.notificationPosted
@@ -184,6 +187,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.commandResultEvent: message = .commandResultEvent(try p(CommandResultEvent.self))
         case MessageType.alarmChanged: message = .alarmChanged(try p(AlarmChange.self))
         case MessageType.adminKeys: message = .adminKeys(try p(AdminKeysUpdate.self))
+        case MessageType.hubAddresses: message = .hubAddresses(try p(HubAddressesUpdate.self))
         case MessageType.adminDevicesChanged: message = .adminDevicesChanged(try p(AdminDevices.self))
         case MessageType.vaultChanged: message = .vaultChanged(try p(VaultChanged.self))
         case MessageType.notificationPosted: message = .notificationPosted(try p(PostedNotification.self))
@@ -231,6 +235,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .commandResultEvent(let x): try c.encode(x, forKey: .payload)
         case .alarmChanged(let x): try c.encode(x, forKey: .payload)
         case .adminKeys(let x): try c.encode(x, forKey: .payload)
+        case .hubAddresses(let x): try c.encode(x, forKey: .payload)
         case .adminDevicesChanged(let x): try c.encode(x, forKey: .payload)
         case .vaultChanged(let x): try c.encode(x, forKey: .payload)
         case .notificationPosted(let x): try c.encode(x, forKey: .payload)
@@ -375,6 +380,9 @@ public struct Welcome: Codable, Sendable, Hashable {
     public var hubId: String
     public var adminKeys: [AdminKey]
     public var keySet: Signed?
+    /// Every address on which the hub presents its own pinned key, most
+    /// portable first (SPEC §4.3); nil from older hubs.
+    public var hubAddresses: [HubAddress]?
 }
 
 public struct Ack: Codable, Sendable, Hashable {

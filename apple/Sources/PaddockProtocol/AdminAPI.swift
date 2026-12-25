@@ -264,6 +264,10 @@ public struct HubInfo: Codable, Sendable, Hashable {
     public var scopes: [String]?
     public var status: String?
     public var roleHint: String?
+    /// Every address on which the hub presents its own pinned key, most
+    /// portable first (public, tailnet, lan; SPEC §4.3). nil on older hubs
+    /// and while waiting for approval.
+    public var addresses: [HubAddress]?
 }
 
 /// The hub's node on the user's tailnet (GET /api/v1/tailscale).

@@ -1,0 +1,27 @@
+{
+  "hubId": "hub_7f3c9a1e2b4d4e6f",
+  "fingerprint": "95e967bb416e8f415905b78bc34cc1e8a2d6b2dc7fdc6a3b3bcf6ffe1089f71f",
+  "publicURL": "https://hub.example.com",
+  "adminKeys": [
+    {
+      "keyId": "417f2c30990867ca1839e5b6ae927999",
+      "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+      "deviceName": "Alex's MacBook Air"
+    }
+  ],
+  "version": "0.4.0",
+  "schemaVersion": 18,
+  "lastUpgradeCopyAt": "2026-12-07T21:00:00Z",
+  "mcpEnabled": false,
+  "adminKeyId": "417f2c30990867ca1839e5b6ae927999",
+  "role": "owner",
+  "scopes": ["fleet", "alarms", "history", "activity", "vaultBlob", "vaultWrite", "operate", "manageHub", "manageAccess"],
+  "status": "approved",
+  "addresses": [
+    { "url": "https://hub.example.com", "kind": "public" },
+    { "url": "https://paddock-hub.tailnet-example.ts.net:47800", "kind": "tailnet" },
+    { "url": "https://100.100.0.10:47800", "kind": "tailnet" },
+    { "url": "https://mini-01.local:47800", "kind": "lan" },
+    { "url": "https://192.0.2.10:47800", "kind": "lan" }
+  ]
+}

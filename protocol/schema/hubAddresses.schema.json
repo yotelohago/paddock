@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hubAddresses.schema.json",
+  "title": "hubAddresses (hub -> agent): the hub's addresses again, sent when they change (Tailscale connects, the LAN name changes)",
+  "description": "Replaces the list from welcome. It arrives over the pinned, authenticated connection, so it can only come from the hub. The agent keeps it in its state directory; its enrolled address always stays a candidate.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "addresses"
+  ],
+  "properties": {
+    "addresses": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "Most portable first: public, then tailnet, then lan.",
+      "items": {
+        "$ref": "hubAddress.schema.json"
+      }
+    }
+  }
+}

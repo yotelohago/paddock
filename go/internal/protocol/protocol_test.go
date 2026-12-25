@@ -224,6 +224,8 @@ func TestDecodeEveryHTTPFixture(t *testing.T) {
 				v = &NoSleepArgs{}
 			case "powerSettingsArgs":
 				v = &PowerSettingsArgs{}
+			case "hubInfo":
+				v = &HubInfo{}
 			default:
 				t.Fatalf("no Go type for http fixture %q", name)
 			}

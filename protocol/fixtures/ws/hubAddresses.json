@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "type": "hubAddresses",
+  "id": "01JEKZ0000000000000000HA01",
+  "ts": "2026-12-07T22:05:00Z",
+  "payload": {
+    "addresses": [
+      { "url": "https://paddock-hub.tailnet-example.ts.net:47800", "kind": "tailnet" },
+      { "url": "https://100.100.0.10:47800", "kind": "tailnet" },
+      { "url": "https://[fd7a:115c:a1e0::a]:47800", "kind": "tailnet" },
+      { "url": "https://mini-01.local:47800", "kind": "lan" },
+      { "url": "https://192.0.2.10:47800", "kind": "lan" }
+    ]
+  }
+}

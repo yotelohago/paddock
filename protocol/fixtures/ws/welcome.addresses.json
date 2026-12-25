@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "type": "welcome",
+  "id": "01JEKZ0000000000000000WE02",
+  "ts": "2026-12-07T22:00:00Z",
+  "payload": {
+    "ackSeq": 980,
+    "serverTime": "2026-12-07T22:00:00.004Z",
+    "hubId": "hub_7f3c9a1e2b4d4e6f",
+    "adminKeys": [
+      {
+        "keyId": "417f2c30990867ca1839e5b6ae927999",
+        "publicKey": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+        "deviceName": "Alex's MacBook Air"
+      }
+    ],
+    "hubAddresses": [
+      { "url": "https://hub.example.com", "kind": "public" },
+      { "url": "https://100.100.0.10:47800", "kind": "tailnet" },
+      { "url": "https://mini-01.local:47800", "kind": "lan" },
+      { "url": "https://192.0.2.10:47800", "kind": "lan" }
+    ]
+  }
+}

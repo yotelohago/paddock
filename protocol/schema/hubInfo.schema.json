@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hubInfo.schema.json",
+  "title": "GET /api/v1/hub: the hub for the Add Machine flow, and the caller's own access",
+  "description": "A device waiting for approval gets only hubId, fingerprint, adminKeys (empty), adminKeyId, scopes (empty), status and roleHint.",
+  "type": "object",
+  "required": [
+    "hubId",
+    "fingerprint",
+    "adminKeys"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "hubId": {
+      "type": "string"
+    },
+    "fingerprint": {
+      "type": "string",
+      "description": "hex SHA-256 of the hub's TLS key (what agents and apps pin); empty without TLS"
+    },
+    "publicURL": {
+      "type": "string",
+      "description": "the hub's internet address (public mode, or PADDOCK_PUBLIC_URL behind a proxy); empty otherwise"
+    },
+    "adminKeys": {
+      "type": "array",
+      "items": {
+        "$ref": "adminKey.schema.json"
+      }
+    },
+    "version": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "lastUpgradeCopyAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "when the hub last kept a copy of its database before upgrading it"
+    },
+    "mcpEnabled": {
+      "type": "boolean"
+    },
+    "adminKeyId": {
+      "type": "string",
+      "description": "the caller's own admin key"
+    },
+    "role": {
+      "type": "string",
+      "description": "the caller's role in the latest signed key set (SPEC §34.2)"
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "what the hub serves the caller"
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "approved"
+      ]
+    },
+    "roleHint": {
+      "type": "string"
+    },
+    "addresses": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "hubAddress.schema.json"
+      },
+      "description": "every address on which the hub presents its own pinned key, as agents get them (welcome.hubAddresses); absent from older hubs and for devices waiting for approval. Add Machine offers the first tailnet one, then public, then lan"
+    }
+  }
+}

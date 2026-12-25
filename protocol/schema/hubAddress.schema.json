@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hubAddress.schema.json",
+  "title": "One address on which the hub presents its own pinned key (welcome.hubAddresses, hubAddresses, GET /api/v1/hub addresses)",
+  "description": "An address that would present another certificate (Tailscale HTTPS with its own key, a TLS-terminating proxy) is never listed: the pin is the same on every address. Agents check the pinned key on every address exactly as on the one they were enrolled with.",
+  "type": "object",
+  "required": [
+    "url",
+    "kind"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "url": {
+      "type": "string",
+      "pattern": "^(https://[^/?#@]+|http://(localhost|127\\.[0-9.]+|\\[::1\\])(:[0-9]+)?)$",
+      "description": "https://host[:port], no path; http:// only for loopback (a hub with PADDOCK_TLS=off listening on this machine only)"
+    },
+    "kind": {
+      "enum": [
+        "public",
+        "tailnet",
+        "lan"
+      ],
+      "description": "public: public mode (the certificate is issued for the hub's own key); tailnet: the hub's embedded Tailscale node or the host's own Tailscale addresses (100.64.0.0/10, fd7a:115c:a1e0::/48); lan: the hub's mDNS name and private LAN addresses (loopback only when the hub listens nowhere else). Clients treat a kind they don't know as lan."
+    }
+  }
+}

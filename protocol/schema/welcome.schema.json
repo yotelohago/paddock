@@ -52,6 +52,14 @@
         }
       },
       "description": "latest signed admin key set (§10), if any"
+    },
+    "hubAddresses": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "hubAddress.schema.json"
+      },
+      "description": "every address on which the hub presents its own pinned key, most portable first (public, tailnet, lan); absent from older hubs. Agents keep it and fall back between these and their enrolled address"
     }
   }
 }

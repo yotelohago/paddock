@@ -105,6 +105,7 @@ final class FixtureTests: XCTestCase {
             case "powerSettingsArgs": try assertRoundTrip(try decode(PowerSettingsArgs.self, data, url), data, url)
             case "wakeRelays": try assertRoundTrip(try decode(WakeRelays.self, data, url), data, url)
             case "proposalRejection": try assertRoundTrip(try decode(ProposalRejection.self, data, url), data, url)
+            case "hubInfo": try assertRoundTrip(try decode(HubInfo.self, data, url), data, url)
             case let name: XCTFail("no Swift type for http fixture \(name ?? "?")")
             }
         }
@@ -180,6 +181,27 @@ final class FixtureTests: XCTestCase {
         XCTAssertEqual(e.command.exitCode, want)
         url = Self.fixtures.appendingPathComponent("http/commandRecord.windows-crash.json")
         XCTAssertEqual(try decode(CommandRecord.self, Data(contentsOf: url), url).exitCode, want)
+    }
+
+    /// Hub addresses (SPEC §4.3): in welcome, in their own message and in GET /api/v1/hub, most portable first.
+    func testHubAddresses() throws {
+        let ws = Self.fixtures.appendingPathComponent("ws")
+        var url = ws.appendingPathComponent("welcome.addresses.json")
+        guard case .welcome(let w) = try decode(Envelope.self, Data(contentsOf: url), url).message else { return XCTFail("not a welcome") }
+        XCTAssertEqual(w.hubAddresses?.map(\.kind), [.publicURL, .tailnet, .lan, .lan])
+        url = ws.appendingPathComponent("welcome.json")
+        guard case .welcome(let old) = try decode(Envelope.self, Data(contentsOf: url), url).message else { return XCTFail("not a welcome") }
+        XCTAssertNil(old.hubAddresses, "older hubs send none")
+        url = ws.appendingPathComponent("hubAddresses.json")
+        guard case .hubAddresses(let u) = try decode(Envelope.self, Data(contentsOf: url), url).message else { return XCTFail("not hubAddresses") }
+        XCTAssertEqual(u.addresses.first, HubAddress(url: "https://paddock-hub.tailnet-example.ts.net:47800", kind: .tailnet))
+        XCTAssertLessThanOrEqual(u.addresses.count, HubAddressesUpdate.maxCount)
+        url = Self.fixtures.appendingPathComponent("http/hubInfo.json")
+        XCTAssertEqual(try decode(HubInfo.self, Data(contentsOf: url), url).addresses?.first?.kind, .publicURL)
+        url = Self.fixtures.appendingPathComponent("http/hubInfo.older-hub.json")
+        XCTAssertNil(try decode(HubInfo.self, Data(contentsOf: url), url).addresses)
+        let unknown = try PaddockJSON.makeDecoder().decode(HubAddress.self, from: Data(#"{"url":"https://hub.example","kind":"satellite"}"#.utf8))
+        XCTAssertEqual(unknown.kind, .unknown)
     }
 
     func testUnknownEnumValuesDoNotFail() throws {

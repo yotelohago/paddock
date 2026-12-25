@@ -179,6 +179,9 @@ type Welcome struct {
 	// KeySet is the latest signed admin key set, if any (agents apply it only
 	// when it's newer and signed by a key they already trust).
 	KeySet *Signed `json:"keySet,omitempty"`
+	// HubAddresses: every address on which the hub presents its own pinned
+	// key (SPEC §4.3). nil from older hubs; a hub that has none sends [].
+	HubAddresses []HubAddress `json:"hubAddresses,omitzero"`
 }
 
 // AdminKey is an admin Mac's P-256 public key (65-byte X9.63, base64).
@@ -897,6 +900,8 @@ func PayloadFor(typ string) any {
 		return &AlarmChange{}
 	case TypeAdminKeys:
 		return &AdminKeysUpdate{}
+	case TypeHubAddresses:
+		return &HubAddresses{}
 	case TypeWatch:
 		return &Watch{}
 	case TypeLiveHeartbeat:
