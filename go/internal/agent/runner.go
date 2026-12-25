@@ -43,7 +43,8 @@ func defaultHooks() Hooks {
 }
 
 type job struct {
-	class     string // the command's class (SPEC §34.2), for cancels
+	kind      string          // the command's kind and args, for cancels: a cancel needs
+	args      json.RawMessage // the right to run it (SPEC §34.2, §34.4)
 	cancel    context.CancelFunc
 	cancelled bool
 	mu        sync.Mutex
@@ -77,7 +78,7 @@ func failed(format string, a ...any) cmdResult {
 // start queues a verified command (extra commands wait for a slot).
 func (r *runner) start(ctx context.Context, v verified) {
 	jctx, cancel := context.WithCancel(ctx)
-	j := &job{cancel: cancel, class: protocol.CommandClass(v.Batch.Kind, v.Batch.Args)}
+	j := &job{cancel: cancel, kind: v.Batch.Kind, args: v.Batch.Args}
 	r.mu.Lock()
 	r.running[v.CommandID] = j
 	r.mu.Unlock()
@@ -121,17 +122,17 @@ func (r *runner) report(v verified, started time.Time, res cmdResult) {
 	}
 }
 
-// cancel stops a running or queued command if allowed(its class) says the
-// canceller's role may run it. found: there was such a command; permitted:
-// the role allowed it.
-func (r *runner) cancel(id string, allowed func(class string) bool) (found, permitted bool) {
+// cancel stops a running or queued command if allowed(its kind, args) says
+// the canceller may run it (nil error). found: there was such a command;
+// permitted: the canceller may.
+func (r *runner) cancel(id string, allowed func(kind string, args json.RawMessage) error) (found, permitted bool) {
 	r.mu.Lock()
 	j := r.running[id]
 	r.mu.Unlock()
 	if j == nil {
 		return false, true
 	}
-	if !allowed(j.class) {
+	if allowed(j.kind, j.args) != nil {
 		return true, false
 	}
 	j.mu.Lock()

@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -265,7 +266,7 @@ func TestRolesEndToEnd(t *testing.T) {
 		hubGet(t, addr, owner.token, "/api/v1/machines/"+creds.AgentID, &md)
 		return md.Inventory != nil && md.Inventory.AgentInstall != nil
 	})
-	if !strings.Contains(strings.Join(md.Inventory.AgentInstall.Capabilities, ","), protocol.CapabilityRoles) {
+	if caps := md.Inventory.AgentInstall.Capabilities; !slices.Contains(caps, protocol.CapabilityRoles) || !slices.Contains(caps, protocol.CapabilityAccess) {
 		t.Fatalf("capabilities %v", md.Inventory.AgentInstall.Capabilities)
 	}
 

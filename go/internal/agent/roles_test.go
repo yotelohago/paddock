@@ -127,11 +127,18 @@ func TestApplyKeySetRoles(t *testing.T) {
 }
 
 func TestCancelNeedsTheCommandsClass(t *testing.T) {
-	r := &runner{running: map[string]*job{"C1": {class: protocol.ClassDestructive, cancel: func() {}}}}
-	if found, ok := r.cancel("C1", protocol.RightsOf(protocol.RoleOperator).AllowsCommand); !found || ok {
+	op, admin := newTestKey(t), newTestKey(t)
+	trust := Trust{AdminKeys: []protocol.AdminKey{withRole(op, protocol.RoleOperator), withRole(admin, protocol.RoleAdmin)}}
+	r := &runner{running: map[string]*job{"C1": {kind: "reboot", cancel: func() {}}}}
+	as := func(k testKey) func(string, json.RawMessage) error {
+		return func(kind string, args json.RawMessage) error {
+			return checkSigner(trust, k.admin.KeyID, kind, args, "A1")
+		}
+	}
+	if found, ok := r.cancel("C1", as(op)); !found || ok {
 		t.Fatal("an operator cancelled a reboot")
 	}
-	if found, ok := r.cancel("C1", protocol.RightsOf(protocol.RoleAdmin).AllowsCommand); !found || !ok {
+	if found, ok := r.cancel("C1", as(admin)); !found || !ok {
 		t.Fatal("an admin couldn't cancel a reboot")
 	}
 }

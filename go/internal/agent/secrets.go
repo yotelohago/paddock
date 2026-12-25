@@ -171,10 +171,13 @@ func (s *secretStore) apply(ctx context.Context, deliveries []protocol.SecretDel
 			s.a.Log.Warn("secrets: bundle for another hub refused", "name", p.Name)
 			continue
 		}
-		// Roles (SPEC §34.2): placing a secret needs vault read and the
-		// destructive command class. Never stored, so never restored.
-		if role, _ := protocol.KeyRole(trust.AdminKeys, b.KeyID); !protocol.RightsOf(role).AllowsSecretDelivery() {
-			s.a.Log.Warn("secrets: bundle refused: the signer's role can't place secrets", "name", p.Name, "key", short(b.KeyID), "role", role)
+		// Roles and access (SPEC §34.2, §34.4): placing a secret needs vault
+		// read and the destructive command class (a key with access:
+		// cmd.secrets on this machine, and vault.read). Never stored, so
+		// never restored.
+		if k, found := protocol.AccessOf(trust.AdminKeys, trust.Groups, b.KeyID); !found || !allowedSecret(k, s.a.Creds.AgentID) {
+			s.a.Log.Warn("secrets: bundle refused: the signer may not place secrets here", "name", p.Name, "key", short(b.KeyID),
+				"role", protocol.EffectiveRole(k.Role), "access", k.Customised())
 			continue
 		}
 		t, ok := p.Target(s.a.Creds.AgentID)
@@ -373,4 +376,9 @@ func (a *Agent) decorateInventory(inv *protocol.Inventory) {
 	}
 	inv.SecretKeys = a.secrets.publicKeys()
 	inv.Secrets = a.secrets.statuses()
+}
+
+func allowedSecret(k protocol.KeyAccess, agentID string) bool {
+	ok, _ := k.AllowsSecretDelivery(agentID)
+	return ok
 }

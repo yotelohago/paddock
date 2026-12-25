@@ -395,14 +395,17 @@ func (a *Agent) handleCommand(c protocol.Command) {
 }
 
 func (a *Agent) handleCancel(c protocol.Cancel) {
-	role, err := a.verifyCancel(c, time.Now().UTC())
+	trust, err := a.verifyCancel(c, time.Now().UTC())
 	if err != nil {
 		a.Log.Warn("rejected cancel", "command", c.CommandID, "err", err)
 		return
 	}
-	found, permitted := a.run.cancel(c.CommandID, protocol.RightsOf(role).AllowsCommand)
+	// A cancel needs the right to run the command it cancels, here.
+	found, permitted := a.run.cancel(c.CommandID, func(kind string, args json.RawMessage) error {
+		return checkSigner(trust, c.Cancel.KeyID, kind, args, a.Creds.AgentID)
+	})
 	if !permitted {
-		a.Log.Warn("rejected cancel: the signer's role can't run this command", "command", c.CommandID, "role", role)
+		a.Log.Warn("rejected cancel: the signer may not run this command here", "command", c.CommandID, "key", short(c.Cancel.KeyID))
 		return
 	}
 	if !found {

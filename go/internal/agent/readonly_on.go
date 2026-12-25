@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
@@ -21,7 +22,9 @@ func newRunner(a *Agent) *runner { return &runner{a: a} }
 
 func (r *runner) start(context.Context, verified) {}
 
-func (r *runner) cancel(string, func(class string) bool) (bool, bool) { return false, true }
+func (r *runner) cancel(string, func(kind string, args json.RawMessage) error) (bool, bool) {
+	return false, true
+}
 
 // refuseReadOnly answers every command without looking at it.
 func (a *Agent) refuseReadOnly(c protocol.Command) {

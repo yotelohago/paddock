@@ -71,8 +71,9 @@ func classifyInstall(f installFacts) protocol.AgentInstall {
 	if !f.ReadOnly {
 		in.Capabilities = append(in.Capabilities, protocol.KindUpdateAgent, protocol.KindWakeOnLan, protocol.KindNoSleep, protocol.KindPowerSettings)
 	}
-	// Every agent from this version on enforces roles (SPEC §34.2).
-	in.Capabilities = append(in.Capabilities, protocol.CapabilityRoles)
+	// Every agent from this version on enforces roles (SPEC §34.2) and
+	// per-feature access (SPEC §34.4).
+	in.Capabilities = append(in.Capabilities, protocol.CapabilityRoles, protocol.CapabilityAccess)
 	in.Container = f.Container
 	no := func(kind, reason string) protocol.AgentInstall {
 		in.Kind, in.Reason = kind, reason
