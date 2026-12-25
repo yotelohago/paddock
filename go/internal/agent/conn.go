@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -33,6 +35,9 @@ type session struct {
 	writeMu sync.Mutex
 	acks    chan int64
 	welcome chan protocol.Welcome
+	// hubOK: this session's welcome came from the pinned hub id, so its
+	// hubAddresses messages are taken (read loop only).
+	hubOK bool
 }
 
 func (s *session) send(ctx context.Context, typ string, payload any) error {
@@ -51,19 +56,30 @@ func (s *session) send(ctx context.Context, typ string, payload any) error {
 // connectLoop reconnects forever with exponential backoff + jitter (1 s → reconnectMaxSec, default 60 s).
 // The capped retry is the "half-open probe"; the agent never gives up (SPEC §4.3).
 func (a *Agent) connectLoop(ctx context.Context) {
-	backoff := time.Second
+	base := a.retryBase
+	if base <= 0 {
+		base = time.Second
+	}
+	backoff := base
 	for ctx.Err() == nil {
 		start := time.Now()
-		err := a.runSession(ctx)
+		at := a.addrs.current().URL
+		reached, err := a.runSession(ctx, at)
 		if ctx.Err() != nil {
 			return
 		}
 		if time.Since(start) > time.Minute {
-			backoff = time.Second // the session was healthy; start over
+			backoff = base // the session was healthy; start over
 		}
 		if errors.Is(err, errWoke) {
-			backoff = time.Second
+			backoff = base
 			continue
+		}
+		if err != nil && !reached {
+			// No hub answered at that address: the next attempt tries the
+			// hub's next one. Anything a server said (a key that isn't the
+			// pinned one, 401) stays a failure on this address.
+			a.addrs.unreachable(at)
 		}
 		wait := backoff/2 + time.Duration(rand.Int64N(int64(backoff/2)+1))
 		if replacedByOther(err) {
@@ -80,7 +96,7 @@ func (a *Agent) connectLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-a.wake: // woke from sleep: retry immediately
-			backoff = time.Second
+			backoff = base
 		case <-time.After(wait):
 			backoff = min(backoff*2, a.Config.ReconnectMax())
 		}
@@ -102,28 +118,50 @@ func wsURL(hub string) string {
 	return "ws://" + strings.TrimPrefix(u, "http://")
 }
 
-func (a *Agent) runSession(ctx context.Context) error {
-	// Pinned hub key, or (hubCA) the hub's certificate authority.
+// runSession connects to the hub at hubURL and serves the session until it
+// ends. reached reports whether a server answered there (the TLS handshake
+// began): only an attempt that never got that far moves on to the hub's
+// next address.
+func (a *Agent) runSession(ctx context.Context, hubURL string) (reached bool, err error) {
+	// Pinned hub key, or (hubCA) the hub's certificate authority. The same
+	// check on every address: the pin is the identity, not the name.
 	client, err := tlspin.Client(a.Config.HubCertFingerprint, a.Config.HubCA, 0)
 	if err != nil {
-		return err
+		return false, err
 	}
 	a.Config.UseProxy(client)
-	dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	conn, resp, err := websocket.Dial(dctx, wsURL(a.Config.HubURL), &websocket.DialOptions{
+	if a.dial != nil { // tests: a fake network, no proxy
+		tr := client.Transport.(*http.Transport)
+		tr.DialContext, tr.Proxy = a.dial, nil
+	}
+	var answered atomic.Bool
+	trace := &httptrace.ClientTrace{
+		TLSHandshakeStart: func() { answered.Store(true) },
+		GotConn:           func(httptrace.GotConnInfo) { answered.Store(true) }, // http:// (this machine only)
+	}
+	dctx, cancel := context.WithTimeout(httptrace.WithClientTrace(ctx, trace), 15*time.Second)
+	conn, resp, err := websocket.Dial(dctx, wsURL(hubURL), &websocket.DialOptions{
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + a.Creds.AgentToken}},
 		HTTPClient: client,
 	})
 	cancel()
-	if resp != nil && resp.StatusCode == http.StatusUnauthorized {
-		return errUnauthorized
+	if resp != nil {
+		answered.Store(true)
 	}
-	if resp != nil && resp.StatusCode == http.StatusBadRequest && strings.HasPrefix(a.Config.HubURL, "http://") {
-		return errors.New("the hub rejected plain HTTP: it now uses HTTPS. Re-enroll with --hub https://… --hub-fingerprint (paddock hub fingerprint --raw)")
+	if resp != nil && resp.StatusCode == http.StatusUnauthorized {
+		return true, errUnauthorized
+	}
+	if resp != nil && resp.StatusCode == http.StatusBadRequest && strings.HasPrefix(hubURL, "http://") {
+		return true, errors.New("the hub rejected plain HTTP: it now uses HTTPS. Re-enroll with --hub https://… --hub-fingerprint (paddock hub fingerprint --raw)")
 	}
 	if err != nil {
-		return err
+		return answered.Load(), err
 	}
+	return true, a.serveSession(ctx, conn, hubURL)
+}
+
+// serveSession runs an open connection: hello, welcome, then the session.
+func (a *Agent) serveSession(ctx context.Context, conn *websocket.Conn, hubURL string) error {
 	conn.SetReadLimit(4 << 20)
 	s := &session{conn: conn, acks: make(chan int64, 64), welcome: make(chan protocol.Welcome, 1)}
 	sctx, cancelSession := context.WithCancel(ctx)
@@ -157,13 +195,14 @@ func (a *Agent) runSession(ctx context.Context) error {
 	if w.KeySet != nil {
 		a.applyKeySet(*w.KeySet)
 	}
+	a.addrs.connected(hubURL)
 	a.mu.Lock()
 	a.sentUpTo, a.session = w.AckSeq, s
 	a.mu.Unlock()
 	if err := a.flushOutbox(sctx, s); err != nil {
 		return err
 	}
-	a.Log.Info("connected to hub", "ackSeq", w.AckSeq, "pending", func() int { n, _ := a.Buffer.Stats(); return n }())
+	a.Log.Info("connected to hub", "address", hubURL, "ackSeq", w.AckSeq, "pending", func() int { n, _ := a.Buffer.Stats(); return n }())
 
 	go a.inventoryLoop(sctx, s)
 	senderErr := make(chan error, 1)
@@ -234,10 +273,23 @@ func (a *Agent) readLoop(ctx context.Context, s *session) error {
 		case protocol.TypeWelcome:
 			var w protocol.Welcome
 			if json.Unmarshal(env.Payload, &w) == nil {
+				s.hubOK = a.sameHub(w.HubID)
+				// The hub's addresses, learned here so they keep the order
+				// they were sent in: a hubAddresses right after welcome must
+				// not be overwritten by the welcome's older list. Absent from
+				// older hubs: keep what we have.
+				if s.hubOK && w.HubAddresses != nil {
+					a.addrs.learn(w.HubAddresses, w.HubID)
+				}
 				select {
 				case s.welcome <- w:
 				default:
 				}
+			}
+		case protocol.TypeHubAddresses:
+			var m protocol.HubAddresses
+			if json.Unmarshal(env.Payload, &m) == nil && s.hubOK && m.Addresses != nil {
+				a.addrs.learn(m.Addresses, "")
 			}
 		case protocol.TypeAck:
 			var ack protocol.Ack
@@ -409,4 +461,11 @@ func (a *Agent) waitInventory(ctx context.Context, due <-chan time.Time) bool {
 			}
 		}
 	}
+}
+
+// sameHub: a welcome's hub id is the pinned one (or nothing is pinned yet).
+func (a *Agent) sameHub(id string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.trust.HubID == "" || id == "" || id == a.trust.HubID
 }

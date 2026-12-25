@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -93,6 +94,14 @@ type Agent struct {
 	runCtx context.Context // agent lifetime: commands survive reconnects
 	// secrets: machine secrets (SPEC §26); nil when unavailable or read-only.
 	secrets *secretStore
+
+	// addrs: the hub's addresses and which one the next attempt uses (SPEC §4.3).
+	addrs *hubAddrs
+	// dial replaces the TCP dialer (tests: names that don't resolve,
+	// refused connections, without the network); nil: the default.
+	dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	// retryBase is the first reconnect backoff (0: a second; tests shorten it).
+	retryBase time.Duration
 }
 
 type outMsg struct {
@@ -138,6 +147,7 @@ func New(cfg Config, paths Paths, p platform.Platform, log *slog.Logger) (*Agent
 		trafficSrc:  platformTraffic{},
 		readMetrics: platform.ReadMetrics,
 		readProcs:   platform.Processes,
+		addrs:       newHubAddrs(paths, cfg, trust.HubID, log),
 	}
 	a.run = newRunner(a)
 	a.containers = containers.NewManager(log)
@@ -163,7 +173,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		defer a.noSleep.stop()
 	}
 	a.Log.Info("agent starting", "version", Version, "hub", a.Config.HubURL, "agentId", a.Creds.AgentID,
-		"epoch", a.Buffer.Epoch(), "lastSeq", a.Buffer.LastSeq())
+		"epoch", a.Buffer.Epoch(), "lastSeq", a.Buffer.LastSeq(), "hubAddresses", a.addrs.count(), "tryFirst", a.addrs.current().URL)
 	var wg sync.WaitGroup
 	wg.Add(4)
 	go func() { defer wg.Done(); a.sampleLoop(ctx) }()
@@ -493,17 +503,44 @@ func mergeInventory(dst, src *protocol.Inventory) {
 // with the same hub proves the machine's record with its current agent
 // token (see EnrollAgain).
 func Enroll(ctx context.Context, paths Paths, cfg Config, hubURL, token string, fingerprints []string, p platform.Platform) (Credentials, error) {
-	prev, _ := LoadCredentials(paths)
-	return EnrollAgain(ctx, paths, cfg, hubURL, token, fingerprints, p, prev)
+	return EnrollAgain(ctx, paths, cfg, hubURL, token, fingerprints, p, ReadPrevious(paths))
+}
+
+// Previous is what an enrolled machine had, read before enrolling again
+// (and before --replace drops its state): its credentials and the addresses
+// its hub announced (SPEC §4.3).
+type Previous struct {
+	Creds     Credentials
+	Addresses HubAddressState
+}
+
+// ReadPrevious reads them from the state directory (zero values when absent).
+func ReadPrevious(paths Paths) Previous {
+	var prev Previous
+	prev.Creds, _ = LoadCredentials(paths)
+	prev.Addresses, _ = LoadHubAddresses(paths)
+	return prev
+}
+
+// sameHubURL reports whether hubURL reaches the hub the machine was
+// enrolled with: its saved hub URL, or (with a pinned key) one of the
+// addresses that hub announced while this very key was pinned, so the TLS
+// check on hubURL is against the same key as before.
+func sameHubURL(cfg Config, known HubAddressState, hubURL string) bool {
+	if cfg.HubURL != "" && strings.TrimRight(cfg.HubURL, "/") == hubURL {
+		return true
+	}
+	return known.usableFor(cfg, "") && known.knows(hubURL) && strings.HasPrefix(strings.ToLower(hubURL), "https://")
 }
 
 // EnrollAgain is Enroll for a machine that was enrolled with prev (read
 // before its state was dropped). The hub lets an enrolled machine's record
 // change hands only with proof: a token bound to that record, or the
 // record's current agent token, which this sends (Authorization: Bearer)
-// when cfg's saved hub URL is hubURL. Never to another hub: the token is
-// that hub's secret.
-func EnrollAgain(ctx context.Context, paths Paths, cfg Config, hubURL, token string, fingerprints []string, p platform.Platform, prev Credentials) (Credentials, error) {
+// to the same hub only (sameHubURL): its saved hub URL, or another of that
+// hub's addresses under the same pinned key. Never to another hub: the
+// token is that hub's secret.
+func EnrollAgain(ctx context.Context, paths Paths, cfg Config, hubURL, token string, fingerprints []string, p platform.Platform, prev Previous) (Credentials, error) {
 	info, err := p.Info(ctx)
 	if err != nil {
 		return Credentials{}, err
@@ -527,8 +564,8 @@ func EnrollAgain(ctx context.Context, paths Paths, cfg Config, hubURL, token str
 	hubURL = strings.TrimRight(hubURL, "/")
 	req, _ := http.NewRequestWithContext(ctx, "POST", hubURL+"/api/v1/enroll", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	if prev.AgentToken != "" && cfg.HubURL != "" && strings.TrimRight(cfg.HubURL, "/") == hubURL {
-		req.Header.Set("Authorization", "Bearer "+prev.AgentToken)
+	if prev.Creds.AgentToken != "" && sameHubURL(cfg, prev.Addresses, hubURL) {
+		req.Header.Set("Authorization", "Bearer "+prev.Creds.AgentToken)
 	}
 	client, err := tlspin.Client(cfg.HubCertFingerprint, cfg.HubCA, 30*time.Second)
 	if err != nil {
@@ -560,6 +597,15 @@ func EnrollAgain(ctx context.Context, paths Paths, cfg Config, hubURL, token str
 	}
 	trust.EnrolledAt = time.Now().UTC()
 	if err := SaveTrust(paths, trust); err != nil {
+		return Credentials{}, err
+	}
+	// The same hub under the same key keeps the addresses it announced; the
+	// address given here is tried first. Anything else starts over.
+	addrs := HubAddressState{HubID: er.HubID, Fingerprint: pinned(cfg)}
+	if prev.Addresses.usableFor(cfg, er.HubID) {
+		addrs.Addresses, addrs.UpdatedAt = prev.Addresses.Addresses, prev.Addresses.UpdatedAt
+	}
+	if err := SaveHubAddresses(paths, addrs); err != nil {
 		return Credentials{}, err
 	}
 	cfg.HubURL = hubURL

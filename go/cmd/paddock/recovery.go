@@ -136,9 +136,10 @@ func agentTrust(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	// The public keys come from the agent's own hub over the pinned TLS key;
-	// only the ids typed here are kept.
-	req, _ := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(cfg.HubURL, "/")+"/agent/v1/admin-keys", nil)
+	// The public keys come from the agent's own hub over the pinned TLS key
+	// (at the address that last connected, the enrolled one if none); only
+	// the ids typed here are kept.
+	req, _ := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(agent.PreferredHubURL(paths, cfg), "/")+"/agent/v1/admin-keys", nil)
 	req.Header.Set("Authorization", "Bearer "+creds.AgentToken)
 	client, err := tlspin.Client(cfg.HubCertFingerprint, cfg.HubCA, 20*time.Second)
 	if err != nil {

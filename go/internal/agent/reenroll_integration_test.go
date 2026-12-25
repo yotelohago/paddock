@@ -80,7 +80,7 @@ func TestEnrollAgainNeedsTheCurrentAgentToken(t *testing.T) {
 	// State dropped first (--replace), the previous credentials passed along.
 	cfg, _ = agent.LoadConfig(paths.ConfigFile)
 	os.RemoveAll(paths.StateDir)
-	third, err := agent.EnrollAgain(context.Background(), paths, cfg, hub, newToken(), nil, &fakePlatform{}, again)
+	third, err := agent.EnrollAgain(context.Background(), paths, cfg, hub, newToken(), nil, &fakePlatform{}, agent.Previous{Creds: again})
 	if err != nil || third.AgentID != first.AgentID {
 		t.Fatalf("enroll after --replace: %+v %v", third, err)
 	}

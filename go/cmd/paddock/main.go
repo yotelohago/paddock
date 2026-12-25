@@ -40,7 +40,7 @@ const usage = `usage:
   paddock agent run [--dir D]           run the agent
   paddock agent enroll --hub URL --token-file F|--token T [--hub-fingerprint FP | --hub-ca system|FILE] [--admin-keys ID,ID] [--proxy URL] [--dir D]
   paddock agent proxy [URL | --clear] [--dir D]   show or set how the agent reaches its hub (http:// or socks5://host:port)
-  paddock agent status [--dir D]        show config, enrollment and buffer state
+  paddock agent status [--dir D]        show config, enrollment, the hub's addresses and buffer state
   paddock agent collect [--json]        collect and print inventory
   paddock agent trust reset --admin-keys ID   recovery: trust only these admin keys (from this machine's hub)
   paddock agent service install|uninstall|start|stop|status   (Windows, macOS) install and manage the agent service
@@ -480,6 +480,9 @@ func agentStatus(args []string) error {
 		}
 		out["hubId"], out["trustedAdminKeys"] = t.HubID, ids
 	}
+	// Where the agent looks for its hub: the enrolled address and the ones
+	// the hub announced, and the one that last connected (SPEC §4.3).
+	out["hubAddresses"] = agent.DescribeHubAddresses(paths, cfg)
 	if b, err := agent.OpenBuffer(paths.StateDir, 24*3600e9, 10<<20); err == nil {
 		n, size := b.Stats()
 		out["epoch"], out["lastSeq"], out["pendingRecords"], out["pendingBytes"] = b.Epoch(), b.LastSeq(), n, size
