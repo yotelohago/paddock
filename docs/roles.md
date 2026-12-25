@@ -11,6 +11,10 @@ The table lives in one place per language (`go/internal/protocol/roles.go`,
 `apple/Sources/PaddockProtocol/Roles.swift`); both are tested against
 `protocol/fixtures/roles/rights.json`.
 
+A role is a preset of [per-feature access](#per-feature-access): a key
+can also carry its own grants (permissions on some machines), and its role
+then stays the floor that older agents and apps apply.
+
 ## Built-in roles
 
 | Role | Manage access | Commands | Vault | Hub scopes |
@@ -91,7 +95,9 @@ Hub, agents and apps apply the same rules (`protocol/fixtures/roles/keysets.json
   trusted now minus that key, nothing else changed (every other entry keeps
   its public key, device name and role);
 - a key that has a narrower role becomes owner only by saying `"owner"`, so
-  an app too old to know roles can't silently make everyone an owner.
+  an app too old to know roles can't silently make everyone an owner;
+- the access rules below (a leaving device changes no one's access and no
+  group; every role is contained in its key's access).
 
 Apps verify roles from the signed sets (`keySet` in
 `GET /api/v1/admin-devices`, and the chain from
@@ -99,6 +105,128 @@ Apps verify roles from the signed sets (`keySet` in
 fields. Agents that enforce roles report the capability `roles` in
 `agentInstall.capabilities`; older agents treat every approved key as an
 owner.
+
+## Per-feature access
+
+A key set entry may carry `access`: a list of grants, each a set of
+permissions with a scope. The set may carry `groups`: named lists of
+machines (agent ids) that grants refer to. Both are signed with the set,
+so only an owner (`access.manage`) changes them.
+
+```json
+{"keyId": "…", "publicKey": "…", "deviceName": "Alex's iPhone", "role": "vaultReader",
+ "access": [
+   {"allow": ["ssh.terminal", "ssh.files.read", "…", "vault.read"], "machines": "all"},
+   {"allow": ["fleet.view", "history.view", "cmd.power"], "machines": {"groups": ["lab"], "ids": ["01JM…"]},
+    "logins": ["alex"]}
+ ]}
+```
+
+`machines` is `"all"` (machines enrolled later too) or
+`{"groups": […], "ids": […]}`. `logins` (SSH accounts, for `ssh.*`) and
+`folders` (vault folders, for `vault.*`) are carried and checked for shape
+only, for later phases: absent means not limited, and a list, when present,
+names at least one. Schemas: `accessGrant.schema.json`,
+`accessGroup.schema.json`; Go `protocol/access.go`, Swift `Access.swift`,
+tested against `protocol/fixtures/roles/access-eval.json` and
+`access-keysets.json`.
+
+**Permissions** (`rights.json` `permissions`, with what enforces each):
+
+| Section | Permissions | Scoped by | Enforced by |
+|---|---|---|---|
+| Fleet | `fleet.view`, `history.view`, `activity.view`, `fleet.operate` | machines | hub |
+| Alarms | `alarms.view`, `alarms.handle` | machines | hub |
+| Commands | `cmd.refresh`, `cmd.updates.check`, `cmd.updates.install`, `cmd.session`, `cmd.power`, `cmd.services.start`, `cmd.services.stop`, `cmd.processes.kill`, `cmd.agent`, `cmd.secrets`, `cmd.shell` | machines | agent |
+| SSH | `ssh.terminal`, `ssh.files.read`, `ssh.files.write`, `ssh.forward`, `ssh.forward.remote`, `ssh.browse`, `ssh.desktop` | machines, logins | app (for now) |
+| Vault | `vault.read`, `vault.write` | folders | vault crypto, signatures |
+| Hub | `hub.settings`, `hub.machines`, `tokens.mcp`, `tokens.notify` | — | hub |
+| Access | `access.manage` | — | signatures (owners only) |
+
+A name a verifier doesn't know is ignored: grants only ever add, so a newer
+app's permission gives an older agent nothing. `access.manage` counts only
+on a key whose role is `owner`.
+
+**Commands → permissions** (`rights.json` `kindPermission`):
+
+| Kind | Permission |
+|---|---|
+| `refreshInventory` | `cmd.refresh` |
+| `checkUpdates` | `cmd.updates.check` |
+| `installUpdates` | `cmd.updates.install` |
+| `lockScreen`, `noSleep`, `powerSettings`, `wakeOnLan` | `cmd.session` |
+| `reboot`, `shutdown` | `cmd.power` |
+| `killProcess` | `cmd.processes.kill` |
+| `setConfig`, `resetConfig`, `updateAgent` | `cmd.agent` |
+| `container` start, restart, imagePull, composeUp, composeRestart, composePull; `limaCtl` start, restart | `cmd.services.start` |
+| `container` stop, kill, remove, imageRemove, composeDown; `limaCtl` stop | `cmd.services.stop` |
+| `shell`, `installSSHKey`, `container` run; any other kind or action | `cmd.shell` |
+
+Machine secrets need `cmd.secrets` on the machine and `vault.read`. Actions
+are read as for command classes (an ambiguous `action` is `cmd.shell`).
+
+**Roles are presets.** Each role is one grant of its permissions on all
+machines (`rights.json` `presets`), and reproduces the role table above
+exactly. A key without `access` has exactly its role's preset and is checked
+as before (classes, reason `role`). A key with `access` must keep a role
+whose preset its access fully contains: every permission of it on all
+machines, with logins and folders not limited (`roleExceedsAccess`
+otherwise). So an agent or app too old for access, which applies the role,
+gives a customised key less than its access, never more. Only the role
+`vaultReader` has no fleet permissions in its preset, so a device that sees
+only some machines has that role (and with it `vault.read` and the `ssh.*`
+permissions everywhere, its preset). To reset a key to its role, write its
+preset as its access: a set that only drops `access` is refused (below).
+
+**Key set rules** (on top of the role rules): groups have unique ids
+(`duplicateGroup`), a grant names only groups of the set (`unknownGroup`),
+grants and groups have their shape (`badAccess`), every role is contained
+in its key's access (`roleExceedsAccess`), unknown roles are refused
+(`unknownRole`), and a signer that isn't an owner (which may only remove
+itself) leaves every other key's access and the groups exactly as they were
+(`notAllowed`).
+
+**Agents** run a command from a key with access only if a grant of the
+kind's permission covers the agent's own id (directly or through a group);
+otherwise they answer `commandRejected` with reason `access`. Cancels need
+the right to run the cancelled command there. Agents that do this report
+the capability `access` in `agentInstall.capabilities`; older agents apply
+each key's role.
+
+**The hub** stores each key's access with groups resolved
+(`admin_keys.access`, migration 19), from the latest signed set only. A
+device's token gets the hub scopes its permissions give
+(`rights.json` `hubScopeOf`: `fleet.view` → `fleet`, `history.view` →
+`history`, `activity.view` → `activity`, `alarms.view` → `alarms`,
+`fleet.operate` and `alarms.handle` → `operate`, `vault.read` →
+`vaultBlob`, `vault.write` → `vaultWrite`, `hub.*` and `tokens.*` →
+`manageHub`, `access.manage` → `manageAccess`), and each scope reaches only
+the machines of the permissions that give it:
+
+- a machine's own endpoints answer `404` for a machine the device doesn't
+  see; lists (machines, software, commands, alarms and their events,
+  notifications, secrets, wake relays) leave it out;
+- items about several machines (load tests, proposals) and audit entries
+  show only if the device sees every machine they name; an audit entry
+  about no machine, a notification about no machine and AWS instances only
+  to a device that sees all machines;
+- the events stream drops events about machines the device doesn't see;
+- hub-wide endpoints check their own permission, not just the scope
+  (`tokens.mcp` gives `manageHub` but not `hub.settings`); starting and
+  stopping load tests and rejecting proposals need `fleet.operate` on their
+  machines, refreshing AWS on all of them, and acknowledging and snoozing
+  `alarms.handle` on the alarm's machine;
+- commands, cancels and machine secrets are checked on every target before
+  anything is stored: `403` naming the machines no grant covers;
+- MCP tokens see only what their creator sees ([MCP](mcp.md#create-a-token)).
+
+**Older apps** that re-sign a set without the fields they don't know would
+drop access and groups. The hub refuses, with `409` ("update Paddock on
+this device"), a set that drops another key's `access` without otherwise
+changing that key (same public key, name and role), or that has no
+`groups` when the current set has some. Apps that know access keep both
+(`"groups": []` once there were groups). Groups absent and empty are not
+the same for this check.
 
 ## Agents pin keys, not roles
 
@@ -109,8 +237,9 @@ set the agent verifies against the keys it pins: the enroll response and
 `GET /agent/v1/admin-keys` carry the hub's latest signed set as `keySet`
 (as `welcome` does). `agent.PinTrust`:
 
-- the set is signed by a pinned key, for this hub, and not older than the
-  version the machine had: it is trusted as a whole (keys and roles);
+- the set is signed by a pinned key, for this hub, not older than the
+  version the machine had, and keeps the access rules that need no previous
+  set: it is trusted as a whole (keys, roles, access and groups);
 - there is no signed set at all (a hub at version 0, and a machine that
   never had one): the pinned keys are owners, as before roles;
 - otherwise (a set the pinned keys can't verify, e.g. after `paddock hub

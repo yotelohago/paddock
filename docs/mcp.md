@@ -42,6 +42,16 @@ once; the hub keeps only a salted hash. Revoke it there any time.
 Each token is limited to 60 requests a minute (bursts of 20). Every tool call
 is written to the hub's audit log: token name, tool, arguments and result size.
 
+A token never sees more than the device that made it ([per-feature
+access](roles.md#per-feature-access)). Creating one needs `tokens.mcp`, and
+each scope needs its permission on at least one machine: `fleet.view` for
+`machines:read`, `inventory:read` and `commands:propose`, `history.view`
+for `history:read` and `commands:read`, `activity.view` for `audit:read`.
+The token remembers its creator and, on every call, sees only the machines
+where that device has the permission now (and nothing once the device is
+removed). Tokens made before access existed, or with the static admin
+token, see every machine.
+
 ### Hiding names and addresses
 
 A token can also **hide hostnames, IP addresses and usernames** from the LLM
