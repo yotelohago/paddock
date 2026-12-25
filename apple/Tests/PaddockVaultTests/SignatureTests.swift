@@ -84,6 +84,29 @@ final class SignatureTests: XCTestCase {
         XCTAssertEqual(try mine.merge(forged, writers: writers), ["pw"])
     }
 
+    /// SPEC §34.4: a key's access decides, not only its role: an Operator
+    /// given vault.write writes; a Viewer given vault.read reads; a key
+    /// without access keeps its role's rights.
+    func testWritersAndReadersFollowAccess() async throws {
+        let owner = Device(role: nil)
+        var writerOp = Device(role: AdminRole.operator).adminKey
+        writerOp.access = AccessPermission.preset(AdminRole.operator)! + [AccessGrant(allow: [AccessPermission.vaultWrite], machines: .all)]
+        var readerViewer = Device(role: AdminRole.viewer).adminKey
+        readerViewer.access = AccessPermission.preset(AdminRole.viewer)! + [AccessGrant(allow: [AccessPermission.vaultRead], machines: .all)]
+        let plainOp = Device(role: AdminRole.operator).adminKey, plainViewer = Device(role: AdminRole.viewer).adminKey
+        XCTAssertTrue(writerOp.writesVault)
+        XCTAssertTrue(readerViewer.readsVault)
+        XCTAssertFalse(readerViewer.writesVault)
+        XCTAssertTrue(plainOp.readsVault)
+        XCTAssertFalse(plainOp.writesVault)
+        XCTAssertFalse(plainViewer.readsVault)
+        let writers = VaultWriters(keySet: [owner.adminKey, writerOp, readerViewer, plainOp, plainViewer])
+        XCTAssertNotNil(writers.writers[writerOp.keyId])
+        XCTAssertNil(writers.writers[plainOp.keyId])
+        XCTAssertTrue(writers.readers.contains(readerViewer.keyId))
+        XCTAssertFalse(writers.readers.contains(plainViewer.keyId))
+    }
+
     /// Before roles (every key an owner), unsigned records still merge, so
     /// vaults written by older apps keep working.
     func testLegacyKeySetAcceptsUnsigned() throws {

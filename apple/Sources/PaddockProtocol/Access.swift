@@ -471,6 +471,15 @@ extension KeySetRules {
     }
 }
 
+extension AdminKey {
+    /// Reads the vault: `vault.read` in its access, else in its role's preset
+    /// (SPEC §34.4). Vault permissions aren't scoped by machines, and folders
+    /// aren't looked at yet (the vault is all or nothing until vault folders).
+    public var readsVault: Bool { KeyAccess(role: role, access: access).allows(AccessPermission.vaultRead).isAllowed }
+    /// Writes the vault: `vault.write`, as `readsVault`.
+    public var writesVault: Bool { KeyAccess(role: role, access: access).allows(AccessPermission.vaultWrite).isAllowed }
+}
+
 extension AgentCapability {
     /// Agents that enforce per-feature access (SPEC §34.4). Without it an
     /// agent applies each key's role (its floor).

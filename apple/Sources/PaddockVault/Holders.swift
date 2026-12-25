@@ -267,7 +267,7 @@ extension UnlockedVault {
                 guard let w else { return entry(p.deviceName, .noWrap) }
                 guard Self.sameKey(w.recipient, p.agreementKey) else { return entry(p.deviceName, .wrongKey) }
                 guard let k = keys[id], Self.sameKey(k.publicKey, p.signingKey) else { return entry(p.deviceName, .notInKeySet) }
-                guard RoleRights.of(k.role).vaultRead else { return entry(p.deviceName, .roleCantRead) }
+                guard k.readsVault else { return entry(p.deviceName, .roleCantRead) }
                 return entry(p.deviceName, .verified)
             }
         }.sorted { ($0.deviceName, $0.keyId) < ($1.deviceName, $1.keyId) }

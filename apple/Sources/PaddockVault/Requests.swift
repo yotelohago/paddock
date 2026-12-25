@@ -76,8 +76,8 @@ extension VaultDocument {
 
 extension UnlockedVault {
     /// Grants a request: it must be signed by its own key (`verify`), that key
-    /// must be the one `keySet` has for its key id, with a role that reads
-    /// the vault, and `keyId` (this device) must be a writer in it. `keySet`
+    /// must be the one `keySet` has for its key id, with access (else a role)
+    /// that reads the vault, and `keyId` (this device) must be a writer in it. `keySet`
     /// is the set this device verified (KeySetVerifier), never the hub's
     /// device list. Show `r.accessCode(vaultId:)` and have the person compare
     /// it with the code on the requesting device before calling this. Wraps
@@ -93,7 +93,7 @@ extension UnlockedVault {
         guard let k = keySet.first(where: { $0.keyId == r.keyId }), Self.sameKey(k.publicKey, r.signingKey) else {
             throw VaultError.notAllowed("\(r.deviceName) isn't an approved device in the key set this device verified.")
         }
-        guard RoleRights.of(k.role).vaultRead else {
+        guard k.readsVault else {
             throw VaultError.notAllowed("\(r.deviceName)'s role can't read the vault.")
         }
         try writeHolder(keyId: r.keyId, payload: VaultHolder.Payload(r), by: keyId, now: now)

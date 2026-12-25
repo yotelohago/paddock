@@ -64,8 +64,8 @@ public enum VaultSignatureStatus: Sendable, Equatable {
 
 /// Who may write the vault, from a verified admin key set (SPEC §34.2).
 public struct VaultWriters: Sendable {
-    let writers: [String: Data] // keyId -> X9.63 public key, roles with vault write
-    let readers: Set<String> // roles with vault read
+    let writers: [String: Data] // keyId -> X9.63 public key, keys with vault.write (access, else role; SPEC §34.4)
+    let readers: Set<String> // keys with vault.read
     let known: [String: Data]
     /// Unsigned records are accepted only while every key in the set is an
     /// owner (a set from before roles: every device could write anyway, and
@@ -78,8 +78,8 @@ public struct VaultWriters: Sendable {
         for key in keys {
             guard let pk = Data(base64Encoded: key.publicKey) else { continue }
             k[key.keyId] = pk
-            if RoleRights.of(key.role).vaultWrite { w[key.keyId] = pk }
-            if RoleRights.of(key.role).vaultRead { r.insert(key.keyId) }
+            if key.writesVault { w[key.keyId] = pk }
+            if key.readsVault { r.insert(key.keyId) }
         }
         writers = w; known = k; readers = r
         acceptsUnsigned = keys.allSatisfy { AdminRole.effective($0.role) == AdminRole.owner }
