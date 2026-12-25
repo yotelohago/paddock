@@ -73,6 +73,9 @@ type Handler struct {
 	OnMetrics func(ctx context.Context, machineID string, at time.Time, hb protocol.Heartbeat)
 	// PublicIP reports the hub setting publicIPLookup, sent to agents in watch (optional: off).
 	PublicIP func() bool
+	// HubAddresses returns every address on which the hub presents its own
+	// key, sent in welcome (SPEC §4.3; nil: none sent, as older hubs).
+	HubAddresses func() []protocol.HubAddress
 
 	mu       sync.Mutex
 	sessions map[string]*session // machineID -> current session
@@ -438,9 +441,22 @@ func (h *Handler) handle(ctx context.Context, s *session, env protocol.Envelope)
 		if err != nil {
 			return err
 		}
+		var addrs []protocol.HubAddress
+		if h.HubAddresses != nil {
+			addrs = h.HubAddresses()
+		}
 		if err := s.Send(ctx, protocol.TypeWelcome, protocol.Welcome{AckSeq: ackSeq, ServerTime: now,
-			HubID: h.Commands.HubID, AdminKeys: h.Commands.ApprovedKeys(ctx), KeySet: keySet}); err != nil {
+			HubID: h.Commands.HubID, AdminKeys: h.Commands.ApprovedKeys(ctx), KeySet: keySet, HubAddresses: addrs}); err != nil {
 			return err
+		}
+		// A change pushed while this welcome was on its way may have reached
+		// the agent before it (and been dropped): send the list again.
+		if h.HubAddresses != nil {
+			if cur := h.HubAddresses(); !protocol.SameHubAddresses(addrs, cur) {
+				if err := s.Send(ctx, protocol.TypeHubAddresses, protocol.HubAddresses{Addresses: cur}); err != nil {
+					return err
+				}
+			}
 		}
 		go h.Commands.DeliverQueued(context.WithoutCancel(ctx), id)
 		h.SendWatch(ctx, id)

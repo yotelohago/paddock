@@ -60,6 +60,9 @@ type Server struct {
 	Fingerprint string
 	// PublicURL is the hub's internet address in public mode ("" otherwise).
 	PublicURL string
+	// Addresses: every address on which the hub presents its own key, as
+	// agents get them (SPEC §4.3; nil: not reported).
+	Addresses func() []protocol.HubAddress
 	// Alarms evaluates alarm rules (nil: alarms unavailable).
 	Alarms *alarms.Service
 	// Tailnet controls the hub's Tailscale node (nil: not available).
@@ -1216,6 +1219,9 @@ func (s *Server) hubInfo(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if p.Static() {
 		info["role"] = protocol.RoleOwner // the static token is the hub owner's
+	}
+	if s.Addresses != nil {
+		info["addresses"] = s.Addresses()
 	}
 	if s.Vault != nil { // the data directory
 		if copies, _ := filepath.Glob(filepath.Join(s.Vault.Dir, "*.before-schema-*")); len(copies) > 0 {

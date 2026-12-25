@@ -29,6 +29,7 @@ import (
 	"github.com/yotelohago/paddock/go/internal/hub/config"
 	"github.com/yotelohago/paddock/go/internal/hub/discovery"
 	"github.com/yotelohago/paddock/go/internal/hub/events"
+	"github.com/yotelohago/paddock/go/internal/hub/hubaddr"
 	"github.com/yotelohago/paddock/go/internal/hub/live"
 	"github.com/yotelohago/paddock/go/internal/hub/loadtest"
 	"github.com/yotelohago/paddock/go/internal/hub/mcp"
@@ -253,13 +254,34 @@ func Run(ctx context.Context, cfg config.Config) error {
 		tsTLS = httpSrv.TLSConfig.Clone()
 		tsTLS.NextProtos = []string{"http/1.1"} // WebSockets need HTTP/1.1
 	}
+	// Every address on which the hub presents its own key (SPEC §4.3): sent
+	// to agents in welcome and again when it changes, and in GET /api/v1/hub.
+	// Public mode only: its certificate is for the hub's own key, unlike
+	// PADDOCK_PUBLIC_URL alone (the user's proxy presents its own).
+	var tsNode *tailnet.Node
+	addrSrc := hubaddr.Source{Listen: cfg.Listen, TLS: cfg.TLS, LANName: discovery.LANName,
+		Tailnet: func() *hubaddr.Tailnet {
+			if tsNode == nil || !tsNode.ServesHubKey() {
+				return nil
+			}
+			if st := tsNode.Status(); st.State == "running" && st.URL != "" {
+				return &hubaddr.Tailnet{URL: st.URL, IPs: st.IPs}
+			}
+			return nil
+		}}
+	if cfg.PublicDomain != "" {
+		addrSrc.PublicURL = cfg.PublicURL
+	}
+	addrs := &hubaddr.Tracker{Compute: addrSrc.List, OnChange: func(l []protocol.HubAddress) { agents.PushHubAddresses(l) }}
+	agents.HubAddresses, srv.Addresses = addrs.Current, addrs.Current
+
 	if cfg.Offline {
 		// No Tailscale node at all: the API reports offline mode and refuses to enable it.
 		srv.Offline = true
 		slog.Info("offline mode: Tailscale and public mode are off and can't be turned on")
 	} else {
 		ts := &tailnet.Node{Dir: filepath.Join(dataDir, "tailscale"), Hostname: tsHost, Port: port, TLS: tsTLS, Serve: tsSrv.Serve}
-		srv.Tailnet = ts
+		srv.Tailnet, tsNode = ts, ts
 		if ts.WantEnabled() {
 			if err := ts.Start(ctx); err != nil {
 				slog.Error("tailscale did not start (the hub keeps running without it)", "err", err)
@@ -320,6 +342,7 @@ func Run(ctx context.Context, cfg config.Config) error {
 			}()
 		}
 	}
+	go addrs.Run(ctx, time.Minute)
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

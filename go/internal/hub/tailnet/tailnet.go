@@ -254,6 +254,13 @@ func (n *Node) Disable(ctx context.Context, signOut bool) error {
 	return s.Close()
 }
 
+// ServesHubKey reports whether the node presents the hub's own TLS key, so
+// that its URL is one of the hub's addresses (SPEC §4.3): it always serves
+// the hub's own TLS config, never Tailscale HTTPS certificates (another key,
+// which pinned agents would refuse), so this is whether TLS is on. If the
+// node ever serves Tailscale's certificates, this must say false for it.
+func (n *Node) ServesHubKey() bool { return n.TLS != nil }
+
 // Status returns the current state.
 func (n *Node) Status() Status {
 	n.mu.Lock()
