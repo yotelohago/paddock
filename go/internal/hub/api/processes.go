@@ -14,7 +14,7 @@ import (
 
 // Process list (SPEC §29 step 2): asked of the agent live; not stored.
 func (s *Server) processRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/machines/{id}/processes", s.admin(protocol.ScopeFleet, s.processList))
+	mux.Handle("GET /api/v1/machines/{id}/processes", s.machine(protocol.ScopeFleet, s.processList))
 }
 
 // processWait bounds how long the hub waits for the agent (it may take two

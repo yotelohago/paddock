@@ -295,10 +295,10 @@ type Store interface {
 	// Admin key sets (SPEC §10).
 	CurrentKeySet(ctx context.Context) (version int, signed *protocol.Signed, err error)
 	// ApplyKeySet stores set `version` (must be the current version + 1) and makes
-	// exactly the keys in roles the approved ones, with those roles (SPEC §34.2).
-	ApplyKeySet(ctx context.Context, version int, signed protocol.Signed, roles map[string]string, now time.Time) error
-	// SyncRoles sets the approved keys' roles and token scopes (at start).
-	SyncRoles(ctx context.Context, roles map[string]string) error
+	// exactly the keys in roles the approved ones, with those roles and access (SPEC §34.2, §34.4).
+	ApplyKeySet(ctx context.Context, version int, signed protocol.Signed, roles map[string]KeyRights, now time.Time) error
+	// SyncRoles sets the approved keys' roles, access and token scopes (at start).
+	SyncRoles(ctx context.Context, roles map[string]KeyRights) error
 	// ListKeySets returns the signed key sets with a version above after, oldest first.
 	ListKeySets(ctx context.Context, after int) ([]protocol.Signed, error)
 	ResetAdminKeys(ctx context.Context, keep []string, now time.Time) error

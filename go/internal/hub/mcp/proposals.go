@@ -141,7 +141,7 @@ func proposeCommand(ctx context.Context, s *Server, c caller, raw json.RawMessag
 	var ids []string
 	var names []string
 	for _, ref := range a.Machines {
-		m, err := s.find(ctx, ref)
+		m, err := s.find(ctx, c, protocol.PermFleetView, ref)
 		if err != nil {
 			return nil, nil, err
 		}

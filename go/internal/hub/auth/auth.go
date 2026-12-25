@@ -113,6 +113,49 @@ type Principal struct {
 	// its waiting screen needs (its own status and the hub's id) and
 	// decline itself; every other admin endpoint refuses it.
 	Pending bool
+	// Role and Access of the device's key in the latest signed key set
+	// (SPEC §34.4; KindDevice only), access with groups resolved: which
+	// machines each scope reaches. Access nil: the role's preset, every
+	// machine.
+	Role   string
+	Access []protocol.AccessGrant
+}
+
+// Rights is what the caller may do (the static token: an owner's).
+func (p Principal) Rights() protocol.KeyAccess {
+	switch {
+	case p.Kind == KindStatic:
+		return protocol.KeyAccess{Role: protocol.RoleOwner}
+	case p.Kind != KindDevice || p.Pending || p.Role == "":
+		return protocol.KeyAccess{Role: noRole}
+	}
+	return protocol.KeyAccess{Role: p.Role, Access: p.Access}
+}
+
+// noRole is no role at all (no preset, no rights): a caller without a key
+// in the signed set.
+const noRole = "-"
+
+// Machines is the machines whose data the caller sees under hub scope
+// scope (SPEC §34.4): none without the scope.
+func (p Principal) Machines(scope string) protocol.MachineSet {
+	if !p.Has(scope) {
+		return protocol.MachineSet{IDs: map[string]bool{}}
+	}
+	return p.Rights().ScopeMachines(scope)
+}
+
+// Sees reports whether the caller sees machine id's data under scope.
+func (p Principal) Sees(scope, id string) bool { return p.Machines(scope).Has(id) }
+
+// Allows reports whether the caller has permission perm on machine id
+// (hub-wide permissions ignore id).
+func (p Principal) Allows(perm, id string) bool {
+	if p.Kind == KindNone || p.Pending {
+		return false
+	}
+	ok, _ := p.Rights().Allows(perm, id)
+	return ok
 }
 
 // Static reports whether the caller used the static admin token.
@@ -198,7 +241,7 @@ func (a *Tokens) Resolve(r *http.Request) (Principal, error) {
 		return Principal{}, errors.New("admin token: no admin key")
 	}
 	return Principal{Kind: KindDevice, Actor: fmt.Sprintf("admin key %s", tok.KeyID[:min(8, len(tok.KeyID))]), KeyID: tok.KeyID,
-		TokenID: tok.ID, Scopes: tok.Scopes, Pending: !tok.Approved}, nil
+		TokenID: tok.ID, Scopes: tok.Scopes, Pending: !tok.Approved, Role: tok.Role, Access: tok.Access}, nil
 }
 
 // crockford excludes I, L, O, U so codes are easy to read aloud and type.

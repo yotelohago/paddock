@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/hub/auth"
+	"github.com/yotelohago/paddock/go/internal/hub/mcp"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
@@ -17,9 +18,9 @@ import (
 // once, only its salted hash is stored.
 
 func (s *Server) mcpRoutes(mux *http.ServeMux) {
-	mux.Handle("GET /api/v1/mcp-tokens", s.admin(protocol.ScopeManageHub, s.listMCPTokens))
-	mux.Handle("POST /api/v1/mcp-tokens", s.admin(protocol.ScopeManageHub, s.createMCPToken))
-	mux.Handle("DELETE /api/v1/mcp-tokens/{id}", s.admin(protocol.ScopeManageHub, s.revokeMCPToken))
+	mux.Handle("GET /api/v1/mcp-tokens", s.perm(protocol.PermTokensMCP, s.listMCPTokens))
+	mux.Handle("POST /api/v1/mcp-tokens", s.perm(protocol.PermTokensMCP, s.createMCPToken))
+	mux.Handle("DELETE /api/v1/mcp-tokens/{id}", s.perm(protocol.PermTokensMCP, s.revokeMCPToken))
 	mux.Handle("GET /api/v1/proposals", s.admin(protocol.ScopeActivity, s.listProposals))
 	mux.Handle("GET /api/v1/proposals/{id}", s.admin(protocol.ScopeActivity, s.getProposal))
 	mux.Handle("POST /api/v1/proposals/{id}/reject", s.admin(protocol.ScopeOperate, s.rejectProposal))
@@ -63,11 +64,22 @@ func (s *Server) createMCPToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// A device gives a token only what it sees itself (SPEC §34.4): each
+	// scope needs its permission on some machine, and the token keeps
+	// seeing only the machines its creator sees (mcp.ScopePermission).
+	p := principal(r)
+	creator, _ := p.Device()
+	for _, sc := range req.Scopes {
+		if perm := mcp.ScopePermission[sc]; perm != "" && p.Rights().Machines(perm).Empty() {
+			writeError(w, http.StatusForbidden, "access: this device can't give a token "+sc+" (it has no "+perm+")")
+			return
+		}
+	}
 	plain, rec := auth.NewToken(auth.PrefixMCP)
 	now := s.Clock.Now()
 	rec.CreatedAt = now
 	t := store.MCPToken{TokenRecord: rec, Name: strings.TrimSpace(req.Name), Scopes: req.Scopes, Redact: req.Redact,
-		ExpiresAt: now.Add(time.Duration(req.ExpiresInDays) * 24 * time.Hour)}
+		ExpiresAt: now.Add(time.Duration(req.ExpiresInDays) * 24 * time.Hour), Creator: creator}
 	if err := s.Store.CreateMCPToken(r.Context(), t); err != nil {
 		internalError(w, err)
 		return
@@ -126,12 +138,19 @@ func (s *Server) listProposals(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, ps)
+	seen := principal(r).Machines(protocol.ScopeActivity)
+	out := ps[:0:0]
+	for _, p := range ps {
+		if seesAll(seen, p.MachineIDs) {
+			out = append(out, p)
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) getProposal(w http.ResponseWriter, r *http.Request) {
 	p, err := s.Store.GetProposal(r.Context(), r.PathValue("id"))
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, store.ErrNotFound) || err == nil && !seesAll(principal(r).Machines(protocol.ScopeActivity), p.MachineIDs) {
 		writeError(w, http.StatusNotFound, "no such proposal")
 		return
 	} else if err != nil {
@@ -145,6 +164,19 @@ func (s *Server) rejectProposal(w http.ResponseWriter, r *http.Request) {
 	var req protocol.ProposalRejection
 	if !decode(w, r, &req) {
 		return
+	}
+	// Rejecting needs to see the proposal and to operate its machines (SPEC §34.4).
+	if p, err := s.Store.GetProposal(r.Context(), r.PathValue("id")); err == nil {
+		if !seesAll(principal(r).Machines(protocol.ScopeActivity), p.MachineIDs) {
+			writeError(w, http.StatusNotFound, "no such proposal")
+			return
+		}
+		for _, id := range p.MachineIDs {
+			if !principal(r).Allows(protocol.PermFleetOperate, id) {
+				writeError(w, http.StatusForbidden, "access: no grant of "+protocol.PermFleetOperate+" on "+id)
+				return
+			}
+		}
 	}
 	actor := principal(r).Actor
 	p, err := s.Commands.Reject(r.Context(), r.PathValue("id"), actor, strings.TrimSpace(req.Note))

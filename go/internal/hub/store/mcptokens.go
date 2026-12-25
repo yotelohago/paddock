@@ -15,7 +15,11 @@ type MCPToken struct {
 	Scopes []string
 	// Redact: what the LLM sees only as pseudonyms. Stored with the scopes as
 	// "redact:<what>" entries, so tokens need no extra column.
-	Redact     []string
+	Redact []string
+	// Creator: the admin key that made it (SPEC §34.4), whose access caps
+	// what it sees; "" for tokens made before access or with the static
+	// token. Stored with the scopes too, as a "creator:<keyId>" entry.
+	Creator    string
 	ExpiresAt  time.Time
 	LastUsedAt *time.Time
 	RevokedAt  *time.Time
@@ -23,16 +27,19 @@ type MCPToken struct {
 
 func (s *SQLite) CreateMCPToken(ctx context.Context, t MCPToken) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO mcp_tokens(id, name, salt, hash, scopes, created_at, expires_at) VALUES (?,?,?,?,?,?,?)`,
-		t.ID, t.Name, t.Salt, t.Hash, strings.Join(joinScopes(t.Scopes, t.Redact), ","), ms(t.CreatedAt), ms(t.ExpiresAt))
+		t.ID, t.Name, t.Salt, t.Hash, strings.Join(joinScopes(t.Scopes, t.Redact, t.Creator), ","), ms(t.CreatedAt), ms(t.ExpiresAt))
 	return err
 }
 
-const redactPrefix = "redact:"
+const redactPrefix, creatorPrefix = "redact:", "creator:"
 
-func joinScopes(scopes, redact []string) []string {
+func joinScopes(scopes, redact []string, creator string) []string {
 	out := append([]string{}, scopes...)
 	for _, r := range redact {
 		out = append(out, redactPrefix+r)
+	}
+	if creator != "" {
+		out = append(out, creatorPrefix+creator)
 	}
 	return out
 }
@@ -51,6 +58,8 @@ func scanMCPToken(sc interface{ Scan(...any) error }) (MCPToken, error) {
 		for _, x := range strings.Split(scopes, ",") {
 			if r, ok := strings.CutPrefix(x, redactPrefix); ok {
 				t.Redact = append(t.Redact, r)
+			} else if c, ok := strings.CutPrefix(x, creatorPrefix); ok {
+				t.Creator = c
 			} else {
 				t.Scopes = append(t.Scopes, x)
 			}

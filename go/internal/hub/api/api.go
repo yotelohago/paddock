@@ -128,14 +128,14 @@ func (s *Server) Routes() http.Handler {
 
 	mux.Handle("GET /api/v1/machines", s.admin(protocol.ScopeFleet, s.listMachines))
 	mux.Handle("GET /api/v1/software", s.admin(protocol.ScopeFleet, s.searchSoftware))
-	mux.Handle("GET /api/v1/machines/{id}", s.admin(protocol.ScopeFleet, s.getMachine))
-	mux.Handle("PATCH /api/v1/machines/{id}", s.admin(protocol.ScopeManageHub, s.patchMachine))
-	mux.Handle("DELETE /api/v1/machines/{id}", s.admin(protocol.ScopeManageHub, s.deleteMachine))
-	mux.Handle("GET /api/v1/machines/{id}/status-history", s.admin(protocol.ScopeHistory, s.statusHistory))
-	mux.Handle("POST /api/v1/machines/{id}/merge", s.admin(protocol.ScopeManageHub, s.mergeMachine))
-	mux.Handle("POST /api/v1/enrollment-tokens", s.admin(protocol.ScopeManageHub, s.createEnrollmentToken))
-	mux.Handle("GET /api/v1/enrollment-tokens", s.admin(protocol.ScopeManageHub, s.listEnrollmentTokens))
-	mux.Handle("DELETE /api/v1/enrollment-tokens/{id}", s.admin(protocol.ScopeManageHub, s.revokeEnrollmentToken))
+	mux.Handle("GET /api/v1/machines/{id}", s.machine(protocol.ScopeFleet, s.getMachine))
+	mux.Handle("PATCH /api/v1/machines/{id}", s.perm(protocol.PermHubMachines, s.patchMachine))
+	mux.Handle("DELETE /api/v1/machines/{id}", s.perm(protocol.PermHubMachines, s.deleteMachine))
+	mux.Handle("GET /api/v1/machines/{id}/status-history", s.machine(protocol.ScopeHistory, s.statusHistory))
+	mux.Handle("POST /api/v1/machines/{id}/merge", s.perm(protocol.PermHubMachines, s.mergeMachine))
+	mux.Handle("POST /api/v1/enrollment-tokens", s.perm(protocol.PermHubMachines, s.createEnrollmentToken))
+	mux.Handle("GET /api/v1/enrollment-tokens", s.perm(protocol.PermHubMachines, s.listEnrollmentTokens))
+	mux.Handle("DELETE /api/v1/enrollment-tokens/{id}", s.perm(protocol.PermHubMachines, s.revokeEnrollmentToken))
 	mux.Handle("GET /api/v1/events", s.waiting(s.events))
 	mux.Handle("POST /api/v1/commands", s.admin("", s.createCommands))
 	mux.Handle("GET /api/v1/commands", s.admin(protocol.ScopeHistory, s.listCommands))
@@ -145,10 +145,10 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/v1/admin-keys", s.admin("", s.adminKeys))
 	mux.Handle("GET /api/v1/settings", s.admin(protocol.ScopeFleet, s.getSettings))
 	mux.Handle("GET /api/v1/hub", s.waiting(s.hubInfo))
-	mux.Handle("PUT /api/v1/settings", s.admin(protocol.ScopeManageHub, s.putSettings))
+	mux.Handle("PUT /api/v1/settings", s.perm(protocol.PermHubSettings, s.putSettings))
 	mux.Handle("GET /api/v1/tailscale", s.admin(protocol.ScopeFleet, s.tailscaleStatus))
-	mux.Handle("POST /api/v1/tailscale/enable", s.admin(protocol.ScopeManageHub, s.tailscaleEnable))
-	mux.Handle("POST /api/v1/tailscale/disable", s.admin(protocol.ScopeManageHub, s.tailscaleDisable))
+	mux.Handle("POST /api/v1/tailscale/enable", s.perm(protocol.PermHubSettings, s.tailscaleEnable))
+	mux.Handle("POST /api/v1/tailscale/disable", s.perm(protocol.PermHubSettings, s.tailscaleDisable))
 	s.alarmRoutes(mux)
 	s.vaultRoutes(mux)
 	s.secretRoutes(mux)
@@ -428,7 +428,7 @@ func (s *Server) listMachines(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]protocol.Machine, 0, len(ms))
-	for _, m := range ms {
+	for _, m := range filter(principal(r), protocol.ScopeFleet, ms, func(m store.Machine) string { return m.ID }) {
 		v, err := s.Views.Machine(r.Context(), m)
 		if err != nil {
 			internalError(w, err)
@@ -659,6 +659,8 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			}
 			if sc := EventScope(env.Type); (sc != "" && !p.Has(sc)) || p.Pending {
 				continue // a waiting device gets the first adminDevices.changed after its approval
+			} else if !eventVisible(p, sc, env) {
+				continue // about a machine this device doesn't see (SPEC §34.4)
 			}
 			b, _ := json.Marshal(env)
 			wctx, c := context.WithTimeout(ctx, 10*time.Second)
@@ -1015,6 +1017,7 @@ func (s *Server) listCommands(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
+	cmds = filter(principal(r), protocol.ScopeHistory, cmds, func(c store.Command) string { return c.MachineID })
 	out := make([]protocol.CommandRecord, len(cmds))
 	for i, c := range cmds {
 		out[i] = commands.Record(c)
@@ -1024,7 +1027,7 @@ func (s *Server) listCommands(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) getCommand(w http.ResponseWriter, r *http.Request) {
 	c, err := s.Store.GetCommand(r.Context(), r.PathValue("id"))
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, store.ErrNotFound) || err == nil && !principal(r).Sees(protocol.ScopeHistory, c.MachineID) {
 		writeError(w, http.StatusNotFound, "command not found")
 		return
 	} else if err != nil {
@@ -1059,13 +1062,22 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	out := make([]protocol.AuditEntry, len(entries))
-	for i, a := range entries {
+	isMachine, err := s.machineIDs(r)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	seen := principal(r).Machines(protocol.ScopeActivity)
+	out := make([]protocol.AuditEntry, 0, len(entries))
+	for _, a := range entries {
 		targets := a.Targets
 		if targets == nil {
 			targets = []string{}
 		}
-		out[i] = protocol.AuditEntry{ID: a.ID, At: a.At, Actor: a.Actor, Action: a.Action, Targets: targets, Kind: a.Kind, Args: a.Args, Summary: a.Summary}
+		if !auditVisible(seen, targets, isMachine) {
+			continue
+		}
+		out = append(out, protocol.AuditEntry{ID: a.ID, At: a.At, Actor: a.Actor, Action: a.Action, Targets: targets, Kind: a.Kind, Args: a.Args, Summary: a.Summary})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

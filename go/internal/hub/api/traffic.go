@@ -16,8 +16,8 @@ import (
 func (s *Server) trafficRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/traffic/watch", s.admin(protocol.ScopeFleet, s.watchTraffic))
 	mux.Handle("POST /api/v1/live/watch", s.admin(protocol.ScopeFleet, s.watchLive))
-	mux.Handle("GET /api/v1/machines/{id}/traffic", s.admin(protocol.ScopeHistory, s.trafficHistory))
-	mux.Handle("GET /api/v1/machines/{id}/metrics", s.admin(protocol.ScopeHistory, s.metricsHistory))
+	mux.Handle("GET /api/v1/machines/{id}/traffic", s.machine(protocol.ScopeHistory, s.trafficHistory))
+	mux.Handle("GET /api/v1/machines/{id}/metrics", s.machine(protocol.ScopeHistory, s.metricsHistory))
 }
 
 // metricsHistory: CPU, memory and system-disk usage over time (SPEC §29).
@@ -90,8 +90,13 @@ func (s *Server) watchLive(w http.ResponseWriter, r *http.Request) {
 }
 
 // agentlessReason says why a machine can't be asked anything live ("" when it can).
+// One the caller doesn't see (SPEC §34.4) is no such machine.
 func (s *Server) agentlessReason(r *http.Request) func(id string) string {
+	seen := principal(r).Machines(protocol.ScopeFleet)
 	return func(id string) string {
+		if !seen.Has(id) {
+			return "no such machine"
+		}
 		if strings.HasPrefix(id, "aws:") {
 			return "no Paddock agent"
 		}

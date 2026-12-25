@@ -169,12 +169,32 @@ func (s *Server) machines(ctx context.Context) ([]protocol.Machine, error) {
 	return out, nil
 }
 
-// find resolves a machine by id, then by exact name or hostname.
-func (s *Server) find(ctx context.Context, ref string) (protocol.Machine, error) {
+// visible: the machines the token sees with permission perm (SPEC §34.4).
+func (s *Server) visible(ctx context.Context, c caller, perm string) ([]protocol.Machine, error) {
+	ms, err := s.machines(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen := c.sees(perm)
+	if seen.All {
+		return ms, nil
+	}
+	out := ms[:0:0]
+	for _, m := range ms {
+		if seen.Has(m.ID) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+// find resolves a machine the token sees with perm by id, then by exact
+// name or hostname.
+func (s *Server) find(ctx context.Context, c caller, perm, ref string) (protocol.Machine, error) {
 	if ref == "" {
 		return protocol.Machine{}, errors.New("machine is required")
 	}
-	ms, err := s.machines(ctx)
+	ms, err := s.visible(ctx, c, perm)
 	if err != nil {
 		return protocol.Machine{}, err
 	}
@@ -196,12 +216,12 @@ func (s *Server) find(ctx context.Context, ref string) (protocol.Machine, error)
 	return protocol.Machine{}, fmt.Errorf("%d machines are called %q; use the id", len(hits), ref)
 }
 
-func listMachines(ctx context.Context, s *Server, _ caller, args json.RawMessage) (any, []string, error) {
+func listMachines(ctx context.Context, s *Server, c caller, args json.RawMessage) (any, []string, error) {
 	a, err := parse[struct{ Query, Status, Tag string }](args)
 	if err != nil {
 		return nil, nil, err
 	}
-	ms, err := s.machines(ctx)
+	ms, err := s.visible(ctx, c, protocol.PermFleetView)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -247,7 +267,7 @@ func getMachine(ctx context.Context, s *Server, c caller, args json.RawMessage) 
 	if err != nil {
 		return nil, nil, err
 	}
-	m, err := s.find(ctx, a.Machine)
+	m, err := s.find(ctx, c, protocol.PermFleetView, a.Machine)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -269,8 +289,8 @@ func getMachine(ctx context.Context, s *Server, c caller, args json.RawMessage) 
 	return out, []string{m.ID}, nil
 }
 
-func fleetSummary(ctx context.Context, s *Server, _ caller, _ json.RawMessage) (any, []string, error) {
-	ms, err := s.machines(ctx)
+func fleetSummary(ctx context.Context, s *Server, c caller, _ json.RawMessage) (any, []string, error) {
+	ms, err := s.visible(ctx, c, protocol.PermFleetView)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -298,8 +318,9 @@ func fleetSummary(ctx context.Context, s *Server, _ caller, _ json.RawMessage) (
 		return nil, nil, err
 	}
 	firing := 0
+	seen := c.sees(protocol.PermFleetView)
 	for _, a := range alarms {
-		if a.State == "firing" {
+		if a.State == "firing" && seen.Has(a.MachineID) {
 			firing++
 		}
 	}
@@ -313,7 +334,7 @@ func fleetSummary(ctx context.Context, s *Server, _ caller, _ json.RawMessage) (
 		"notSeenForAWeek": nz(stale), "readOnlyAgents": len(readOnly), "firingAlarms": firing}, nil, nil
 }
 
-func statusHistory(ctx context.Context, s *Server, _ caller, args json.RawMessage) (any, []string, error) {
+func statusHistory(ctx context.Context, s *Server, c caller, args json.RawMessage) (any, []string, error) {
 	a, err := parse[struct {
 		Machine string
 		Hours   int
@@ -325,7 +346,7 @@ func statusHistory(ctx context.Context, s *Server, _ caller, args json.RawMessag
 		a.Hours = 24
 	}
 	a.Hours = min(a.Hours, 24*30)
-	m, err := s.find(ctx, a.Machine)
+	m, err := s.find(ctx, c, protocol.PermHistoryView, a.Machine)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -371,7 +392,7 @@ func onlinePercent(evs []store.StatusEvent, current string, since, now time.Time
 	return float64(int(float64(online)/float64(total)*1000)) / 10
 }
 
-func listCommands(ctx context.Context, s *Server, _ caller, args json.RawMessage) (any, []string, error) {
+func listCommands(ctx context.Context, s *Server, c caller, args json.RawMessage) (any, []string, error) {
 	a, err := parse[struct {
 		Machine string
 		Limit   int
@@ -385,7 +406,7 @@ func listCommands(ctx context.Context, s *Server, _ caller, args json.RawMessage
 	f := store.CommandFilter{Limit: min(a.Limit, 100)}
 	var targets []string
 	if a.Machine != "" {
-		m, err := s.find(ctx, a.Machine)
+		m, err := s.find(ctx, c, protocol.PermHistoryView, a.Machine)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -396,22 +417,25 @@ func listCommands(ctx context.Context, s *Server, _ caller, args json.RawMessage
 	if err != nil {
 		return nil, nil, err
 	}
-	out := make([]protocol.CommandRecord, len(cmds))
-	for i, c := range cmds {
-		out[i] = commands.Record(c)
+	seen := c.sees(protocol.PermHistoryView)
+	out := []protocol.CommandRecord{}
+	for _, x := range cmds {
+		if seen.Has(x.MachineID) {
+			out = append(out, commands.Record(x))
+		}
 	}
 	return map[string]any{"count": len(out), "commands": out}, targets, nil
 }
 
 const maxOutput = 64 << 10
 
-func getCommand(ctx context.Context, s *Server, _ caller, args json.RawMessage) (any, []string, error) {
+func getCommand(ctx context.Context, s *Server, cl caller, args json.RawMessage) (any, []string, error) {
 	a, err := parse[struct{ CommandID string }](args)
 	if err != nil {
 		return nil, nil, err
 	}
 	c, err := s.Store.GetCommand(ctx, a.CommandID)
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, store.ErrNotFound) || err == nil && !cl.sees(protocol.PermHistoryView).Has(c.MachineID) {
 		return nil, nil, fmt.Errorf("no command %q", a.CommandID)
 	} else if err != nil {
 		return nil, nil, err
@@ -432,7 +456,7 @@ func getCommand(ctx context.Context, s *Server, _ caller, args json.RawMessage) 
 		[]string{c.MachineID}, nil
 }
 
-func auditLog(ctx context.Context, s *Server, _ caller, args json.RawMessage) (any, []string, error) {
+func auditLog(ctx context.Context, s *Server, c caller, args json.RawMessage) (any, []string, error) {
 	a, err := parse[struct{ Limit int }](args)
 	if err != nil {
 		return nil, nil, err
@@ -444,13 +468,45 @@ func auditLog(ctx context.Context, s *Server, _ caller, args json.RawMessage) (a
 	if err != nil {
 		return nil, nil, err
 	}
-	out := make([]protocol.AuditEntry, len(entries))
-	for i, e := range entries {
+	// A token whose creator sees only some machines sees only entries
+	// about them (as GET /api/v1/audit, SPEC §34.4).
+	seen := c.sees(protocol.PermActivityView)
+	isMachine := map[string]bool{}
+	if !seen.All {
+		ms, err := s.Store.ListMachines(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, m := range ms {
+			isMachine[m.ID] = true
+		}
+	}
+	out := []protocol.AuditEntry{}
+	for _, e := range entries {
 		t := e.Targets
 		if t == nil {
 			t = []string{}
 		}
-		out[i] = protocol.AuditEntry{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Targets: t, Kind: e.Kind, Args: e.Args, Summary: e.Summary}
+		if !seen.All && !onlySeen(seen, t, isMachine) {
+			continue
+		}
+		out = append(out, protocol.AuditEntry{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Targets: t, Kind: e.Kind, Args: e.Args, Summary: e.Summary})
 	}
 	return map[string]any{"count": len(out), "entries": out}, nil, nil
+}
+
+// onlySeen: an entry about at least one machine, each of them seen
+// (targets that aren't machines don't count).
+func onlySeen(seen protocol.MachineSet, targets []string, isMachine map[string]bool) bool {
+	n := 0
+	for _, t := range targets {
+		if !isMachine[t] {
+			continue
+		}
+		if !seen.Has(t) {
+			return false
+		}
+		n++
+	}
+	return n > 0
 }

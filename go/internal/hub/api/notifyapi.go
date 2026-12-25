@@ -73,11 +73,11 @@ func (l *notifyLimiter) allow(id string, now time.Time) (ok bool, retryAfter tim
 
 func (s *Server) notifyAPIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/notify", s.postNotify)
-	mux.Handle("GET /api/v1/notify-tokens", s.admin(protocol.ScopeManageHub, s.listNotifyTokens))
-	mux.Handle("POST /api/v1/notify-tokens", s.admin(protocol.ScopeManageHub, s.createNotifyToken))
-	mux.Handle("DELETE /api/v1/notify-tokens/{id}", s.admin(protocol.ScopeManageHub, s.revokeNotifyToken))
+	mux.Handle("GET /api/v1/notify-tokens", s.perm(protocol.PermTokensNotify, s.listNotifyTokens))
+	mux.Handle("POST /api/v1/notify-tokens", s.perm(protocol.PermTokensNotify, s.createNotifyToken))
+	mux.Handle("DELETE /api/v1/notify-tokens/{id}", s.perm(protocol.PermTokensNotify, s.revokeNotifyToken))
 	mux.Handle("GET /api/v1/notifications", s.admin(protocol.ScopeAlarms, s.listNotifications))
-	mux.Handle("POST /api/v1/notifications/test", s.admin(protocol.ScopeManageHub, s.testNotification))
+	mux.Handle("POST /api/v1/notifications/test", s.perm(protocol.PermHubSettings, s.testNotification))
 }
 
 func isNotifyToken(t store.MCPToken) bool { return slices.Contains(t.Scopes, protocol.ScopeNotify) }
@@ -255,9 +255,11 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []protocol.Notification{}
+	seen := principal(r).Machines(protocol.ScopeAlarms)
 	for _, a := range rows {
 		var n protocol.Notification
-		if json.Unmarshal(a.Args, &n) == nil && n.ID != "" {
+		// A device limited to some machines sees only theirs (SPEC §34.4).
+		if json.Unmarshal(a.Args, &n) == nil && n.ID != "" && (seen.All || n.MachineID != "" && seen.Has(n.MachineID)) {
 			out = append(out, n)
 		}
 	}

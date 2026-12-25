@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/clock"
@@ -94,6 +95,42 @@ func SignerRole(keys []store.AdminKey, keyID string) (string, bool) {
 	return "", false
 }
 
+// SignerAccess is what an approved key may do: its role and access in the
+// latest signed key set, groups resolved (SPEC §34.4; false: not approved).
+func SignerAccess(keys []store.AdminKey, keyID string) (protocol.KeyAccess, bool) {
+	for _, k := range keys {
+		if k.KeyID == keyID {
+			return protocol.KeyAccess{Role: protocol.EffectiveRole(k.Role), Access: k.Access}, true
+		}
+	}
+	return protocol.KeyAccess{Role: "-"}, false
+}
+
+// CheckTargets: the signer may run kind on every target (SPEC §34.2,
+// §34.4). Agents are the gate; the hub refuses early what they would
+// reject, so the app gets a clear answer: the role's message for a key
+// without access, else the machines no grant covers (the whole batch is
+// refused, nothing stored).
+func CheckTargets(k protocol.KeyAccess, kind string, args json.RawMessage, machineIDs []string) error {
+	if k.Access == nil {
+		if ok, _ := k.AllowsCommand(kind, args, ""); !ok {
+			class := protocol.CommandClass(kind, args)
+			return &Error{403, fmt.Sprintf("role: the signer's role (%s) can't run %s commands (%s)", protocol.EffectiveRole(k.Role), class, kind)}
+		}
+		return nil
+	}
+	var denied []string
+	for _, id := range machineIDs {
+		if ok, _ := k.AllowsCommand(kind, args, id); !ok {
+			denied = append(denied, id)
+		}
+	}
+	if len(denied) > 0 {
+		return &Error{403, fmt.Sprintf("access: the signer has no grant of %s on %s", protocol.CommandPermission(kind, args), strings.Join(denied, ", "))}
+	}
+	return nil
+}
+
 func actorFor(keys []store.AdminKey, keyID string) string {
 	for _, k := range keys {
 		if k.KeyID == keyID {
@@ -116,10 +153,14 @@ func (s *Service) Create(ctx context.Context, req protocol.CommandsRequest) (pro
 	case err != nil:
 		return protocol.CommandsResponse{}, &Error{403, "invalid batch signature: " + err.Error()}
 	}
-	// Roles (SPEC §34.2): agents are the gate; the hub refuses early what
-	// they would reject, so the app gets a clear answer.
-	if role, _ := SignerRole(keys, req.Batch.KeyID); !protocol.RightsOf(role).AllowsCommand(protocol.CommandClass(p.Kind, p.Args)) {
-		return protocol.CommandsResponse{}, &Error{403, fmt.Sprintf("role: the signer's role (%s) can't run %s commands (%s)", role, protocol.CommandClass(p.Kind, p.Args), p.Kind)}
+	// Roles and access (SPEC §34.2, §34.4), checked on every target.
+	signer, _ := SignerAccess(keys, req.Batch.KeyID)
+	targets := make([]string, len(p.Targets))
+	for i, t := range p.Targets {
+		targets[i] = t.MachineID
+	}
+	if err := CheckTargets(signer, p.Kind, p.Args, targets); err != nil {
+		return protocol.CommandsResponse{}, err
 	}
 	now := s.Clock.Now()
 	if p.HubID != s.HubID {
@@ -278,9 +319,9 @@ func (s *Service) Cancel(ctx context.Context, id string, signed protocol.Signed)
 	} else if err != nil {
 		return protocol.CommandRecord{}, err
 	}
-	// A cancel needs the right to run the command (agents check it too).
-	if role, _ := SignerRole(keys, signed.KeyID); !protocol.RightsOf(role).AllowsCommand(protocol.CommandClass(c.Kind, c.Args)) {
-		return protocol.CommandRecord{}, &Error{403, fmt.Sprintf("role: the signer's role (%s) can't cancel %s commands", role, c.Kind)}
+	// A cancel needs the right to run the command there (agents check it too).
+	if k, _ := SignerAccess(keys, signed.KeyID); CheckTargets(k, c.Kind, c.Args, []string{c.MachineID}) != nil {
+		return protocol.CommandRecord{}, &Error{403, fmt.Sprintf("role: the signer's role (%s) or access can't cancel %s commands on this machine", protocol.EffectiveRole(k.Role), c.Kind)}
 	}
 	actor := actorFor(keys, signed.KeyID)
 	s.Store.AddAudit(ctx, store.Audit{At: now, Actor: actor, Action: "commands.cancel", Targets: []string{c.MachineID}, Kind: &c.Kind})

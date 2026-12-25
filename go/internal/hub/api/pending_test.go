@@ -16,7 +16,8 @@ import (
 // (GET /api/v1/hub), declining itself, and the events stream.
 func TestPendingTokenRefusedEverywhere(t *testing.T) {
 	files, _ := filepath.Glob("*.go")
-	route := regexp.MustCompile(`mux\.Handle\("([A-Z]+) ([^"]+)", s\.(admin|waiting)\(`)
+	// s.machine and s.perm wrap s.admin (access.go).
+	route := regexp.MustCompile(`mux\.Handle\("([A-Z]+) ([^"]+)", s\.(admin|waiting|machine|perm)\(`)
 	var admin, waiting []string
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {

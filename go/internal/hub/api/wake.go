@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 )
 
@@ -29,7 +30,7 @@ func (s *Server) wakeRelays(w http.ResponseWriter, r *http.Request) {
 	targetID := q.Get("machineId")
 	switch {
 	case targetID != "":
-		if _, err := s.Store.GetMachine(ctx, targetID); err != nil {
+		if _, err := s.Store.GetMachine(ctx, targetID); err != nil || !principal(r).Sees(protocol.ScopeFleet, targetID) {
 			writeError(w, http.StatusNotFound, "no such machine")
 			return
 		}
@@ -57,7 +58,8 @@ func (s *Server) wakeRelays(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	for _, m := range ms {
+	// Relays only among the machines this device sees (SPEC §34.4).
+	for _, m := range filter(principal(r), protocol.ScopeFleet, ms, func(m store.Machine) string { return m.ID }) {
 		if m.ID == targetID || m.Status != "online" || !s.Agents.Connected(m.ID) {
 			continue
 		}

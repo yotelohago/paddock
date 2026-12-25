@@ -45,6 +45,10 @@ func (s *Server) startLoadTest(w http.ResponseWriter, r *http.Request) {
 	}
 	machines := make([]protocol.LoadTestMachine, 0, len(req.MachineIDs))
 	for _, id := range req.MachineIDs {
+		if !principal(r).Allows(protocol.PermFleetOperate, id) { // SPEC §34.4
+			writeError(w, http.StatusForbidden, fmt.Sprintf("access: no grant of %s on %s", protocol.PermFleetOperate, id))
+			return
+		}
 		if strings.HasPrefix(id, "aws:") {
 			writeError(w, http.StatusBadRequest, fmt.Sprintf("%s has no Paddock agent", id))
 			return
@@ -86,7 +90,14 @@ func (s *Server) listLoadTests(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, protocol.LoadTestList{Tests: list})
+	seen := principal(r).Machines(protocol.ScopeHistory)
+	out := make([]protocol.LoadTest, 0, len(list))
+	for _, t := range list {
+		if seesAll(seen, loadTestMachines(t)) {
+			out = append(out, t)
+		}
+	}
+	writeJSON(w, http.StatusOK, protocol.LoadTestList{Tests: out})
 }
 
 func (s *Server) loadTestReport(w http.ResponseWriter, r *http.Request) {
@@ -94,6 +105,9 @@ func (s *Server) loadTestReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rep, err := s.LoadTests.Report(r.Context(), r.PathValue("id"))
+	if err == nil && !seesAll(principal(r).Machines(protocol.ScopeHistory), loadTestMachines(rep.Test)) {
+		err = store.ErrNotFound
+	}
 	if !loadTestErr(w, err) {
 		return
 	}
@@ -104,7 +118,10 @@ func (s *Server) loadTestSamples(w http.ResponseWriter, r *http.Request) {
 	if !s.loadTestsAvailable(w) {
 		return
 	}
-	_, samples, err := s.LoadTests.Samples(r.Context(), r.PathValue("id"))
+	t, samples, err := s.LoadTests.Samples(r.Context(), r.PathValue("id"))
+	if err == nil && !seesAll(principal(r).Machines(protocol.ScopeHistory), loadTestMachines(t)) {
+		err = store.ErrNotFound
+	}
 	if !loadTestErr(w, err) {
 		return
 	}
@@ -116,6 +133,15 @@ func (s *Server) stopLoadTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	// Stopping needs fleet.operate on each of its machines (SPEC §34.4).
+	if cur, err := s.LoadTests.Get(r.Context(), id); err == nil {
+		for _, m := range cur.Machines {
+			if !principal(r).Allows(protocol.PermFleetOperate, m.ID) {
+				writeError(w, http.StatusNotFound, "load test not found")
+				return
+			}
+		}
+	}
 	t, err := s.LoadTests.Stop(r.Context(), id, protocol.LoadTestStopped)
 	if errors.Is(err, store.ErrNotFound) {
 		// Already ended (or never existed): answer with its current state.
@@ -161,4 +187,12 @@ func loadTestErr(w http.ResponseWriter, err error) bool {
 		internalError(w, err)
 	}
 	return false
+}
+
+func loadTestMachines(t protocol.LoadTest) []string {
+	ids := make([]string, len(t.Machines))
+	for i, m := range t.Machines {
+		ids[i] = m.ID
+	}
+	return ids
 }

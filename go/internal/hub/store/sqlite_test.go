@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -254,9 +255,9 @@ func TestMigrationSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pretend the database is one migration behind (undo the newest,
-	// migration 18), then reopen: it's copied first.
+	// migration 19), then reopen: it's copied first.
 	s.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version > ?`, SchemaVersion()-1)
-	for _, q := range []string{`ALTER TABLE admin_keys DROP COLUMN reset_at`} {
+	for _, q := range []string{`ALTER TABLE admin_keys DROP COLUMN access`} {
 		if _, err := s.db.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)
 		}
@@ -485,5 +486,90 @@ func TestMigration17FromV16(t *testing.T) {
 	tok, err := s.GetAdminToken(ctx, "t-approved")
 	if err != nil || len(tok.Scopes) != len(protocol.HubScopes) {
 		t.Fatalf("token: %+v %v", tok, err)
+	}
+}
+
+// Migration 19 (SPEC §34.4) on a database at 18: additive, every key keeps
+// exactly its role (no access), and access written afterwards reads back
+// with the keys and their tokens.
+func TestMigration19FromV18(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "paddock.db")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	if len(migrations) < 19 {
+		t.Fatalf("this test is for migration 19; there are %d", len(migrations))
+	}
+	for i, m := range migrations[:18] {
+		if _, err := db.ExecContext(ctx, m); err != nil {
+			t.Fatalf("migration %d: %v", i+1, err)
+		}
+		db.ExecContext(ctx, `INSERT INTO schema_migrations(version, applied_at) VALUES (?, 0)`, i+1)
+	}
+	for _, q := range []string{
+		`INSERT INTO admin_keys(key_id, public_key, device_name, approved, created_at, revoked_at, role) VALUES
+			('k-owner', 'P1', 'Alex''s Mac', 1, 1, NULL, 'owner'),
+			('k-viewer', 'P2', 'Alex''s iPhone', 1, 2, NULL, 'viewer'),
+			('k-pending', 'P3', 'Lab PC', 0, 3, NULL, NULL)`,
+		`INSERT INTO admin_tokens(id, key_id, salt, hash, created_at, revoked_at, scopes) VALUES
+			('t-owner', 'k-owner', x'00', x'00', 1, NULL, 'fleet,alarms,history,activity,vaultBlob,vaultWrite,operate,manageHub,manageAccess'),
+			('t-viewer', 'k-viewer', x'00', x'00', 2, NULL, 'fleet,alarms,history,activity')`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	s, err := OpenSQLite(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if copies, _ := filepath.Glob(path + ".before-schema-*"); len(copies) != 1 {
+		t.Fatalf("pre-migration copies: %v", copies)
+	}
+	keys, err := s.ListAdminKeys(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range keys {
+		if k.Access != nil {
+			t.Fatalf("%s: access %+v after the migration", k.KeyID, k.Access)
+		}
+	}
+	tok, err := s.GetAdminToken(ctx, "t-viewer")
+	if err != nil || tok.Role != protocol.RoleViewer || tok.Access != nil || len(tok.Scopes) != 4 {
+		t.Fatalf("viewer token: %+v %v", tok, err)
+	}
+	// Access from a signed set: stored resolved, with the scopes it gives.
+	lab := []protocol.AccessGrant{{Allow: []string{protocol.PermFleetView, protocol.PermHistoryView, protocol.PermActivityView,
+		protocol.PermAlarmsView, protocol.PermCmdRefresh}, Machines: protocol.AllMachines},
+		{Allow: []string{protocol.PermAlarmsHandle}, Machines: protocol.MachineScope{IDs: []string{"M1"}}}}
+	if err := s.SyncRoles(ctx, map[string]KeyRights{"k-owner": {Role: protocol.RoleOwner}, "k-viewer": {Role: protocol.RoleViewer, Access: lab}}); err != nil {
+		t.Fatal(err)
+	}
+	tok, err = s.GetAdminToken(ctx, "t-viewer")
+	if err != nil || len(tok.Access) != 2 || !slices.Contains(tok.Access[1].Machines.IDs, "M1") || !slices.Contains(tok.Scopes, protocol.ScopeOperate) {
+		t.Fatalf("viewer token with access: %+v %v", tok, err)
+	}
+	// A value that doesn't decode grants nothing.
+	if _, err := s.db.ExecContext(ctx, `UPDATE admin_keys SET access = 'not json' WHERE key_id = 'k-viewer'`); err != nil {
+		t.Fatal(err)
+	}
+	if tok, _ = s.GetAdminToken(ctx, "t-viewer"); tok.Access == nil || len(tok.Access) != 0 {
+		t.Fatalf("undecodable access: %+v", tok.Access)
+	}
+	// Leaving the set clears it.
+	if err := s.SyncRoles(ctx, map[string]KeyRights{"k-owner": {Role: protocol.RoleOwner}}); err != nil {
+		t.Fatal(err)
+	}
+	if tok, _ = s.GetAdminToken(ctx, "t-viewer"); tok.Access != nil || tok.Role != "" || len(tok.Scopes) != 0 {
+		t.Fatalf("after leaving: %+v", tok)
 	}
 }

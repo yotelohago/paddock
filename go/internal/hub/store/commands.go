@@ -23,6 +23,9 @@ type AdminKey struct {
 	// Role in the latest accepted signed key set (SPEC §34.2); "" when the
 	// key isn't in it (pending or removed).
 	Role string
+	// Access: its access in that set when customised (SPEC §34.4), with
+	// groups resolved to agent ids; nil for the role's preset.
+	Access []protocol.AccessGrant
 	// RoleHint: the role its pairing code was made for ("" none). Kept
 	// while pending, for the approver; never a grant.
 	RoleHint string
@@ -36,10 +39,15 @@ type AdminToken struct {
 	TokenRecord
 	KeyID     string
 	RevokedAt *time.Time
-	// Scopes: what the hub serves this token, derived from its key's role.
+	// Scopes: what the hub serves this token, derived from its key's role
+	// and access.
 	Scopes []string
 	// Approved: its key is approved (false: pending approval).
 	Approved bool
+	// Role and Access of its key (AdminKey): which machines each scope
+	// reaches (protocol.KeyAccess.ScopeMachines).
+	Role   string
+	Access []protocol.AccessGrant
 }
 
 type PairParams struct {
@@ -189,7 +197,7 @@ func (s *SQLite) Pair(ctx context.Context, p PairParams) (approved bool, roleHin
 }
 
 func (s *SQLite) ListAdminKeys(ctx context.Context) ([]AdminKey, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT key_id, public_key, device_name, approved, created_at, revoked_at, COALESCE(role, ''), COALESCE(role_hint, ''), reset_at FROM admin_keys ORDER BY created_at`)
+	rows, err := s.db.QueryContext(ctx, `SELECT key_id, public_key, device_name, approved, created_at, revoked_at, COALESCE(role, ''), COALESCE(role_hint, ''), reset_at, access FROM admin_keys ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -198,10 +206,12 @@ func (s *SQLite) ListAdminKeys(ctx context.Context) ([]AdminKey, error) {
 	for rows.Next() {
 		var k AdminKey
 		var created int64
-		if err := rows.Scan(&k.KeyID, &k.PublicKey, &k.DeviceName, &k.Approved, &created, nt{&k.RevokedAt}, &k.Role, &k.RoleHint, nt{&k.ResetAt}); err != nil {
+		var access sql.NullString
+		if err := rows.Scan(&k.KeyID, &k.PublicKey, &k.DeviceName, &k.Approved, &created, nt{&k.RevokedAt}, &k.Role, &k.RoleHint, nt{&k.ResetAt}, &access); err != nil {
 			return nil, err
 		}
 		k.CreatedAt = time.UnixMilli(created).UTC()
+		k.Access = decodeAccess(access)
 		out = append(out, k)
 	}
 	return out, rows.Err()
@@ -211,10 +221,13 @@ func (s *SQLite) GetAdminToken(ctx context.Context, id string) (AdminToken, erro
 	var t AdminToken
 	var created int64
 	var scopes string
-	err := s.db.QueryRowContext(ctx, `SELECT t.id, t.key_id, t.salt, t.hash, t.created_at, COALESCE(t.revoked_at, k.revoked_at), t.scopes, k.approved
+	var access sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT t.id, t.key_id, t.salt, t.hash, t.created_at, COALESCE(t.revoked_at, k.revoked_at), t.scopes, k.approved,
+		COALESCE(k.role, ''), k.access
 		FROM admin_tokens t JOIN admin_keys k ON k.key_id = t.key_id WHERE t.id = ?`, id).
-		Scan(&t.ID, &t.KeyID, &t.Salt, &t.Hash, &created, nt{&t.RevokedAt}, &scopes, &t.Approved)
+		Scan(&t.ID, &t.KeyID, &t.Salt, &t.Hash, &created, nt{&t.RevokedAt}, &scopes, &t.Approved, &t.Role, &access)
 	t.Scopes = protocol.ParseScopes(scopes)
+	t.Access = decodeAccess(access)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -516,4 +529,17 @@ func (s *SQLite) queryAudit(ctx context.Context, query string, args ...any) ([]A
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// decodeAccess reads admin_keys.access (NULL: the role's preset). A value
+// that doesn't decode grants nothing: an empty, non-nil access.
+func decodeAccess(v sql.NullString) []protocol.AccessGrant {
+	if !v.Valid {
+		return nil
+	}
+	var a []protocol.AccessGrant
+	if err := json.Unmarshal([]byte(v.String), &a); err != nil || a == nil {
+		return []protocol.AccessGrant{}
+	}
+	return a
 }

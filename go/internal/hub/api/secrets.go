@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/yotelohago/paddock/go/internal/hub/commands"
 	"net/http"
 	"sort"
+	"strings"
 
+	"github.com/yotelohago/paddock/go/internal/hub/commands"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
 	"github.com/yotelohago/paddock/go/internal/protocol"
 	"github.com/yotelohago/paddock/go/internal/signing"
@@ -56,8 +57,21 @@ func (s *Server) postSecrets(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid bundle: "+err.Error())
 		return
 	}
-	if role, _ := commands.SignerRole(keys, req.Bundle.KeyID); !protocol.RightsOf(role).AllowsSecretDelivery() {
-		writeError(w, http.StatusForbidden, "role: the signer's role ("+role+") can't place machine secrets")
+	// Roles and access (SPEC §34.2, §34.4): cmd.secrets on every target,
+	// and vault.read (agents check it too).
+	signer, _ := commands.SignerAccess(keys, req.Bundle.KeyID)
+	if ok, _ := signer.AllowsSecretDelivery(""); signer.Access == nil && !ok {
+		writeError(w, http.StatusForbidden, "role: the signer's role ("+protocol.EffectiveRole(signer.Role)+") can't place machine secrets")
+		return
+	}
+	var denied []string
+	for _, t := range p.Targets {
+		if ok, _ := signer.AllowsSecretDelivery(t.MachineID); !ok {
+			denied = append(denied, t.MachineID)
+		}
+	}
+	if len(denied) > 0 {
+		writeError(w, http.StatusForbidden, "access: the signer can't place machine secrets on "+strings.Join(denied, ", "))
 		return
 	}
 	if p.HubID != s.Commands.HubID {
@@ -142,6 +156,7 @@ func (s *Server) assignments(r *http.Request, machineID string) ([]protocol.Secr
 	if err != nil {
 		return nil, err
 	}
+	rows = filter(principal(r), protocol.ScopeFleet, rows, func(m store.MachineSecret) string { return m.MachineID })
 	reported := map[string]map[string]protocol.SecretStatus{}
 	out := make([]protocol.SecretAssignment, 0, len(rows))
 	for _, m := range rows {

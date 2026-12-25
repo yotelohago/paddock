@@ -125,26 +125,35 @@ func (s *Server) listKeySets(w http.ResponseWriter, r *http.Request) {
 // it is the approved keys with their roles (the reset ones are owners): the
 // last signed set may not contain any kept key, and the hub's owner chose
 // them. Nothing else makes the hub check against anything but signed sets.
-func (s *Server) currentKeys(ctx context.Context) ([]protocol.AdminKey, error) {
+//
+// With the keys come the groups of that signed set (SPEC §34.4; none in the
+// other cases, whose keys have no access).
+func (s *Server) currentKeys(ctx context.Context) (protocol.KeySetPayload, error) {
 	_, signed, err := s.Store.CurrentKeySet(ctx)
 	if err != nil {
-		return nil, err
+		return protocol.KeySetPayload{}, err
 	}
 	rows, err := s.Store.ListAdminKeys(ctx)
 	if err != nil {
-		return nil, err
+		return protocol.KeySetPayload{}, err
 	}
 	for _, k := range rows {
 		if k.Approved && k.RevokedAt == nil && k.ResetAt != nil {
-			return s.Commands.ApprovedKeys(ctx), nil
+			return protocol.KeySetPayload{Keys: s.Commands.ApprovedKeys(ctx)}, nil
 		}
 	}
 	if signed != nil {
 		if p, err := keySetPayload(*signed); err == nil {
-			return p.Keys, nil
+			return protocol.KeySetPayload{Keys: p.Keys, Groups: p.Groups}, nil
 		}
 	}
-	return s.Commands.ApprovedKeys(ctx), nil
+	return protocol.KeySetPayload{Keys: s.Commands.ApprovedKeys(ctx)}, nil
+}
+
+// rightsOf is what the hub stores for a key of a set: its role, and its
+// access with the set's groups resolved to agent ids (SPEC §34.4).
+func rightsOf(k protocol.AdminKey, groups []protocol.AccessGroup) store.KeyRights {
+	return store.KeyRights{Role: protocol.EffectiveRole(k.Role), Access: protocol.KeyAccess{Role: k.Role, Access: k.Access, Groups: groups}.Resolved()}
 }
 
 // keySetPayload decodes a stored (already verified) key set.
@@ -157,24 +166,24 @@ func keySetPayload(sg protocol.Signed) (protocol.KeySetPayload, error) {
 	return p, json.Unmarshal(raw, &p)
 }
 
-// SyncRoles derives every approved key's role and its tokens' scopes from
-// the latest signed key set (every approved key is owner without one). Run
-// at start, so stored scopes always follow the signed set and this
-// version's role table.
+// SyncRoles derives every approved key's role and access and its tokens'
+// scopes from the latest signed key set (every approved key is owner
+// without one). Run at start, so stored scopes always follow the signed set
+// and this version's role and permission tables.
 func (s *Server) SyncRoles(ctx context.Context) error {
-	keys, err := s.currentKeys(ctx)
+	set, err := s.currentKeys(ctx)
 	if err != nil {
 		return err
 	}
-	inSet := map[string]string{}
-	for _, k := range keys {
-		inSet[k.KeyID] = protocol.EffectiveRole(k.Role)
+	inSet := map[string]store.KeyRights{}
+	for _, k := range set.Keys {
+		inSet[k.KeyID] = rightsOf(k, set.Groups)
 	}
 	rows, err := s.Store.ListAdminKeys(ctx)
 	if err != nil {
 		return err
 	}
-	roles := map[string]string{}
+	roles := map[string]store.KeyRights{}
 	for _, k := range rows {
 		if !k.Approved || k.RevokedAt != nil {
 			continue
@@ -182,11 +191,11 @@ func (s *Server) SyncRoles(ctx context.Context) error {
 		// An approved key missing from the signed set was approved by
 		// `paddock hub admins reset` on the hub's own machine: an owner of
 		// the hub's data (agents still trust only what they verified).
-		role, ok := inSet[k.KeyID]
+		r, ok := inSet[k.KeyID]
 		if !ok {
-			role = protocol.RoleOwner
+			r = store.KeyRights{Role: protocol.RoleOwner}
 		}
-		roles[k.KeyID] = role
+		roles[k.KeyID] = r
 	}
 	return s.Store.SyncRoles(ctx, roles)
 }
@@ -232,23 +241,39 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid key set: "+err.Error())
 		return
 	}
-	// Roles (SPEC §34.2): the same rules agents apply, so a set they would
-	// refuse is never stored or relayed.
-	current, err := s.currentKeys(ctx)
+	// Roles and access (SPEC §34.2, §34.4): the same rules agents apply, so
+	// a set they would refuse is never stored or relayed.
+	currentSet, err := s.currentKeys(ctx)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	if err := protocol.CheckKeySetRoles(current, p.Keys, signed.KeyID); err != nil {
+	current := currentSet.Keys
+	// An app too old for access re-signs the set without the fields it
+	// doesn't know: it would drop another device's access, or the groups,
+	// without meaning to. Refused first (whoever signed it), so the device
+	// is told to update Paddock; an app that knows access writes a reset
+	// key's preset as its access.
+	if what, keyID := protocol.DroppedAccess(currentSet, p, signed.KeyID); what != "" {
+		msg := "this key set drops the machine groups: update Paddock on this device, then try again"
+		if what == "access" {
+			msg = "this key set drops the custom access of " + keyID[:min(8, len(keyID))] + ": update Paddock on this device, then try again"
+		}
+		writeError(w, http.StatusConflict, msg)
+		return
+	}
+	if err := protocol.CheckKeySet(currentSet, p, signed.KeyID); err != nil {
 		var re *protocol.KeySetRuleError
 		errors.As(err, &re)
 		switch {
 		case re != nil && (re.Code == protocol.KeySetNotAllowed || re.Code == protocol.KeySetSignerUnknown):
-			writeError(w, http.StatusForbidden, "this device's role can't change admin devices: only an owner can (a device may only remove itself)")
+			writeError(w, http.StatusForbidden, "this device's role can't change admin devices or access: only an owner can (a device may only remove itself)")
 		case re != nil && re.Code == protocol.KeySetNoOwner:
 			writeError(w, http.StatusBadRequest, "at least one owner must remain")
 		case re != nil && re.Code == protocol.KeySetImplicitOwner:
 			writeError(w, http.StatusBadRequest, "the key set drops a device's role (which would make it an owner): update the app that signed it, or say \"owner\"")
+		case re != nil && re.Code == protocol.KeySetRoleExceedsAccess:
+			writeError(w, http.StatusBadRequest, "a device's role gives more than its access: sign it with a role its access contains ("+re.Detail+")")
 		default:
 			writeError(w, http.StatusBadRequest, "invalid key set: "+err.Error())
 		}
@@ -282,7 +307,7 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 		byID[k.KeyID] = k
 	}
 	keep := make([]string, 0, len(p.Keys))
-	roles := map[string]string{}
+	roles := map[string]store.KeyRights{}
 	var names []string
 	for _, k := range p.Keys {
 		row, ok := byID[k.KeyID]
@@ -295,7 +320,7 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		keep = append(keep, k.KeyID)
-		roles[k.KeyID] = protocol.EffectiveRole(k.Role)
+		roles[k.KeyID] = rightsOf(k, p.Groups)
 		names = append(names, row.DeviceName)
 	}
 	before := map[string]bool{}
@@ -312,10 +337,13 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var added, removed, changed []string
+	var added, removed, changed, access []string
 	for _, id := range keep {
-		if old, ok := protocol.KeyRole(current, id); ok && old != roles[id] {
-			changed = append(changed, fmt.Sprintf("%s %s → %s", byID[id].DeviceName, old, roles[id]))
+		if old, ok := protocol.KeyRole(current, id); ok && old != roles[id].Role {
+			changed = append(changed, fmt.Sprintf("%s %s → %s", byID[id].DeviceName, old, roles[id].Role))
+		}
+		if old, ok := protocol.AccessOf(current, currentSet.Groups, id); ok && !sameRights(old.Resolved(), roles[id].Access) {
+			access = append(access, byID[id].DeviceName)
 		}
 		if !before[id] {
 			added = append(added, byID[id].DeviceName)
@@ -336,6 +364,12 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(changed) > 0 {
 		summary += "; roles " + strings.Join(changed, ", ")
+	}
+	if len(access) > 0 {
+		summary += "; access of " + strings.Join(access, ", ")
+	}
+	if !sameGroups(currentSet.Groups, p.Groups) {
+		summary += "; machine groups"
 	}
 	s.Store.AddAudit(ctx, store.Audit{At: now, Actor: fmt.Sprintf("%s (%s)", signer, signed.KeyID[:8]), Action: "admin.keyset",
 		Targets: keep, Summary: &summary})
@@ -377,4 +411,16 @@ func (s *Server) declineAdminDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, d)
+}
+
+func sameRights(a, b []protocol.AccessGrant) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return (a == nil) == (b == nil) && string(x) == string(y)
+}
+
+func sameGroups(a, b []protocol.AccessGroup) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return len(a) == 0 && len(b) == 0 || string(x) == string(y)
 }

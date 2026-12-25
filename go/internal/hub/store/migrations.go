@@ -469,4 +469,13 @@ UPDATE admin_tokens SET scopes = 'fleet,alarms,history,activity,vaultBlob,vaultW
 	`
 ALTER TABLE admin_keys ADD COLUMN reset_at INTEGER;
 `,
+	// 19: per-feature access (SPEC §34.4; approved 2026-12-25). Each admin
+	// key's access in the latest accepted signed key set, as JSON grants
+	// with groups resolved to agent ids (NULL: no access beyond its role's
+	// preset, or not in the set). Additive; NULL everywhere = every key has
+	// exactly its role, as before. The hub derives it again from the latest
+	// signed set at every start, with the tokens' scopes.
+	`
+ALTER TABLE admin_keys ADD COLUMN access TEXT;
+`,
 }

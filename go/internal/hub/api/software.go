@@ -27,7 +27,7 @@ func (s *Server) searchSoftware(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []protocol.SoftwareMatch{}
-	for _, m := range machines {
+	for _, m := range filter(principal(r), protocol.ScopeFleet, machines, func(m store.Machine) string { return m.ID }) {
 		raw, err := s.Store.GetInventory(r.Context(), m.ID)
 		if errors.Is(err, store.ErrNotFound) {
 			continue

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -23,10 +24,19 @@ func (s *SQLite) CurrentKeySet(ctx context.Context) (int, *protocol.Signed, erro
 	return v, &sg, nil
 }
 
+// KeyRights: a key's role and access in a signed key set (SPEC §34.2,
+// §34.4), its access with groups resolved to agent ids (nil: the role's
+// preset; protocol.KeyAccess.Resolved).
+type KeyRights struct {
+	Role   string
+	Access []protocol.AccessGrant
+}
+
 // ApplyKeySet stores signed set `version`, makes exactly the keys in roles
 // the approved ones (others are revoked, and with them their tokens) and
-// gives each its role and its tokens the role's scopes (SPEC §34.2).
-func (s *SQLite) ApplyKeySet(ctx context.Context, version int, sg protocol.Signed, roles map[string]string, now time.Time) error {
+// gives each its role and access and its tokens the scopes they give
+// (SPEC §34.2, §34.4).
+func (s *SQLite) ApplyKeySet(ctx context.Context, version int, sg protocol.Signed, roles map[string]KeyRights, now time.Time) error {
 	keep := make([]string, 0, len(roles))
 	for k := range roles {
 		keep = append(keep, k)
@@ -93,33 +103,43 @@ func revokeTokensOfRevokedKeysTx(ctx context.Context, tx *sql.Tx, now time.Time)
 	return err
 }
 
-// setRolesTx gives each key in roles its role and its tokens the role's
-// scopes; every other key loses its role and its tokens every scope.
-func setRolesTx(ctx context.Context, tx *sql.Tx, roles map[string]string) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET role = NULL`); err != nil {
+// setRolesTx gives each key in roles its role and access and its tokens the
+// scopes they give; every other key loses its role and access and its
+// tokens every scope.
+func setRolesTx(ctx context.Context, tx *sql.Tx, roles map[string]KeyRights) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET role = NULL, access = NULL`); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE admin_tokens SET scopes = ''`); err != nil {
 		return err
 	}
-	for k, role := range roles {
-		role = protocol.EffectiveRole(role)
-		if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET role = ? WHERE key_id = ? AND approved = 1`, role, k); err != nil {
+	for k, r := range roles {
+		role := protocol.EffectiveRole(r.Role)
+		var access any // NULL: the role's preset
+		if r.Access != nil {
+			b, err := json.Marshal(r.Access)
+			if err != nil {
+				return err
+			}
+			access = string(b)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET role = ?, access = ? WHERE key_id = ? AND approved = 1`, role, access, k); err != nil {
 			return err
 		}
+		scopes := protocol.KeyAccess{Role: role, Access: r.Access}.HubScopes()
 		if _, err := tx.ExecContext(ctx, `UPDATE admin_tokens SET scopes = ? WHERE key_id = ? AND revoked_at IS NULL`,
-			protocol.JoinScopes(protocol.RightsOf(role).HubScopes), k); err != nil {
+			protocol.JoinScopes(scopes), k); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// SyncRoles sets the approved keys' roles and their tokens' scopes again
-// (at start, from the latest signed key set, or every approved key as owner
-// when there is none), so the stored scopes always follow the signed set and
-// this version's role table.
-func (s *SQLite) SyncRoles(ctx context.Context, roles map[string]string) error {
+// SyncRoles sets the approved keys' roles, access and their tokens' scopes
+// again (at start, from the latest signed key set, or every approved key as
+// owner when there is none), so the stored scopes always follow the signed
+// set and this version's role and permission tables.
+func (s *SQLite) SyncRoles(ctx context.Context, roles map[string]KeyRights) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -216,9 +236,9 @@ func (s *SQLite) ResetAdminKeys(ctx context.Context, keep []string, now time.Tim
 	if _, err := tx.ExecContext(ctx, `UPDATE admin_keys SET reset_at = ? WHERE key_id IN (`+ph+`)`, append([]any{ms(now)}, args...)...); err != nil {
 		return err
 	}
-	roles := map[string]string{}
+	roles := map[string]KeyRights{}
 	for _, k := range keep {
-		roles[k] = protocol.RoleOwner
+		roles[k] = KeyRights{Role: protocol.RoleOwner}
 	}
 	if err := setRolesTx(ctx, tx, roles); err != nil {
 		return err

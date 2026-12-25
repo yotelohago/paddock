@@ -19,9 +19,9 @@ import (
 
 func (s *Server) alarmRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/alarm-rules", s.admin(protocol.ScopeAlarms, s.listAlarmRules))
-	mux.Handle("POST /api/v1/alarm-rules", s.admin(protocol.ScopeManageHub, s.createAlarmRule))
-	mux.Handle("PUT /api/v1/alarm-rules/{id}", s.admin(protocol.ScopeManageHub, s.replaceAlarmRule))
-	mux.Handle("DELETE /api/v1/alarm-rules/{id}", s.admin(protocol.ScopeManageHub, s.deleteAlarmRule))
+	mux.Handle("POST /api/v1/alarm-rules", s.perm(protocol.PermHubSettings, s.createAlarmRule))
+	mux.Handle("PUT /api/v1/alarm-rules/{id}", s.perm(protocol.PermHubSettings, s.replaceAlarmRule))
+	mux.Handle("DELETE /api/v1/alarm-rules/{id}", s.perm(protocol.PermHubSettings, s.deleteAlarmRule))
 	mux.Handle("GET /api/v1/alarms", s.admin(protocol.ScopeAlarms, s.listAlarms))
 	mux.Handle("POST /api/v1/alarms/acknowledge", s.admin(protocol.ScopeOperate, s.acknowledgeAlarm))
 	mux.Handle("POST /api/v1/alarms/snooze", s.admin(protocol.ScopeOperate, s.snoozeAlarm))
@@ -149,7 +149,7 @@ func (s *Server) listAlarms(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, list)
+	writeJSON(w, http.StatusOK, filter(principal(r), protocol.ScopeAlarms, list, func(a protocol.Alarm) string { return a.MachineID }))
 }
 
 func (s *Server) acknowledgeAlarm(w http.ResponseWriter, r *http.Request) {
@@ -178,6 +178,11 @@ func (s *Server) alarmAction(w http.ResponseWriter, r *http.Request, action stri
 		writeError(w, http.StatusNotImplemented, "alarms are not available")
 		return
 	}
+	// Handling an alarm needs alarms.handle on its machine (SPEC §34.4).
+	if !principal(r).Allows(protocol.PermAlarmsHandle, req.MachineID) {
+		writeError(w, http.StatusForbidden, "access: no grant of "+protocol.PermAlarmsHandle+" on this machine")
+		return
+	}
 	actor := principal(r).Actor
 	a, err := fn(req, actor)
 	switch {
@@ -202,7 +207,7 @@ func (s *Server) alarmEvents(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, evs)
+	writeJSON(w, http.StatusOK, filter(principal(r), protocol.ScopeAlarms, evs, func(e protocol.AlarmEvent) string { return e.MachineID }))
 }
 
 func (s *Server) auditAlarm(r *http.Request, action string, machineID *string, args any) {

@@ -91,9 +91,50 @@ type caller struct {
 	// salt: the token's own random salt keys its pseudonyms (stable for this
 	// token, unrelated across tokens).
 	salt []byte
+	// creator: what the admin key that made the token may do now (SPEC
+	// §34.4): the token sees only the machines its creator sees. nil for
+	// tokens without a creator (made before access, or with the static
+	// token): every machine.
+	creator *protocol.KeyAccess
 }
 
 func (c caller) has(scope string) bool { return slices.Contains(c.scopes, scope) }
+
+// ScopePermission is the permission an MCP scope reads with (SPEC §34.4):
+// a device may give a token a scope only if it has that permission on
+// some machine, and the token sees only the machines where its creator
+// has it.
+var ScopePermission = map[string]string{
+	protocol.ScopeMachinesRead:    protocol.PermFleetView,
+	protocol.ScopeInventoryRead:   protocol.PermFleetView,
+	protocol.ScopeHistoryRead:     protocol.PermHistoryView,
+	protocol.ScopeCommandsRead:    protocol.PermHistoryView,
+	protocol.ScopeAuditRead:       protocol.PermActivityView,
+	protocol.ScopeCommandsPropose: protocol.PermFleetView,
+}
+
+// sees: the machines the token sees with permission perm.
+func (c caller) sees(perm string) protocol.MachineSet {
+	if c.creator == nil {
+		return protocol.MachineSet{All: true}
+	}
+	return c.creator.Machines(perm)
+}
+
+// creatorAccess: what the key that made a token may do now, from the
+// latest signed key set as the hub stores it (nothing if it was removed).
+func (s *Server) creatorAccess(ctx context.Context, keyID string) (*protocol.KeyAccess, error) {
+	keys, err := s.Store.ListAdminKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range keys {
+		if k.KeyID == keyID && k.Approved && k.RevokedAt == nil && k.Role != "" {
+			return &protocol.KeyAccess{Role: k.Role, Access: k.Access}, nil
+		}
+	}
+	return &protocol.KeyAccess{Role: "-"}, nil // removed: sees nothing
+}
 
 func (s *Server) authenticate(r *http.Request) (caller, int, string) {
 	id, secret, ok := auth.ParseToken(auth.PrefixMCP, auth.BearerToken(r))
@@ -115,8 +156,14 @@ func (s *Server) authenticate(r *http.Request) (caller, int, string) {
 	if !s.allow(t.ID, now) {
 		return caller{}, http.StatusTooManyRequests, "rate limit: slow down"
 	}
+	c := caller{id: t.ID, name: t.Name, scopes: t.Scopes, redact: t.Redact, salt: t.Salt}
+	if t.Creator != "" {
+		if c.creator, err = s.creatorAccess(r.Context(), t.Creator); err != nil {
+			return caller{}, http.StatusInternalServerError, "internal error"
+		}
+	}
 	_ = s.Store.TouchMCPToken(r.Context(), t.ID, now)
-	return caller{id: t.ID, name: t.Name, scopes: t.Scopes, redact: t.Redact, salt: t.Salt}, 0, ""
+	return c, 0, ""
 }
 
 type rpcRequest struct {
