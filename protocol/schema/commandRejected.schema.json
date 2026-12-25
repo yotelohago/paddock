@@ -24,9 +24,10 @@
         "malformed",
         "unsupportedKind",
         "readOnly",
-        "role"
+        "role",
+        "access"
       ],
-      "description": "role: the signer's role in the key set the agent trusts doesn't allow the command's class (fixtures/roles/rights.json)"
+      "description": "role: the signer's role in the key set the agent trusts doesn't allow the command's class (fixtures/roles/rights.json); access: the signer's key has access (SPEC §34.4) and none of its grants allows the command's permission on this machine (fixtures/roles/access-eval.json)"
     },
     "detail": {
       "type": [

@@ -146,9 +146,12 @@ public struct AdminKey: Codable, Sendable, Hashable {
     /// SPEC §34.2: owner | admin | operator | viewer | vaultReader; nil = owner.
     /// Only a signed key set gives it power (see Roles.swift).
     public var role: String?
+    /// SPEC §34.4: the key's grants when customised beyond its role's preset
+    /// (nil: the preset). Only a signed key set gives it power (Access.swift).
+    public var access: [AccessGrant]?
 
-    public init(keyId: String, publicKey: String, deviceName: String? = nil, role: String? = nil) {
-        self.keyId = keyId; self.publicKey = publicKey; self.deviceName = deviceName; self.role = role
+    public init(keyId: String, publicKey: String, deviceName: String? = nil, role: String? = nil, access: [AccessGrant]? = nil) {
+        self.keyId = keyId; self.publicKey = publicKey; self.deviceName = deviceName; self.role = role; self.access = access
     }
 }
 

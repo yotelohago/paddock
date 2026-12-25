@@ -10,9 +10,13 @@ public struct KeySetPayload: Codable, Sendable, Hashable {
     public var version: Int
     public var keys: [AdminKey]
     public var issuedAt: Date
+    /// SPEC §34.4: the groups of machines grants refer to. nil (absent) and
+    /// empty differ: once a set has had groups, write them, empty if need be
+    /// (`next`); the hub refuses a set that drops them.
+    public var groups: [AccessGroup]?
 
-    public init(hubId: String, version: Int, keys: [AdminKey], issuedAt: Date) {
-        self.t = Self.type; self.hubId = hubId; self.version = version; self.keys = keys; self.issuedAt = issuedAt
+    public init(hubId: String, version: Int, keys: [AdminKey], issuedAt: Date, groups: [AccessGroup]? = nil) {
+        self.t = Self.type; self.hubId = hubId; self.version = version; self.keys = keys; self.issuedAt = issuedAt; self.groups = groups
     }
 }
 

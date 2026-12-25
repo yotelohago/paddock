@@ -20,6 +20,10 @@ type KeySetPayload struct {
 	Version  int        `json:"version"`
 	Keys     []AdminKey `json:"keys"`
 	IssuedAt time.Time  `json:"issuedAt"`
+	// Groups (SPEC §34.4): named lists of machines that grants refer to.
+	// Absent (nil) and empty are kept apart: an app that knows groups
+	// always writes them once a set has any (see DroppedAccess).
+	Groups []AccessGroup `json:"groups,omitzero"`
 }
 
 // AdminKeysUpdate carries a signed key set to an agent.

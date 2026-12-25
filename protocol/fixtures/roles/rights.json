@@ -1,5 +1,5 @@
 {
-  "_comment": "SPEC §34.2: the role -> rights table and the command classification. Go (internal/protocol/roles.go) and Swift (PaddockProtocol/Roles.swift) check themselves against this file; AppCore and the Kotlin core should too. An absent role means owner; an unknown role has no rights; an unknown kind or action is shell.",
+  "_comment": "SPEC §34.2 and §34.4: the role -> rights table and the command classification (roles), and per-feature access: the permissions, each role as a preset of grants, the command -> permission table and the hub scope each permission gives. Go (internal/protocol/roles.go, access.go) and Swift (PaddockProtocol/Roles.swift, Access.swift) check themselves against this file; AppCore and the Kotlin core should too. An absent role means owner; an unknown role has no rights; an unknown kind or action is shell (cmd.shell). `rights` is derived from `presets` (the tests check they agree). A preset grant has no logins or folders: not limited.",
   "roles": [
     "owner",
     "admin",
@@ -119,41 +119,48 @@
   },
   "secretDelivery": {
     "commandClass": "destructive",
-    "needsVaultRead": true
+    "needsVaultRead": true,
+    "permission": "cmd.secrets"
   },
   "commands": [
     {
       "kind": "refreshInventory",
-      "class": "read"
+      "class": "read",
+      "permission": "cmd.refresh"
     },
     {
       "kind": "checkUpdates",
-      "class": "actions"
+      "class": "actions",
+      "permission": "cmd.updates.check"
     },
     {
       "kind": "lockScreen",
-      "class": "actions"
+      "class": "actions",
+      "permission": "cmd.session"
     },
     {
       "kind": "noSleep",
       "class": "actions",
       "args": {
         "enabled": true
-      }
+      },
+      "permission": "cmd.session"
     },
     {
       "kind": "wakeOnLan",
       "class": "actions",
       "args": {
         "mac": "00:00:5e:00:53:01"
-      }
+      },
+      "permission": "cmd.session"
     },
     {
       "kind": "powerSettings",
       "args": {
         "autoRestart": true
       },
-      "class": "actions"
+      "class": "actions",
+      "permission": "cmd.session"
     },
     {
       "kind": "limaCtl",
@@ -161,7 +168,8 @@
       "args": {
         "action": "start",
         "vm": "default"
-      }
+      },
+      "permission": "cmd.services.start"
     },
     {
       "kind": "limaCtl",
@@ -169,7 +177,8 @@
       "args": {
         "action": "restart",
         "vm": "default"
-      }
+      },
+      "permission": "cmd.services.start"
     },
     {
       "kind": "limaCtl",
@@ -177,7 +186,8 @@
       "args": {
         "action": "stop",
         "vm": "default"
-      }
+      },
+      "permission": "cmd.services.stop"
     },
     {
       "kind": "container",
@@ -186,7 +196,8 @@
         "engine": "docker",
         "action": "start",
         "container": "web"
-      }
+      },
+      "permission": "cmd.services.start"
     },
     {
       "kind": "container",
@@ -195,7 +206,8 @@
         "engine": "docker",
         "action": "restart",
         "container": "web"
-      }
+      },
+      "permission": "cmd.services.start"
     },
     {
       "kind": "container",
@@ -204,7 +216,8 @@
         "engine": "docker",
         "action": "imagePull",
         "image": "nginx:1"
-      }
+      },
+      "permission": "cmd.services.start"
     },
     {
       "kind": "container",
@@ -213,7 +226,8 @@
         "engine": "docker",
         "action": "composeUp",
         "project": "site"
-      }
+      },
+      "permission": "cmd.services.start"
     },
     {
       "kind": "container",
@@ -222,7 +236,8 @@
         "engine": "docker",
         "action": "composeRestart",
         "project": "site"
-      }
+      },
+      "permission": "cmd.services.start"
     },
     {
       "kind": "container",
@@ -231,7 +246,8 @@
         "engine": "docker",
         "action": "composePull",
         "project": "site"
-      }
+      },
+      "permission": "cmd.services.start"
     },
     {
       "kind": "container",
@@ -240,7 +256,8 @@
         "engine": "docker",
         "action": "stop",
         "container": "web"
-      }
+      },
+      "permission": "cmd.services.stop"
     },
     {
       "kind": "container",
@@ -249,7 +266,8 @@
         "engine": "docker",
         "action": "kill",
         "container": "web"
-      }
+      },
+      "permission": "cmd.services.stop"
     },
     {
       "kind": "container",
@@ -258,7 +276,8 @@
         "engine": "docker",
         "action": "remove",
         "container": "web"
-      }
+      },
+      "permission": "cmd.services.stop"
     },
     {
       "kind": "container",
@@ -267,7 +286,8 @@
         "engine": "docker",
         "action": "imageRemove",
         "image": "nginx:1"
-      }
+      },
+      "permission": "cmd.services.stop"
     },
     {
       "kind": "container",
@@ -276,7 +296,8 @@
         "engine": "docker",
         "action": "composeDown",
         "project": "site"
-      }
+      },
+      "permission": "cmd.services.stop"
     },
     {
       "kind": "container",
@@ -287,7 +308,8 @@
         "run": {
           "image": "nginx:1"
         }
-      }
+      },
+      "permission": "cmd.shell"
     },
     {
       "kind": "container",
@@ -295,7 +317,8 @@
       "args": {
         "engine": "docker",
         "action": "somethingNew"
-      }
+      },
+      "permission": "cmd.shell"
     },
     {
       "_comment": "a key that equals \"action\" case-insensitively is ambiguous (Go decodes structs case-insensitively): shell, and agents refuse to run it",
@@ -305,7 +328,8 @@
         "vm": "default",
         "action": "stop",
         "Action": "start"
-      }
+      },
+      "permission": "cmd.shell"
     },
     {
       "kind": "limaCtl",
@@ -313,7 +337,8 @@
       "args": {
         "vm": "default",
         "ACTION": "start"
-      }
+      },
+      "permission": "cmd.shell"
     },
     {
       "kind": "container",
@@ -323,7 +348,8 @@
         "action": "kill",
         "aCtIoN": "start",
         "container": "web"
-      }
+      },
+      "permission": "cmd.shell"
     },
     {
       "kind": "limaCtl",
@@ -331,28 +357,32 @@
       "args": {
         "vm": "default",
         "action": 1
-      }
+      },
+      "permission": "cmd.shell"
     },
     {
       "kind": "installUpdates",
       "class": "destructive",
       "args": {
         "all": true
-      }
+      },
+      "permission": "cmd.updates.install"
     },
     {
       "kind": "reboot",
       "class": "destructive",
       "args": {
         "delaySec": 60
-      }
+      },
+      "permission": "cmd.power"
     },
     {
       "kind": "shutdown",
       "class": "destructive",
       "args": {
         "delaySec": 60
-      }
+      },
+      "permission": "cmd.power"
     },
     {
       "kind": "killProcess",
@@ -361,32 +391,37 @@
         "pid": 123,
         "startedAt": 1796680800,
         "signal": "term"
-      }
+      },
+      "permission": "cmd.processes.kill"
     },
     {
       "kind": "setConfig",
       "class": "destructive",
       "args": {
         "patch": {}
-      }
+      },
+      "permission": "cmd.agent"
     },
     {
       "kind": "resetConfig",
-      "class": "destructive"
+      "class": "destructive",
+      "permission": "cmd.agent"
     },
     {
       "kind": "updateAgent",
       "class": "destructive",
       "args": {
         "version": "v1.0.0"
-      }
+      },
+      "permission": "cmd.agent"
     },
     {
       "kind": "shell",
       "class": "shell",
       "args": {
         "script": "uptime"
-      }
+      },
+      "permission": "cmd.shell"
     },
     {
       "kind": "installSSHKey",
@@ -394,11 +429,457 @@
       "args": {
         "user": "alex",
         "publicKey": "ssh-ed25519 AAAA alex@example.com"
-      }
+      },
+      "permission": "cmd.shell"
     },
     {
       "kind": "aKindFromTheFuture",
-      "class": "shell"
+      "class": "shell",
+      "permission": "cmd.shell"
     }
-  ]
+  ],
+  "permissions": [
+    {
+      "name": "fleet.view",
+      "section": "fleet",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "hub"
+    },
+    {
+      "name": "history.view",
+      "section": "fleet",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "hub"
+    },
+    {
+      "name": "activity.view",
+      "section": "fleet",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "hub"
+    },
+    {
+      "name": "fleet.operate",
+      "section": "fleet",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "hub"
+    },
+    {
+      "name": "alarms.view",
+      "section": "alarms",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "hub"
+    },
+    {
+      "name": "alarms.handle",
+      "section": "alarms",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "hub"
+    },
+    {
+      "name": "cmd.refresh",
+      "section": "commands",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "agent",
+      "class": "read"
+    },
+    {
+      "name": "cmd.updates.check",
+      "section": "commands",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "agent",
+      "class": "actions"
+    },
+    {
+      "name": "cmd.updates.install",
+      "section": "commands",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "agent",
+      "class": "destructive"
+    },
+    {
+      "name": "cmd.session",
+      "section": "commands",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "agent",
+      "class": "actions"
+    },
+    {
+      "name": "cmd.power",
+      "section": "commands",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "agent",
+      "class": "destructive"
+    },
+    {
+      "name": "cmd.services.start",
+      "section": "commands",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "agent",
+      "class": "actions"
+    },
+    {
+      "name": "cmd.services.stop",
+      "section": "commands",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "agent",
+      "class": "destructive"
+    },
+    {
+      "name": "cmd.processes.kill",
+      "section": "commands",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "agent",
+      "class": "destructive"
+    },
+    {
+      "name": "cmd.agent",
+      "section": "commands",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "agent",
+      "class": "destructive"
+    },
+    {
+      "name": "cmd.secrets",
+      "section": "commands",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "agent",
+      "class": "destructive"
+    },
+    {
+      "name": "cmd.shell",
+      "section": "commands",
+      "scope": [
+        "machines"
+      ],
+      "enforcedBy": "agent",
+      "class": "shell"
+    },
+    {
+      "name": "ssh.terminal",
+      "section": "terminal",
+      "scope": [
+        "machines",
+        "logins"
+      ],
+      "enforcedBy": "app"
+    },
+    {
+      "name": "ssh.files.read",
+      "section": "files",
+      "scope": [
+        "machines",
+        "logins"
+      ],
+      "enforcedBy": "app"
+    },
+    {
+      "name": "ssh.files.write",
+      "section": "files",
+      "scope": [
+        "machines",
+        "logins"
+      ],
+      "enforcedBy": "app"
+    },
+    {
+      "name": "ssh.forward",
+      "section": "forwarding",
+      "scope": [
+        "machines",
+        "logins"
+      ],
+      "enforcedBy": "app"
+    },
+    {
+      "name": "ssh.forward.remote",
+      "section": "forwarding",
+      "scope": [
+        "machines",
+        "logins"
+      ],
+      "enforcedBy": "app"
+    },
+    {
+      "name": "ssh.browse",
+      "section": "browse",
+      "scope": [
+        "machines",
+        "logins"
+      ],
+      "enforcedBy": "app"
+    },
+    {
+      "name": "ssh.desktop",
+      "section": "desktop",
+      "scope": [
+        "machines",
+        "logins"
+      ],
+      "enforcedBy": "app"
+    },
+    {
+      "name": "vault.read",
+      "section": "vault",
+      "scope": [
+        "folders"
+      ],
+      "enforcedBy": "vault"
+    },
+    {
+      "name": "vault.write",
+      "section": "vault",
+      "scope": [
+        "folders"
+      ],
+      "enforcedBy": "signatures"
+    },
+    {
+      "name": "hub.settings",
+      "section": "hub",
+      "scope": [],
+      "enforcedBy": "hub"
+    },
+    {
+      "name": "hub.machines",
+      "section": "hub",
+      "scope": [],
+      "enforcedBy": "hub"
+    },
+    {
+      "name": "tokens.mcp",
+      "section": "tokens",
+      "scope": [],
+      "enforcedBy": "hub"
+    },
+    {
+      "name": "tokens.notify",
+      "section": "tokens",
+      "scope": [],
+      "enforcedBy": "hub"
+    },
+    {
+      "name": "access.manage",
+      "section": "access",
+      "scope": [],
+      "enforcedBy": "signatures"
+    }
+  ],
+  "presets": {
+    "owner": [
+      {
+        "allow": [
+          "fleet.view",
+          "history.view",
+          "activity.view",
+          "fleet.operate",
+          "alarms.view",
+          "alarms.handle",
+          "cmd.refresh",
+          "cmd.updates.check",
+          "cmd.updates.install",
+          "cmd.session",
+          "cmd.power",
+          "cmd.services.start",
+          "cmd.services.stop",
+          "cmd.processes.kill",
+          "cmd.agent",
+          "cmd.secrets",
+          "cmd.shell",
+          "ssh.terminal",
+          "ssh.files.read",
+          "ssh.files.write",
+          "ssh.forward",
+          "ssh.forward.remote",
+          "ssh.browse",
+          "ssh.desktop",
+          "vault.read",
+          "vault.write",
+          "hub.settings",
+          "hub.machines",
+          "tokens.mcp",
+          "tokens.notify",
+          "access.manage"
+        ],
+        "machines": "all"
+      }
+    ],
+    "admin": [
+      {
+        "allow": [
+          "fleet.view",
+          "history.view",
+          "activity.view",
+          "fleet.operate",
+          "alarms.view",
+          "alarms.handle",
+          "cmd.refresh",
+          "cmd.updates.check",
+          "cmd.updates.install",
+          "cmd.session",
+          "cmd.power",
+          "cmd.services.start",
+          "cmd.services.stop",
+          "cmd.processes.kill",
+          "cmd.agent",
+          "cmd.secrets",
+          "cmd.shell",
+          "ssh.terminal",
+          "ssh.files.read",
+          "ssh.files.write",
+          "ssh.forward",
+          "ssh.forward.remote",
+          "ssh.browse",
+          "ssh.desktop",
+          "vault.read",
+          "vault.write",
+          "hub.settings",
+          "hub.machines",
+          "tokens.mcp",
+          "tokens.notify"
+        ],
+        "machines": "all"
+      }
+    ],
+    "operator": [
+      {
+        "allow": [
+          "fleet.view",
+          "history.view",
+          "activity.view",
+          "fleet.operate",
+          "alarms.view",
+          "alarms.handle",
+          "cmd.refresh",
+          "cmd.updates.check",
+          "cmd.session",
+          "cmd.services.start",
+          "ssh.terminal",
+          "ssh.files.read",
+          "ssh.files.write",
+          "ssh.forward",
+          "ssh.forward.remote",
+          "ssh.browse",
+          "ssh.desktop",
+          "vault.read"
+        ],
+        "machines": "all"
+      }
+    ],
+    "viewer": [
+      {
+        "allow": [
+          "fleet.view",
+          "history.view",
+          "activity.view",
+          "alarms.view",
+          "cmd.refresh"
+        ],
+        "machines": "all"
+      }
+    ],
+    "vaultReader": [
+      {
+        "allow": [
+          "ssh.terminal",
+          "ssh.files.read",
+          "ssh.files.write",
+          "ssh.forward",
+          "ssh.forward.remote",
+          "ssh.browse",
+          "ssh.desktop",
+          "vault.read"
+        ],
+        "machines": "all"
+      }
+    ]
+  },
+  "kindPermission": {
+    "kinds": {
+      "refreshInventory": "cmd.refresh",
+      "checkUpdates": "cmd.updates.check",
+      "installUpdates": "cmd.updates.install",
+      "lockScreen": "cmd.session",
+      "noSleep": "cmd.session",
+      "powerSettings": "cmd.session",
+      "wakeOnLan": "cmd.session",
+      "reboot": "cmd.power",
+      "shutdown": "cmd.power",
+      "killProcess": "cmd.processes.kill",
+      "setConfig": "cmd.agent",
+      "resetConfig": "cmd.agent",
+      "updateAgent": "cmd.agent",
+      "shell": "cmd.shell",
+      "installSSHKey": "cmd.shell"
+    },
+    "actions": {
+      "container": {
+        "start": "cmd.services.start",
+        "restart": "cmd.services.start",
+        "imagePull": "cmd.services.start",
+        "composeUp": "cmd.services.start",
+        "composeRestart": "cmd.services.start",
+        "composePull": "cmd.services.start",
+        "stop": "cmd.services.stop",
+        "kill": "cmd.services.stop",
+        "remove": "cmd.services.stop",
+        "imageRemove": "cmd.services.stop",
+        "composeDown": "cmd.services.stop",
+        "run": "cmd.shell"
+      },
+      "limaCtl": {
+        "start": "cmd.services.start",
+        "restart": "cmd.services.start",
+        "stop": "cmd.services.stop"
+      }
+    },
+    "unknown": "cmd.shell"
+  },
+  "hubScopeOf": {
+    "fleet.view": "fleet",
+    "history.view": "history",
+    "activity.view": "activity",
+    "fleet.operate": "operate",
+    "alarms.view": "alarms",
+    "alarms.handle": "operate",
+    "vault.read": "vaultBlob",
+    "vault.write": "vaultWrite",
+    "hub.settings": "manageHub",
+    "hub.machines": "manageHub",
+    "tokens.mcp": "manageHub",
+    "tokens.notify": "manageHub",
+    "access.manage": "manageAccess"
+  },
+  "absentAccessMeans": "preset"
 }

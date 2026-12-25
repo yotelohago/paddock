@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "accessGroup.schema.json",
+  "title": "A signed group of machines (SPEC §34.4), defined in the admin key set and edited only by an owner",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "machines"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^\\S+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "machines": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "agent ids. A new machine joins no group until an owner adds it"
+    }
+  }
+}

@@ -216,6 +216,60 @@ func TestKeySetRolesChain(t *testing.T) {
 	}
 }
 
+// The key set chain with access and groups (SPEC §34.4), shared with the
+// Swift verifier: the signature covers the bytes, and the new fields decode.
+func TestKeySetAccessChain(t *testing.T) {
+	v1 := load(t, "keyset.json")
+	raw, err := os.ReadFile("../../../protocol/fixtures/signing/keyset-access.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		V2, V3Leave, V3LeaveDropsGroups protocol.Signed
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		t.Fatal(err)
+	}
+	kr, _ := NewKeyring([]protocol.AdminKey{{KeyID: v1.KeyID, PublicKey: v1.PublicKey}})
+	p1, err := kr.VerifyKeySet(v1.Signed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := func(cur protocol.KeySetPayload, s protocol.Signed) (protocol.KeySetPayload, error) {
+		kr, err := NewKeyring(cur.Keys)
+		if err != nil {
+			return cur, err
+		}
+		p, err := kr.VerifyKeySet(s)
+		if err != nil {
+			return cur, err
+		}
+		return p, protocol.CheckKeySet(cur, p, s.KeyID)
+	}
+	p2, err := step(p1, f.V2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const viewer = "f910a1a5d3f655e65094e1d1281bf262"
+	k, _ := protocol.AccessOf(p2.Keys, p2.Groups, viewer)
+	if len(p2.Groups) != 1 || p2.Groups[0].ID != "lab" || !k.Customised() || k.Role != protocol.RoleViewer {
+		t.Fatalf("v2: %+v %+v", p2.Groups, k)
+	}
+	if ok, _ := k.AllowsCommand(protocol.KindReboot, nil, p2.Groups[0].Machines[0]); !ok {
+		t.Error("cmd.power on the group")
+	}
+	if ok, why := k.AllowsCommand(protocol.KindReboot, nil, "01JM0000000000000000OTHER1"); ok || why != protocol.RejectAccess {
+		t.Errorf("cmd.power elsewhere: %v %s", ok, why)
+	}
+	if _, err := step(p2, f.V3Leave); err != nil {
+		t.Fatalf("leaving, groups kept: %v", err)
+	}
+	var re *protocol.KeySetRuleError
+	if _, err := step(p2, f.V3LeaveDropsGroups); !errors.As(err, &re) || re.Code != protocol.KeySetNotAllowed {
+		t.Fatalf("leaving, groups dropped: %v", err)
+	}
+}
+
 // Vault record signatures (SPEC §34.2): Go builds the same signed bytes as
 // the Swift vault, and the fixture's signatures verify.
 func TestVaultRecordSignatures(t *testing.T) {

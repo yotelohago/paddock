@@ -1,0 +1,22 @@
+{
+  "_comment": "SPEC §34.4 key set chain with access (test keys of keyset.json; private scalars there and in batch.json). Start from keyset.json (v1: both keys, owners). v2: the first key makes the second a viewer with access (its preset, cmd.session and cmd.power on group lab, and a permission this version doesn't know) and defines the group. v3Leave: the viewer removes only itself, keeping the groups (accepted). v3LeaveDropsGroups: the same without the groups, as an app too old for access would sign it (refused: notAllowed).",
+  "publicKeys": {
+    "417f2c30990867ca1839e5b6ae927999": "BKaObyMalKD+zbfgACYhD81lchW5F0KN8rHNA3Kc8NiXZP0sDkau3zkCEGt8HQMlS4jr8gFAn8FZIbQDM4kEYwo=",
+    "f910a1a5d3f655e65094e1d1281bf262": "BBXLA6LYCrEvG1ApzO9ia4aGuyQQck8iZ7r4N0VQH+HZGc/kyvEU7aMEZOlRRGdQtZHo1tp2ga3XDED1EGqUIRs="
+  },
+  "v2": {
+    "keyId": "417f2c30990867ca1839e5b6ae927999",
+    "payload": "eyJ0IjoicGFkZG9jay5rZXlzZXQudjEiLCJodWJJZCI6Imh1Yl83ZjNjOWExZTJiNGQ0ZTZmIiwidmVyc2lvbiI6Miwia2V5cyI6W3sia2V5SWQiOiI0MTdmMmMzMDk5MDg2N2NhMTgzOWU1YjZhZTkyNzk5OSIsInB1YmxpY0tleSI6IkJLYU9ieU1hbEtEK3piZmdBQ1loRDgxbGNoVzVGMEtOOHJITkEzS2M4TmlYWlAwc0RrYXUzemtDRUd0OEhRTWxTNGpyOGdGQW44RlpJYlFETTRrRVl3bz0iLCJkZXZpY2VOYW1lIjoiQWxleCdzIE1hY0Jvb2sgQWlyIn0seyJrZXlJZCI6ImY5MTBhMWE1ZDNmNjU1ZTY1MDk0ZTFkMTI4MWJmMjYyIiwicHVibGljS2V5IjoiQkJYTEE2TFlDckV2RzFBcHpPOWlhNGFHdXlRUWNrOGlaN3I0TjBWUUgrSFpHYy9reXZFVTdhTUVaT2xSUkdkUXRaSG8xdHAyZ2EzWERFRDFFR3FVSVJzPSIsImRldmljZU5hbWUiOiJBbGV4J3MgTWFjIG1pbmkiLCJyb2xlIjoidmlld2VyIiwiYWNjZXNzIjpbeyJhbGxvdyI6WyJmbGVldC52aWV3IiwiaGlzdG9yeS52aWV3IiwiYWN0aXZpdHkudmlldyIsImFsYXJtcy52aWV3IiwiY21kLnJlZnJlc2giXSwibWFjaGluZXMiOiJhbGwifSx7ImFsbG93IjpbImNtZC5zZXNzaW9uIiwiY21kLnBvd2VyIl0sIm1hY2hpbmVzIjp7Imdyb3VwcyI6WyJsYWIiXX19LHsiYWxsb3ciOlsiY21kLnNjcmlwdHMuYXBwcm92ZWQiXSwibWFjaGluZXMiOiJhbGwifV19XSwiaXNzdWVkQXQiOiIyMDI2LTEyLTI1VDEwOjAwOjAwWiIsImdyb3VwcyI6W3siaWQiOiJsYWIiLCJuYW1lIjoiTGFiIiwibWFjaGluZXMiOlsiMDFKTTAwMDAwMDAwMDAwMDAwMDAwTEFCMDEiLCIwMUpNMDAwMDAwMDAwMDAwMDAwMDBMQUIwMiJdfV19",
+    "signature": "MEUCIQCwzWkn8gCN3QxL4HzjA5htOhLJnl1O5P9Ud4UxYtHQIgIgDEc/2JrHRtWLvBq47FVlnC3s/zba2c/G7Q1H/U/942w="
+  },
+  "v3Leave": {
+    "keyId": "f910a1a5d3f655e65094e1d1281bf262",
+    "payload": "eyJ0IjoicGFkZG9jay5rZXlzZXQudjEiLCJodWJJZCI6Imh1Yl83ZjNjOWExZTJiNGQ0ZTZmIiwidmVyc2lvbiI6Mywia2V5cyI6W3sia2V5SWQiOiI0MTdmMmMzMDk5MDg2N2NhMTgzOWU1YjZhZTkyNzk5OSIsInB1YmxpY0tleSI6IkJLYU9ieU1hbEtEK3piZmdBQ1loRDgxbGNoVzVGMEtOOHJITkEzS2M4TmlYWlAwc0RrYXUzemtDRUd0OEhRTWxTNGpyOGdGQW44RlpJYlFETTRrRVl3bz0iLCJkZXZpY2VOYW1lIjoiQWxleCdzIE1hY0Jvb2sgQWlyIn1dLCJpc3N1ZWRBdCI6IjIwMjYtMTItMjVUMTA6MTA6MDBaIiwiZ3JvdXBzIjpbeyJpZCI6ImxhYiIsIm5hbWUiOiJMYWIiLCJtYWNoaW5lcyI6WyIwMUpNMDAwMDAwMDAwMDAwMDAwMDBMQUIwMSIsIjAxSk0wMDAwMDAwMDAwMDAwMDAwMExBQjAyIl19XX0=",
+    "signature": "MEUCIBJMgEW9ST1JVlOSZmf+EU66BK5rHF+kirEs2v8ZQdV1AiEA4mKBMRtlSytdTVR91LSb2BAr4wPEHmIGbFEvgSnLq0k="
+  },
+  "v3LeaveDropsGroups": {
+    "keyId": "f910a1a5d3f655e65094e1d1281bf262",
+    "payload": "eyJ0IjoicGFkZG9jay5rZXlzZXQudjEiLCJodWJJZCI6Imh1Yl83ZjNjOWExZTJiNGQ0ZTZmIiwidmVyc2lvbiI6Mywia2V5cyI6W3sia2V5SWQiOiI0MTdmMmMzMDk5MDg2N2NhMTgzOWU1YjZhZTkyNzk5OSIsInB1YmxpY0tleSI6IkJLYU9ieU1hbEtEK3piZmdBQ1loRDgxbGNoVzVGMEtOOHJITkEzS2M4TmlYWlAwc0RrYXUzemtDRUd0OEhRTWxTNGpyOGdGQW44RlpJYlFETTRrRVl3bz0iLCJkZXZpY2VOYW1lIjoiQWxleCdzIE1hY0Jvb2sgQWlyIn1dLCJpc3N1ZWRBdCI6IjIwMjYtMTItMjVUMTA6MTA6MDBaIn0=",
+    "signature": "MEUCIFaQ/rJamZ3uRlzptS1YxSA36qC6tFnzvtlGhMQM4WysAiEA19gkKazbb2UJWCZXJFc92vaO6Kubecdg0LaaJg/p0OI="
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "accessGrant.schema.json",
+  "title": "One grant of a key's access (SPEC §34.4): permissions plus their scope",
+  "type": "object",
+  "required": [
+    "allow",
+    "machines"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "allow": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "permission names (fixtures/roles/rights.json `permissions`). A name a verifier doesn't know is ignored: grants only add"
+    },
+    "machines": {
+      "oneOf": [
+        {
+          "const": "all"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "groups": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "ids of groups the same key set defines (else the set is refused: unknownGroup)"
+            },
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "agent ids"
+            }
+          }
+        }
+      ],
+      "description": "\"all\" (every machine, new ones too), or signed groups and listed agent ids. Hub tags are never a scope. Commands, hub data and the other machine-scoped permissions apply only there"
+    },
+    "logins": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$"
+      },
+      "description": "local user names the ssh.* permissions of this grant are limited to (root only when named). Absent: not limited. Carried and checked for shape now; enforced once agents manage SSH"
+    },
+    "folders": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "description": "vault folder ids the vault.* permissions of this grant are limited to. Absent: the whole vault. Carried and checked for shape now; enforced with vault folders"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "type": "commandRejected",
+  "id": "01JEKZ0000000000000000CJ03",
+  "ts": "2026-12-25T10:00:00Z",
+  "payload": {
+    "commandId": "01JEKZ00000000000000000C02",
+    "reason": "access",
+    "detail": "key f910a1a5 has no grant of cmd.power on this machine (reboot)"
+  }
+}

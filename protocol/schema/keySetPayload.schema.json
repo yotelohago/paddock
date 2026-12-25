@@ -32,6 +32,13 @@
     "issuedAt": {
       "type": "string",
       "format": "date-time"
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "$ref": "accessGroup.schema.json"
+      },
+      "description": "SPEC §34.4: the groups of machines grants refer to (accessGrant machines.groups), unique ids. An app that knows groups writes them (an empty list when there are none) once the set it extends had any: the hub refuses (409) a set that drops them"
     }
   }
 }

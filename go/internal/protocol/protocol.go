@@ -195,6 +195,10 @@ type AdminKey struct {
 	// lists the hub sends unsigned (welcome, enroll, admin-keys) and take
 	// them only from a signed set they verify (agent.PinTrust).
 	Role string `json:"role,omitempty"`
+	// Access (SPEC §34.4): the key's grants, when customised beyond its
+	// role's preset (absent: the role's preset). Meaningful only inside a
+	// signed key set, like Role; see access.go.
+	Access []AccessGrant `json:"access,omitzero"`
 }
 
 type Ack struct {
@@ -384,6 +388,7 @@ const (
 	RejectUnsupportedKind = "unsupportedKind"
 	RejectReadOnly        = "readOnly" // a read-only agent (no command runner)
 	RejectRole            = "role"     // the signer's role doesn't allow this command's class (SPEC §34.2)
+	RejectAccess          = "access"   // the signer's access doesn't allow this kind on this machine (SPEC §34.4)
 )
 
 type CommandOutput struct {

@@ -32,6 +32,13 @@
         "vaultReader"
       ],
       "description": "SPEC §34.2. Absent = owner (key sets from before roles keep their meaning). Only a signed key set gives a role power: agents ignore roles in unsigned lists (welcome, enroll, GET /agent/v1/admin-keys) and take them only from a signed key set they verify against the keys they pin. Verifiers treat a role they don't know as no rights; key set verifiers refuse it (fixtures/roles)."
+    },
+    "access": {
+      "type": "array",
+      "items": {
+        "$ref": "accessGrant.schema.json"
+      },
+      "description": "SPEC §34.4: the key's grants, when customised beyond its role's preset (absent: the role's preset, rights.json `presets`). Meaningful only inside a signed key set, like role, which must stay a preset fully contained in the access (roleExceedsAccess): verifiers too old for access apply the role and give the key less, never more. An agent runs a command only if one of the signer's grants has the kind's permission (rights.json `kindPermission`) and covers its own agent id (commandRejected reason access)"
     }
   }
 }

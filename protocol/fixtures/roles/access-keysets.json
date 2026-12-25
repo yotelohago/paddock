@@ -1,0 +1,2828 @@
+{
+  "_comment": "SPEC §34.4 key set access rules (hub, agents and apps apply the same, on top of roles/keysets.json): CheckKeySet(current, next, signer), where current and next are {keys, groups?}. error null = accepted; otherwise the rule code, or \"malformed\" when `next` doesn't decode (a verifier refuses the whole set). `drops`: the hub's extra check (409 \"update Paddock on this device\") for a set that drops another key's access, or the groups, without otherwise changing that key: what an app too old for access does. \"access\" (keyId), \"groups\", or null.",
+  "cases": [
+    {
+      "name": "an owner customises a key with a group",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "an owner edits groups",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          },
+          {
+            "id": "web",
+            "name": "Web servers",
+            "machines": [
+              "01JM00000000000000000WEB01"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "the role must be a preset inside the access",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "roleExceedsAccess"
+    },
+    {
+      "name": "a preset scoped to a group isn't contained",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "roleExceedsAccess"
+    },
+    {
+      "name": "vault read limited to folders doesn't contain vaultReader",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "vaultReader",
+            "access": [
+              {
+                "allow": [
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "vault.read"
+                ],
+                "machines": "all",
+                "folders": [
+                  "f-web"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "roleExceedsAccess"
+    },
+    {
+      "name": "SSH limited to logins doesn't contain vaultReader",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "vaultReader",
+            "access": [
+              {
+                "allow": [
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all",
+                "logins": [
+                  "alex"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "roleExceedsAccess"
+    },
+    {
+      "name": "a vault reader may see a group's machines",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "vaultReader",
+            "access": [
+              {
+                "allow": [
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "fleet.view"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "an owner's access must hold everything",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a",
+            "role": "owner",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.updates.install",
+                  "cmd.session",
+                  "cmd.power",
+                  "cmd.services.start",
+                  "cmd.services.stop",
+                  "cmd.processes.kill",
+                  "cmd.agent",
+                  "cmd.secrets",
+                  "cmd.shell",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read",
+                  "vault.write",
+                  "hub.settings",
+                  "hub.machines",
+                  "tokens.mcp",
+                  "tokens.notify"
+                ],
+                "machines": "all"
+              }
+            ]
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "roleExceedsAccess"
+    },
+    {
+      "name": "an owner may carry its preset as access",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a",
+            "role": "owner",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.updates.install",
+                  "cmd.session",
+                  "cmd.power",
+                  "cmd.services.start",
+                  "cmd.services.stop",
+                  "cmd.processes.kill",
+                  "cmd.agent",
+                  "cmd.secrets",
+                  "cmd.shell",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read",
+                  "vault.write",
+                  "hub.settings",
+                  "hub.machines",
+                  "tokens.mcp",
+                  "tokens.notify",
+                  "access.manage"
+                ],
+                "machines": "all"
+              }
+            ]
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "access.manage listed for an admin is accepted (it gives nothing)",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "admin",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.updates.install",
+                  "cmd.session",
+                  "cmd.power",
+                  "cmd.services.start",
+                  "cmd.services.stop",
+                  "cmd.processes.kill",
+                  "cmd.agent",
+                  "cmd.secrets",
+                  "cmd.shell",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read",
+                  "vault.write",
+                  "hub.settings",
+                  "hub.machines",
+                  "tokens.mcp",
+                  "tokens.notify",
+                  "access.manage"
+                ],
+                "machines": "all"
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "empty access contains no role",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": []
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "roleExceedsAccess"
+    },
+    {
+      "name": "unknown permissions are ignored (grants only add)",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.scripts.approved"
+                ],
+                "machines": "all"
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "unknown permissions don't count toward the role",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh.v2"
+                ],
+                "machines": "all"
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "roleExceedsAccess"
+    },
+    {
+      "name": "an unknown role is refused, with access or without",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "superuser",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.updates.install",
+                  "cmd.session",
+                  "cmd.power",
+                  "cmd.services.start",
+                  "cmd.services.stop",
+                  "cmd.processes.kill",
+                  "cmd.agent",
+                  "cmd.secrets",
+                  "cmd.shell",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read",
+                  "vault.write",
+                  "hub.settings",
+                  "hub.machines",
+                  "tokens.mcp",
+                  "tokens.notify",
+                  "access.manage"
+                ],
+                "machines": "all"
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "unknownRole"
+    },
+    {
+      "name": "a grant names a group the set doesn't define",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "web",
+            "name": "Web servers",
+            "machines": [
+              "01JM00000000000000000WEB01"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "unknownGroup"
+    },
+    {
+      "name": "a group id twice",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          },
+          {
+            "id": "lab",
+            "name": "Lab 2",
+            "machines": []
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "duplicateGroup"
+    },
+    {
+      "name": "a group needs an id",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ],
+        "groups": [
+          {
+            "id": "",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "badAccess"
+    },
+    {
+      "name": "a group needs a name",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": " ",
+            "machines": [
+              "01JM00000000000000000LAB01"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "badAccess"
+    },
+    {
+      "name": "an empty logins list is refused (leave it out: not limited)",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "ssh.terminal"
+                ],
+                "machines": "all",
+                "logins": []
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "badAccess"
+    },
+    {
+      "name": "a login must be a user name",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "ssh.terminal"
+                ],
+                "machines": "all",
+                "logins": [
+                  "root;id"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "badAccess"
+    },
+    {
+      "name": "root is allowed when named",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "ssh.terminal"
+                ],
+                "machines": {
+                  "ids": [
+                    "01JM00000000000000000LAB01"
+                  ]
+                },
+                "logins": [
+                  "root",
+                  "alex"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "machines must be \"all\" or an object",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": "some"
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "malformed"
+    },
+    {
+      "name": "a grant needs allow",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "machines": "all"
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "malformed"
+    },
+    {
+      "name": "a grant needs machines",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "malformed"
+    },
+    {
+      "name": "a leaving device keeps the others' access and the groups",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": null
+    },
+    {
+      "name": "a leaving device can't change another key's access",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.shell"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "a leaving device can't drop another key's access",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "a leaving device can't drop the groups",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "a leaving device can't change a group",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02",
+              "01JM00000000000000000WEB01"
+            ]
+          }
+        ]
+      },
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "a leaving device can't give another key access",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.updates.install",
+                  "cmd.session",
+                  "cmd.power",
+                  "cmd.services.start",
+                  "cmd.services.stop",
+                  "cmd.processes.kill",
+                  "cmd.agent",
+                  "cmd.secrets",
+                  "cmd.shell",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read",
+                  "vault.write",
+                  "hub.settings",
+                  "hub.machines",
+                  "tokens.mcp",
+                  "tokens.notify",
+                  "access.manage"
+                ],
+                "machines": "all"
+              }
+            ]
+          }
+        ]
+      },
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "a non-owner can't give itself access",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "alarms.view",
+                  "cmd.refresh"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.shell"
+                ],
+                "machines": "all"
+              }
+            ]
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "an owner removes the last group with an explicit empty list",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ],
+        "groups": []
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "an owner resets a key to its role (access dropped: the rules allow it; the hub's 409 is separate)",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    }
+  ],
+  "drops": [
+    {
+      "name": "an app too old for access re-signs: another key's access is dropped",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "drops": "access",
+      "keyId": "cccccccccccccccccccccccccccccccc"
+    },
+    {
+      "name": "an app too old for access re-signs: the groups are dropped",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "drops": "groups"
+    },
+    {
+      "name": "dropping access along with a role change isn't a drop",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "viewer"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "drops": null
+    },
+    {
+      "name": "removing the key isn't a drop",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "drops": null
+    },
+    {
+      "name": "the signer's own access may go",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a",
+            "role": "owner",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.updates.install",
+                  "cmd.session",
+                  "cmd.power",
+                  "cmd.services.start",
+                  "cmd.services.stop",
+                  "cmd.processes.kill",
+                  "cmd.agent",
+                  "cmd.secrets",
+                  "cmd.shell",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read",
+                  "vault.write",
+                  "hub.settings",
+                  "hub.machines",
+                  "tokens.mcp",
+                  "tokens.notify",
+                  "access.manage"
+                ],
+                "machines": "all"
+              }
+            ]
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a",
+            "role": "owner"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "drops": null
+    },
+    {
+      "name": "an explicit empty group list isn't a drop",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ],
+        "groups": []
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "drops": null
+    },
+    {
+      "name": "writing the preset as access resets a key",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              },
+              {
+                "allow": [
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "activity.view",
+                  "fleet.operate",
+                  "alarms.view",
+                  "alarms.handle",
+                  "cmd.refresh",
+                  "cmd.updates.check",
+                  "cmd.session",
+                  "cmd.services.start",
+                  "ssh.terminal",
+                  "ssh.files.read",
+                  "ssh.files.write",
+                  "ssh.forward",
+                  "ssh.forward.remote",
+                  "ssh.browse",
+                  "ssh.desktop",
+                  "vault.read"
+                ],
+                "machines": "all"
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "drops": null
+    }
+  ]
+}
