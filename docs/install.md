@@ -145,14 +145,14 @@ when they change:
   interface) and its private LAN addresses. Never loopback (unless the hub
   listens only there), link-local or container and VM bridge addresses.
 
-At most 8, in that order. When an attempt fails before any server
-answers (the name doesn't resolve, the connection is refused or times
-out, the network is unreachable), the next attempt, after the usual
-backoff, uses the next address. The address that last connected is
-tried first, also after a restart. Anything a server says keeps the agent
-on that address: **a key that isn't the pinned one** is refused there and
-is never a reason to try elsewhere, and a 401 or 403 is the hub talking.
-Every address gets the same check, the pinned key.
+At most 8, in that order. When an attempt doesn't reach the hub
+(the name doesn't resolve, the connection is refused or times out, the
+network is unreachable, or the server there presents **a key that isn't the
+pinned one**, which is refused before any request is sent), the next
+attempt, after the usual backoff, uses the next address. The address that
+last connected is tried first, also after a restart. A 401 or 403 is the
+hub talking and keeps the agent on that address. Every address gets the
+same check, the pinned key: a server with another key is never accepted.
 
 This needs a pinned key (`--hub-fingerprint`, what Add Machine writes).
 An agent that trusts a certificate authority (`--hub-ca`, or the system

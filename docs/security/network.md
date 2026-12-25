@@ -54,9 +54,10 @@ Agents use them only to find the hub again when the enrolled address
 stops working ([install](../install.md#when-the-hubs-address-stops-working)),
 and only with a pinned key: every address must present that key, so
 someone on the network who makes one address fail can't steer an agent to
-another server. A server with another key is refused where it answered,
-and the agent doesn't move on. Agents that trust a CA connect only to
-their enrolled address.
+another server. A server with another key is refused (the handshake fails
+before any request, so it never sees the agent's token); since it isn't the
+hub, the agent tries the hub's next address, with the same pinned key.
+Agents that trust a CA connect only to their enrolled address.
 
 ## Traffic volume
 

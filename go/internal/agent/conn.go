@@ -76,9 +76,9 @@ func (a *Agent) connectLoop(ctx context.Context) {
 			continue
 		}
 		if err != nil && !reached {
-			// No hub answered at that address: the next attempt tries the
-			// hub's next one. Anything a server said (a key that isn't the
-			// pinned one, 401) stays a failure on this address.
+			// The hub didn't answer at that address (nothing there, or a
+			// server without the pinned key): the next attempt tries the
+			// hub's next one. Anything the hub said (401) stays here.
 			a.addrs.unreachable(at)
 		}
 		wait := backoff/2 + time.Duration(rand.Int64N(int64(backoff/2)+1))
@@ -119,9 +119,11 @@ func wsURL(hub string) string {
 }
 
 // runSession connects to the hub at hubURL and serves the session until it
-// ends. reached reports whether a server answered there (the TLS handshake
-// began): only an attempt that never got that far moves on to the hub's
-// next address.
+// ends. reached reports whether the hub answered there: an attempt that never
+// got as far as a TLS handshake, or whose server presented a key that isn't
+// the pinned one (not the hub: a reused DHCP address, another hub on the old
+// name), moves on to the hub's next address, where the same pin check
+// applies. Anything the hub itself said (401, a closed session) stays here.
 func (a *Agent) runSession(ctx context.Context, hubURL string) (reached bool, err error) {
 	// Pinned hub key, or (hubCA) the hub's certificate authority. The same
 	// check on every address: the pin is the identity, not the name.
@@ -155,6 +157,11 @@ func (a *Agent) runSession(ctx context.Context, hubURL string) (reached bool, er
 		return true, errors.New("the hub rejected plain HTTP: it now uses HTTPS. Re-enroll with --hub https://… --hub-fingerprint (paddock hub fingerprint --raw)")
 	}
 	if err != nil {
+		if errors.Is(err, tlspin.ErrPinMismatch) {
+			// Not the hub, and it got nothing: the handshake failed before
+			// any request. Never accepted, on any address.
+			return false, err
+		}
 		return answered.Load(), err
 	}
 	return true, a.serveSession(ctx, conn, hubURL)

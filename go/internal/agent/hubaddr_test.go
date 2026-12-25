@@ -379,43 +379,58 @@ func TestRefusedAndUnreachableMoveOn(t *testing.T) {
 	}
 }
 
-// A server with another key at the enrolled address is never accepted, and
-// it is no reason to go anywhere else: the agent keeps failing there (each
-// address gets the same pin check; nothing laxer is ever tried), and the
-// server never sees a request, so never the token.
-func TestPinMismatchNeverSwitches(t *testing.T) {
+// A server with another key at the enrolled address (a reused DHCP address,
+// another hub on the old name) is never accepted and never sees a request, so
+// never the token: the handshake fails on the pin first. It isn't the hub,
+// though, so the agent moves on to the hub's next address, where the same pin
+// check applies, instead of staying stranded there.
+func TestPinMismatchMovesOnButIsNeverAccepted(t *testing.T) {
 	hub, impostor := newFakeHub(t), newFakeHub(t)
 	n := &fakeNet{routes: map[string]string{"mini-01.local:8080": impostor.srv.Listener.Addr().String(),
 		"100.100.0.10:8080": hub.srv.Listener.Addr().String()}}
 	list := []protocol.HubAddress{{URL: "https://100.100.0.10:8080", Kind: "tailnet"}}
 	a := testAddrAgent(t, t.TempDir(), "https://mini-01.local:8080", hub.fp, list, n)
-	var errs []error
-	ctx := context.Background()
-	for range 4 { // what connectLoop does per attempt
-		at := a.addrs.current().URL
-		reached, err := a.runSession(ctx, at)
-		if err == nil || !reached { // reached: connectLoop doesn't move on
-			t.Fatalf("attempt on %s: reached %v err %v", at, reached, err)
-		}
-		errs = append(errs, err)
+	reached, err := a.runSession(context.Background(), a.addrs.current().URL)
+	if reached || !errors.Is(err, tlspin.ErrPinMismatch) || !strings.Contains(err.Error(), "fingerprint mismatch") {
+		t.Fatalf("first attempt: reached %v err %v", reached, err)
 	}
+	got := ""
+	runFor(t, a, func() bool {
+		select {
+		case got = <-hub.hellos:
+		default:
+		}
+		return got != ""
+	}, 10*time.Second)
+	if at := n.attempts(); at[0] != "mini-01.local:8080" || at[len(at)-1] != "100.100.0.10:8080" {
+		t.Fatalf("dialed %v", at)
+	}
+	if impostor.requestCount() != 0 {
+		t.Fatalf("the impostor got %d requests", impostor.requestCount())
+	}
+	if st, _ := LoadHubAddresses(a.Paths); st.LastConnected != "https://100.100.0.10:8080" {
+		t.Fatalf("remembered %q", st.LastConnected)
+	}
+}
+
+// Impostors on every address: nothing is ever accepted and none of them gets
+// a request; the agent keeps trying the hub's addresses with its backoff.
+func TestPinMismatchEverywhereNeverAccepted(t *testing.T) {
+	hub, impostor := newFakeHub(t), newFakeHub(t)
+	n := &fakeNet{routes: map[string]string{"mini-01.local:8080": impostor.srv.Listener.Addr().String(),
+		"100.100.0.10:8080": impostor.srv.Listener.Addr().String()}}
+	list := []protocol.HubAddress{{URL: "https://100.100.0.10:8080", Kind: "tailnet"}}
+	a := testAddrAgent(t, t.TempDir(), "https://mini-01.local:8080", hub.fp, list, n)
+	runFor(t, a, func() bool { return len(n.attempts()) >= 6 }, 5*time.Second)
+	seen := map[string]bool{}
 	for _, d := range n.attempts() {
-		if d != "mini-01.local:8080" {
-			t.Fatalf("switched to %s after a key mismatch", d)
-		}
+		seen[d] = true
 	}
-	if !strings.Contains(errs[0].Error(), "fingerprint mismatch") {
-		t.Fatalf("error: %v", errs[0])
+	if !seen["mini-01.local:8080"] || !seen["100.100.0.10:8080"] {
+		t.Fatalf("dialed %v", n.attempts())
 	}
 	if impostor.requestCount() != 0 || hub.requestCount() != 0 {
 		t.Fatalf("requests: impostor %d, hub %d", impostor.requestCount(), hub.requestCount())
-	}
-	// The same through connectLoop, with its backoff.
-	runFor(t, a, func() bool { return len(n.attempts()) >= 8 }, 5*time.Second)
-	for _, d := range n.attempts() {
-		if d != "mini-01.local:8080" {
-			t.Fatalf("connectLoop switched to %s", d)
-		}
 	}
 	if st, _ := LoadHubAddresses(a.Paths); st.LastConnected != "" {
 		t.Fatalf("remembered %q", st.LastConnected)

@@ -156,6 +156,10 @@ func localIPs() []net.IP {
 	return ips
 }
 
+// ErrPinMismatch: the server's key isn't the pinned one. It fails the TLS
+// handshake, so nothing (no request, no token) is ever sent to that server.
+var ErrPinMismatch = errors.New("hub key fingerprint mismatch")
+
 // ClientConfig returns a TLS config that trusts exactly the pinned hub key
 // (hostname and CA are not checked; the pin is the identity). With an empty
 // fingerprint it uses the system roots (public certificates, Tailscale HTTPS).
@@ -180,7 +184,7 @@ func ClientConfig(fingerprint string) *tls.Config {
 				return err
 			}
 			if got != want {
-				return fmt.Errorf("hub key fingerprint mismatch: got %s, pinned %s (wrong hub or interception)", Grouped(got), Grouped(want))
+				return fmt.Errorf("%w: got %s, pinned %s (wrong hub or interception)", ErrPinMismatch, Grouped(got), Grouped(want))
 			}
 			return nil
 		},

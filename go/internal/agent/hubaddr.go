@@ -19,15 +19,16 @@ import (
 // it presents its own pinned key (welcome, then hubAddresses when they
 // change). The agent keeps them in its state directory, never in agent.json
 // (which the installer writes), and when an attempt fails before reaching
-// any hub (the name doesn't resolve, the connection is refused, times out,
-// or the network is unreachable) the next attempt, after the usual backoff,
-// uses the next address, round-robin. The enrolled address always stays a
+// the hub (the name doesn't resolve, the connection is refused, times out,
+// the network is unreachable, or the server's key isn't the pinned one) the
+// next attempt, after the usual backoff, uses the next address, round-robin. The enrolled address always stays a
 // candidate; the address that last connected is tried first.
 //
-// Everything that happens once a server answered (a key that doesn't match
-// the pin, 401/403, a session that ends) is a failure on that address and
-// never a reason to move on, and every address gets exactly the same TLS
-// check: the pinned key, hostname not checked (tlspin.ClientConfig).
+// A server whose key doesn't match the pin is never accepted and never sees
+// a request (the handshake fails first); it isn't the hub, so the agent moves
+// on. What the hub itself says (401/403, a session that ends) stays a failure
+// on that address. Every address gets exactly the same TLS check: the pinned
+// key, hostname not checked (tlspin.ClientConfig).
 //
 // Only with a pinned key. With a certificate authority (--hub-ca FILE or
 // system, or the system roots when no fingerprint is pinned) the hostname
