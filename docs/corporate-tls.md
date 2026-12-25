@@ -41,6 +41,12 @@ sudo paddock agent enroll --hub https://paddock.corp.example:8080 --token et_…
 Same in the installers: `install.sh --hub-ca system`, `HUB_CA=system` in
 `/etc/paddock/enroll.env`, `msiexec … HUB_CA=system`.
 
+An agent that trusts a CA connects only to the address it was enrolled
+with, so enroll it with a name the certificate covers. The other
+addresses the hub announces (its Tailscale and LAN addresses) are used
+only by agents that pin the key
+([install](install.md#when-the-hubs-address-stops-working)).
+
 Pinning works too: `paddock hub fingerprint` prints the corporate
 certificate's key fingerprint (RSA and ECDSA keys). But a renewed
 certificate usually has a new key, and pinned agents then refuse it until

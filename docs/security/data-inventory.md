@@ -80,7 +80,7 @@ Read-only agents never run commands; they only report "rejected: read-only".
 
 | Where (macOS / Linux / Windows) | What | Protection |
 |---|---|---|
-| `/Library/Application Support/Paddock` / `/etc/paddock`, `/var/lib/paddock` / `%ProgramData%\Paddock` | Configuration, the agent's token, the trusted admin keys, a buffer of heartbeats not yet delivered (default: 24 h or 10 MB), recently run command IDs (replay protection) | Owned by root / LocalSystem; directories 0700, files 0600; on Windows a protected ACL (SYSTEM and Administrators only) |
+| `/Library/Application Support/Paddock` / `/etc/paddock`, `/var/lib/paddock` / `%ProgramData%\Paddock` | Configuration, the agent's token, the trusted admin keys, the hub's addresses and the one that last connected (`hub-addresses.json`), a buffer of heartbeats not yet delivered (default: 24 h or 10 MB), recently run command IDs (replay protection) | Owned by root / LocalSystem; directories 0700, files 0600; on Windows a protected ACL (SYSTEM and Administrators only) |
 | Same folders | Two private keys for machine secrets; the latest encrypted bundle per assigned secret (so values come back after a reboot without the hub) | As above |
 | `/var/run/paddock/secrets` / `/run/paddock/secrets` / `%ProgramData%\Paddock\secrets` | Machine secrets you assigned, decrypted, one file each | Folder 0711 (root); each file 0400 owned by the user you chose; on Windows SYSTEM, Administrators and that user. Linux `/run` is RAM only and macOS clears `/var/run` at boot |
 | `<state dir>/update` (root / SYSTEM only) | During an agent update: the downloaded release file, until it is installed (removed on the next start); the installer's log (apk, MSI) | As above |

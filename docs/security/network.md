@@ -39,6 +39,25 @@ that mode, so the hub can't join such a tailnet (Tailscale reports an error
 in the app's Tailscale status). Turn flow logs off for the tailnet, or reach
 the hub another way.
 
+## Hub addresses
+
+The hub tells enrolled agents (in `welcome`, then `hubAddresses` when the
+list changes) and approved admin devices (`GET /api/v1/hub`) the addresses
+where it presents its own key: its public-mode domain, its Tailscale node
+and the host's Tailscale addresses, its `.local` name and private LAN
+addresses, at most 8. It recomputes them every minute from its own
+listeners and network interfaces, without contacting anything outside its
+machine. A device
+waiting for approval doesn't get them.
+
+Agents use them only to find the hub again when the enrolled address
+stops working ([install](../install.md#when-the-hubs-address-stops-working)),
+and only with a pinned key: every address must present that key, so
+someone on the network who makes one address fail can't steer an agent to
+another server. A server with another key is refused where it answered,
+and the agent doesn't move on. Agents that trust a CA connect only to
+their enrolled address.
+
 ## Traffic volume
 
 A heartbeat is a few hundred bytes every 15 seconds per machine; an

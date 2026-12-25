@@ -116,8 +116,9 @@ existing record only with proof:
 
 - **The same installation** (`paddock agent enroll` again, `install.sh
   --replace`, a package reinstall that kept `/var/lib/paddock`): the agent
-  sends its current agent token, and only to the hub URL it was enrolled
-  with. It keeps its record.
+  sends its current agent token, and only to the same hub: the hub URL it
+  was enrolled with, or (with a pinned key, the same one) another of the
+  addresses that hub announced (below). It keeps its record.
 - **A record whose agent never connected** (enrolling failed on the
   machine, e.g. a wrong `--admin-keys`): a retry takes it over.
 - **Anything else** (an OS reinstall, a cloned disk, state deleted, an older
@@ -125,6 +126,45 @@ existing record only with proof:
   hub`, and the enrolled agent keeps working. Enroll with a **replacement
   token** for that machine (its page in the admin app), or remove the
   machine there first.
+
+#### When the hub's address stops working
+
+An agent is enrolled with one address, say `https://mini-01.local:8080`.
+If that stops resolving (the hub is a laptop that left home), the agent
+still reaches the hub over its other addresses. Once it connects, the hub
+sends every address where it presents its own key, and sends them again
+when they change:
+
+- **public**: the public-mode domain (`PADDOCK_PUBLIC_DOMAIN`), whose
+  certificate is for the hub's own key. Not a `PADDOCK_PUBLIC_URL` of your
+  own proxy;
+- **tailnet**: the hub's own Tailscale node, and the addresses of the
+  host's Tailscale (the system app or `tailscaled`) when the hub listens on
+  them;
+- **lan**: its `.local` name (only when the hub listens on every
+  interface) and its private LAN addresses. Never loopback (unless the hub
+  listens only there), link-local or container and VM bridge addresses.
+
+At most 8, in that order. When an attempt fails before any server
+answers (the name doesn't resolve, the connection is refused or times
+out, the network is unreachable), the next attempt, after the usual
+backoff, uses the next address. The address that last connected is
+tried first, also after a restart. Anything a server says keeps the agent
+on that address: **a key that isn't the pinned one** is refused there and
+is never a reason to try elsewhere, and a 401 or 403 is the hub talking.
+Every address gets the same check, the pinned key.
+
+This needs a pinned key (`--hub-fingerprint`, what Add Machine writes).
+An agent that trusts a certificate authority (`--hub-ca`, or the system
+roots) checks the hub's *name*, so it connects only to the address it was
+enrolled with; the hub's list is kept and shown, not used.
+
+`paddock agent status` shows them (`hubAddresses`): the candidates, the
+enrolled address first; the one in use, which is tried first; what the
+hub last sent; and why fallback is off when it is. The list lives in `<state dir>/hub-addresses.json`
+(0600); `agent.json` keeps the enrolled address. Add Machine offers the
+same addresses, defaulting to the hub's first tailnet address, then the
+public one.
 
 ### Read-only agents
 
