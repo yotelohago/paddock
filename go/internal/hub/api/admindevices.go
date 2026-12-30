@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -323,6 +324,21 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 		roles[k.KeyID] = rightsOf(k, p.Groups)
 		names = append(names, row.DeviceName)
 	}
+	// The role none (SPEC §34.4): agents too old to know it refuse the
+	// whole set, and every later one built on it, so a removal would never
+	// reach them. A set that gives a key none is refused while any enrolled
+	// machine's agent doesn't enforce access (whoever signed it).
+	if len(protocol.GivesNone(current, p.Keys)) > 0 {
+		old, err := s.agentsWithoutAccess(ctx)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		if len(old) > 0 {
+			writeError(w, http.StatusConflict, NoneNeedsAgentsMessage(old))
+			return
+		}
+	}
 	before := map[string]bool{}
 	for _, k := range paired {
 		if k.Approved && k.RevokedAt == nil {
@@ -381,6 +397,48 @@ func (s *Server) postKeySet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, d)
+}
+
+// NoneNeedsAgentsPrefix starts the 409 for a key set that gives a key the
+// role none while some agent is too old to know it; the machines' names
+// follow, comma-separated (apps read them after the prefix).
+const NoneNeedsAgentsPrefix = "agents too old for the role none: update the agent on: "
+
+// NoneNeedsAgentsMessage is that 409's message.
+func NoneNeedsAgentsMessage(machines []string) string {
+	return NoneNeedsAgentsPrefix + strings.Join(machines, ", ")
+}
+
+// agentsWithoutAccess: the names of the enrolled machines whose agent
+// doesn't report the capability access (protocol.EnforcesAccess), sorted.
+// A machine never seen with its capabilities (no inventory yet, or an
+// agent from before agentInstall) counts as too old: the check fails
+// closed, since that agent will receive the set when it connects.
+func (s *Server) agentsWithoutAccess(ctx context.Context) ([]string, error) {
+	ms, err := s.Store.ListMachines(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, m := range ms {
+		inv, err := s.Views.Inventory(ctx, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		if inv != nil && inv.AgentInstall != nil && protocol.EnforcesAccess(inv.AgentInstall.Capabilities) {
+			continue
+		}
+		name := m.DisplayName
+		if name == "" {
+			name = m.Hostname
+		}
+		if name == "" {
+			name = m.ID
+		}
+		out = append(out, name)
+	}
+	slices.SortFunc(out, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	return out, nil
 }
 
 // declineAdminDevice turns down a Mac that paired but was never approved. No
