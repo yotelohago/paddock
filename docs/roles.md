@@ -24,10 +24,24 @@ then stays the floor that older agents and apps apply.
 | `operator` | no | read, actions | read | fleet, alarms, history, activity, vaultBlob, operate |
 | `viewer` | no | read | none | fleet, alarms, history, activity |
 | `vaultReader` | no | none | read | vaultBlob |
+| `none` | no | none | none | none |
 
 A key without a role is an owner, so key sets signed before roles mean what
 they always meant. A role a verifier doesn't know has no rights, and key set
 verifiers refuse it.
+
+`none` grants nothing by itself: its preset is empty, so a key with role
+`none` has exactly its [access](#per-feature-access) (some machines, no
+vault, say), and without access nothing at all: its token reads only what a
+device needs to exist (its own `GET /api/v1/hub`, the admin devices, the
+signed key sets and `GET /api/v1/admin-keys`, and `adminDevices.changed`),
+and agents refuse its commands with reason `role`. Agents, hubs and apps
+that enforce roles but are too old to know `none` refuse the whole key set
+(an unknown role), so they would also never apply a later set that removes
+a device (agents older than roles make every key an owner). So a set that
+**gives** a key `none` (adds it with that role, or changes it to `none`) is
+refused while any machine enrolled on the hub runs an agent without the
+capability `access` ([below](#role-none-and-older-agents)).
 
 ## Command classes
 
@@ -97,7 +111,8 @@ Hub, agents and apps apply the same rules (`protocol/fixtures/roles/keysets.json
 - a key that has a narrower role becomes owner only by saying `"owner"`, so
   an app too old to know roles can't silently make everyone an owner;
 - the access rules below (a leaving device changes no one's access and no
-  group; every role is contained in its key's access).
+  group; every role is contained in its key's access; `none` is contained
+  in any access, even an empty one).
 
 Apps verify roles from the signed sets (`keySet` in
 `GET /api/v1/admin-devices`, and the chain from
@@ -172,11 +187,13 @@ as before (classes, reason `role`). A key with `access` must keep a role
 whose preset its access fully contains: every permission of it on all
 machines, with logins and folders not limited (`roleExceedsAccess`
 otherwise). So an agent or app too old for access, which applies the role,
-gives a customised key less than its access, never more. Only the role
-`vaultReader` has no fleet permissions in its preset, so a device that sees
-only some machines has that role (and with it `vault.read` and the `ssh.*`
-permissions everywhere, its preset). To reset a key to its role, write its
-preset as its access: a set that only drops `access` is refused (below).
+gives a customised key less than its access, never more. Only `vaultReader`
+and `none` have no fleet permissions in their presets, so a device that sees
+only some machines has one of them: `vaultReader` when it reads the vault
+(and with it `vault.read` and the `ssh.*` permissions everywhere, its
+preset), else `none`, whose empty preset every access contains. To reset a
+key to its role, write its preset as its access (`[]` for `none`): a set
+that only drops `access` is refused (below).
 
 **Key set rules** (on top of the role rules): groups have unique ids
 (`duplicateGroup`), a grant names only groups of the set (`unknownGroup`),
@@ -190,8 +207,8 @@ itself) leaves every other key's access and the groups exactly as they were
 kind's permission covers the agent's own id (directly or through a group);
 otherwise they answer `commandRejected` with reason `access`. Cancels need
 the right to run the cancelled command there. Agents that do this report
-the capability `access` in `agentInstall.capabilities`; older agents apply
-each key's role.
+the capability `access` in `agentInstall.capabilities`, and know the role
+`none`; older agents apply each key's role, and refuse a set with `none`.
 
 **The hub** stores each key's access with groups resolved
 (`admin_keys.access`, migration 19), from the latest signed set only. A
@@ -227,6 +244,32 @@ changing that key (same public key, name and role), or that has no
 `groups` when the current set has some. Apps that know access keep both
 (`"groups": []` once there were groups). Groups absent and empty are not
 the same for this check.
+
+### Role `none` and older agents
+
+`protocol.GivesNone(current, next)` (Swift `KeySetRules.givesNone`;
+`access-keysets.json` `givesNone`) lists the keys a set gives the role
+`none` that the set trusted now doesn't: a key added with it, or changed to
+it. While that list isn't empty, the hub refuses the set with `409` if any
+enrolled machine's agent doesn't report the capability `access`
+(`protocol.EnforcesAccess`), naming those machines:
+
+```
+agents too old for the role none: update the agent on: lab-1, web-2
+```
+
+A machine whose agent never reported its capabilities (enrolled but not
+connected yet, or an agent from before `agentInstall`) counts as too old:
+it will receive the set when it connects, so the check fails closed. The
+apps make the same check before signing, from the hub's machine list, and
+say "Update the agent on: …". A set that keeps a key's `none` as it was, or
+takes it away, gives nothing new and is never refused for it, so removing
+a device keeps working whatever agents are enrolled. An agent enrolled (or
+downgraded) after a key already has `none` is too old for it like any
+other: one that enforces roles refuses the set, so no role is verified
+there until it is updated; one older than roles treats every key as an
+owner, as it does whatever the role. The apps flag such machines beside
+Update Agent.
 
 ## Agents pin keys, not roles
 
