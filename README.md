@@ -43,8 +43,13 @@ that you run yourself. There's no cloud service in between and no telemetry.
 
 The admin apps (Mac, iPhone, Windows, Linux, Android) are separate,
 closed-source products built on this repository's protocol and Swift packages.
-They aren't published yet; once they are, their downloads will be on this
-repository's releases next to the agent and hub.
+Their downloads are on this repository's releases, next to the agent and hub.
+
+- **Mac:** `Paddock-X.Y.Z.dmg` on the
+  [latest release](https://github.com/yotelohago/paddock/releases/latest). The
+  betas aren't notarized yet: macOS blocks the first open, so open it once,
+  then click **Open Anyway** in System Settings → Privacy & Security.
+- **iPhone, Windows, Linux, Android:** not published yet.
 
 ## Install
 
