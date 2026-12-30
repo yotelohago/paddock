@@ -1,5 +1,5 @@
 {
-  "_comment": "SPEC §34.4 key set access rules (hub, agents and apps apply the same, on top of roles/keysets.json): CheckKeySet(current, next, signer), where current and next are {keys, groups?}. error null = accepted; otherwise the rule code, or \"malformed\" when `next` doesn't decode (a verifier refuses the whole set). `drops`: the hub's extra check (409 \"update Paddock on this device\") for a set that drops another key's access, or the groups, without otherwise changing that key: what an app too old for access does. \"access\" (keyId), \"groups\", or null.",
+  "_comment": "SPEC §34.4 key set access rules (hub, agents and apps apply the same, on top of roles/keysets.json): CheckKeySet(current, next, signer), where current and next are {keys, groups?}. error null = accepted; otherwise the rule code, or \"malformed\" when `next` doesn't decode (a verifier refuses the whole set). `drops`: the hub's extra check (409 \"update Paddock on this device\") for a set that drops another key's access, or the groups, without otherwise changing that key: what an app too old for access does. \"access\" (keyId), \"groups\", or null. `givesNone`: the keys (ids, in next's order) a set gives the role none that current doesn't (added with it, or changed to it): the hub (409) and the apps refuse such a set while any enrolled machine's agent doesn't report the capability `access` (agents too old to know none refuse the whole set). Keeping a key's none, or taking it away, gives nothing.",
   "cases": [
     {
       "name": "an owner customises a key with a group",
@@ -694,7 +694,7 @@
       "error": null
     },
     {
-      "name": "empty access contains no role",
+      "name": "empty access contains no role but none",
       "current": {
         "keys": [
           {
@@ -2292,6 +2292,318 @@
       },
       "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "error": null
+    },
+    {
+      "name": "an owner gives a key the role none with a grant on a group",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "none without access is valid (it gives nothing at all)",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "none is contained in any access, even an empty one",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none",
+            "access": []
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": null
+    },
+    {
+      "name": "none can't manage access",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a",
+            "deviceName": "Renamed"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          }
+        ]
+      },
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": "notAllowed"
+    },
+    {
+      "name": "none may remove its own key",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "operator"
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "signer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "error": null
+    },
+    {
+      "name": "none becomes owner only by saying owner",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b"
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "implicitOwner"
+    },
+    {
+      "name": "none can't be the last owner's role",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a",
+            "role": "none"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          }
+        ]
+      },
+      "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "error": "noOwner"
     }
   ],
   "drops": [
@@ -2823,6 +3135,339 @@
       },
       "signer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "drops": null
+    }
+  ],
+  "givesNone": [
+    {
+      "name": "approving a device with none",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "dddddddddddddddddddddddddddddddd",
+            "publicKey": "PK-d",
+            "role": "none"
+          }
+        ]
+      },
+      "keys": [
+        "dddddddddddddddddddddddddddddddd"
+      ]
+    },
+    {
+      "name": "changing a key to none",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "keys": [
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ]
+    },
+    {
+      "name": "a key that keeps none gives nothing new (its access may change)",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none",
+            "access": [
+              {
+                "allow": [
+                  "fleet.view",
+                  "history.view",
+                  "cmd.power"
+                ],
+                "machines": {
+                  "groups": [
+                    "lab"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "id": "lab",
+            "name": "Lab",
+            "machines": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        ]
+      },
+      "keys": []
+    },
+    {
+      "name": "removing a none key",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          }
+        ]
+      },
+      "keys": []
+    },
+    {
+      "name": "none changed to another role",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ]
+      },
+      "keys": []
+    },
+    {
+      "name": "a set without none",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "operator"
+          },
+          {
+            "keyId": "dddddddddddddddddddddddddddddddd",
+            "publicKey": "PK-d",
+            "role": "vaultReader"
+          }
+        ]
+      },
+      "keys": []
+    },
+    {
+      "name": "several at once, in next's order",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "viewer"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "none"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "dddddddddddddddddddddddddddddddd",
+            "publicKey": "PK-d",
+            "role": "none"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c",
+            "role": "none"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          }
+        ]
+      },
+      "keys": [
+        "dddddddddddddddddddddddddddddddd",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ]
+    },
+    {
+      "name": "an absent role is owner, not none",
+      "current": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          }
+        ]
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          },
+          {
+            "keyId": "cccccccccccccccccccccccccccccccc",
+            "publicKey": "PK-c"
+          }
+        ]
+      },
+      "keys": []
+    },
+    {
+      "name": "no current set: every none key is new",
+      "current": {
+        "keys": []
+      },
+      "next": {
+        "keys": [
+          {
+            "keyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publicKey": "PK-a"
+          },
+          {
+            "keyId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "publicKey": "PK-b",
+            "role": "none"
+          }
+        ]
+      },
+      "keys": [
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ]
     }
   ]
 }

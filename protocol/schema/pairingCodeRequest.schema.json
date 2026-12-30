@@ -11,7 +11,8 @@
         "admin",
         "operator",
         "viewer",
-        "vaultReader"
+        "vaultReader",
+        "none"
       ],
       "description": "optional role hint stored with the code and shown on the device that pairs with it, and preselected when approving it. Never a grant: the approver signs the role"
     }

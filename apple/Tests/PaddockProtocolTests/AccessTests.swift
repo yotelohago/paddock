@@ -29,6 +29,12 @@ final class AccessTests: XCTestCase {
         for (role, want) in f.presets { XCTAssertEqual(AccessPermission.preset(role), want, role) }
         XCTAssertNil(AccessPermission.preset("superuser"))
         XCTAssertEqual(AccessPermission.preset(nil), AccessPermission.preset(AdminRole.owner))
+        // None (SPEC §34.4): no grant at all, contained in any access (even an empty one).
+        XCTAssertEqual(AccessPermission.preset(AdminRole.none), [])
+        XCTAssertTrue(AdminRole.isKnown(AdminRole.none))
+        for access in [[], AccessPermission.preset(AdminRole.viewer)!, [AccessGrant(allow: [AccessPermission.cmdPower], machines: .some(groups: [], ids: ["m1"]))]] {
+            XCTAssertTrue(KeySetRules.roleContained(AdminRole.none, access), "\(access)")
+        }
         XCTAssertEqual(f.hubScopeOf, AccessPermission.hubScopeOf)
         for (kind, want) in f.kindPermission.kinds { XCTAssertEqual(AccessPermission.of(kind: kind, args: nil), want, kind) }
         for (kind, acts) in f.kindPermission.actions {
@@ -118,7 +124,8 @@ final class AccessTests: XCTestCase {
             var name: String; var current: State; var next: JSONValue; var signer: String; var error: String?
         }
         struct Drop: Decodable { var name: String; var current: State; var next: State; var signer: String; var drops: String?; var keyId: String? }
-        var cases: [Case]; var drops: [Drop]
+        struct GivesNone: Decodable { var name: String; var current: State; var next: State; var keys: [String] }
+        var cases: [Case]; var drops: [Drop]; var givesNone: [GivesNone]
     }
 
     func testKeySetsFixture() throws {
@@ -140,6 +147,19 @@ final class AccessTests: XCTestCase {
             XCTAssertEqual(got?.what, d.drops, d.name)
             XCTAssertEqual(got?.keyId, d.keyId, d.name)
         }
+        XCTAssertGreaterThanOrEqual(f.givesNone.count, 5)
+        for g in f.givesNone {
+            XCTAssertEqual(KeySetRules.givesNone(current: g.current.keys, next: g.next.keys), g.keys, g.name)
+        }
+    }
+
+    /// An agent knows the role none only when it reports the capability
+    /// access; one that never reported its capabilities doesn't.
+    func testEnforcesAccess() {
+        XCTAssertFalse(AgentCapability.enforcesAccess(nil))
+        XCTAssertFalse(AgentCapability.enforcesAccess([]))
+        XCTAssertFalse(AgentCapability.enforcesAccess(["updateAgent", AgentCapability.roles]))
+        XCTAssertTrue(AgentCapability.enforcesAccess([AgentCapability.roles, AgentCapability.access]))
     }
 
     /// The new fields survive a decode and encode, and a set without them

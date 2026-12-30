@@ -208,3 +208,62 @@ func TestPinTrustAccess(t *testing.T) {
 		}
 	}
 }
+
+// The role none (SPEC §34.4): an agent that knows it applies it and the
+// key's access, nothing more: commands where a grant covers this machine,
+// no class of its own, no machine secrets; without access, nothing at all.
+func TestRoleNone(t *testing.T) {
+	owner, limited, bare := newTestKey(t), newTestKey(t), newTestKey(t)
+	groups := []protocol.AccessGroup{{ID: "lab", Name: "Lab", Machines: []string{"M1"}}}
+	limitedKey := withAccess(limited, protocol.RoleNone, grant(protocol.MachineScope{Groups: []string{"lab"}}, protocol.PermCmdRefresh, protocol.PermCmdPower))
+	a := roleAgent(t, withRole(owner, protocol.RoleOwner), withRole(limited, protocol.RoleViewer), withRole(bare, protocol.RoleViewer))
+	set := protocol.KeySetPayload{T: protocol.KeySetPayloadType, HubID: rolesHub, Version: 1, Groups: groups, IssuedAt: time.Now(),
+		Keys: []protocol.AdminKey{withRole(owner, protocol.RoleOwner), limitedKey, withRole(bare, protocol.RoleNone)}}
+	if !a.applyKeySet(owner.sign(t, set)) {
+		t.Fatal("a set with the role none was refused")
+	}
+	cases := []struct {
+		name   string
+		k      testKey
+		kind   string
+		args   any
+		reason string
+	}{
+		{"granted here through the group", limited, protocol.KindReboot, map[string]any{"delaySec": 60}, ""},
+		{"a granted refresh", limited, protocol.KindRefreshInventory, nil, ""},
+		{"no kind its grants don't name", limited, protocol.KindLockScreen, nil, protocol.RejectAccess},
+		{"no shell", limited, protocol.KindShell, map[string]any{"script": "uptime"}, protocol.RejectAccess},
+		{"without access: not even a refresh", bare, protocol.KindRefreshInventory, nil, protocol.RejectRole},
+		{"without access: nothing", bare, protocol.KindReboot, nil, protocol.RejectRole},
+	}
+	for i, c := range cases {
+		_, err := a.verifyCommand(roleBatch(t, c.k, "NC"+string(rune('A'+i)), c.kind, c.args), time.Now().UTC())
+		var rj *rejection
+		switch {
+		case c.reason == "" && err != nil:
+			t.Errorf("%s: rejected: %v", c.name, err)
+		case c.reason != "" && (!errors.As(err, &rj) || rj.reason != c.reason):
+			t.Errorf("%s: want reason %s, got %v", c.name, c.reason, err)
+		}
+	}
+	for _, id := range []string{limited.admin.KeyID, bare.admin.KeyID} {
+		k, _ := protocol.AccessOf(a.trust.AdminKeys, a.trust.Groups, id)
+		if allowedSecret(k, "M1") {
+			t.Errorf("%s places machine secrets", id[:8])
+		}
+	}
+	// On a machine outside the group the limited key has nothing either.
+	a.Creds.AgentID = "M2"
+	if _, err := a.verifyCommand(roleBatchOn(t, limited, "NC-M2", "M2", protocol.KindRefreshInventory, nil), time.Now().UTC()); err == nil {
+		t.Error("a refresh outside the group")
+	}
+	// A none key may leave, and can't sign anything else.
+	if a.applyKeySet(bare.sign(t, protocol.KeySetPayload{T: protocol.KeySetPayloadType, HubID: rolesHub, Version: 2, Groups: groups, IssuedAt: time.Now(),
+		Keys: []protocol.AdminKey{withRole(owner, protocol.RoleOwner), withRole(limited, protocol.RoleNone), withRole(bare, protocol.RoleNone)}})) {
+		t.Fatal("a none key changed another key's access")
+	}
+	if !a.applyKeySet(bare.sign(t, protocol.KeySetPayload{T: protocol.KeySetPayloadType, HubID: rolesHub, Version: 2, Groups: groups, IssuedAt: time.Now(),
+		Keys: []protocol.AdminKey{withRole(owner, protocol.RoleOwner), limitedKey}})) {
+		t.Fatal("a none key couldn't leave")
+	}
+}

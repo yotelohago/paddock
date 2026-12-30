@@ -346,13 +346,16 @@ var (
 
 // presets: each role as grants (all on every machine, logins and folders
 // not limited). They reproduce the role table of roles.go exactly; the
-// fixture test checks that.
+// fixture test checks that. None's preset is empty: no grant at all, so it
+// is contained in every access and a key with role none has exactly its
+// access.
 var presets = map[string][]string{
 	RoleOwner:       inOrder(permsOf(presetViewer, presetOps, presetAdmin, presetSSH, []string{PermVaultRead, PermVaultWrite}, presetHub, []string{PermAccessManage})),
 	RoleAdmin:       inOrder(permsOf(presetViewer, presetOps, presetAdmin, presetSSH, []string{PermVaultRead, PermVaultWrite}, presetHub)),
 	RoleOperator:    inOrder(permsOf(presetViewer, presetOps, presetSSH, []string{PermVaultRead})),
 	RoleViewer:      inOrder(presetViewer),
 	RoleVaultReader: inOrder(permsOf(presetSSH, []string{PermVaultRead})),
+	RoleNone:        {},
 }
 
 // inOrder sorts permission names into Permissions' order.
@@ -367,11 +370,14 @@ func inOrder(names []string) []string {
 }
 
 // Preset is a role's grants ("" is owner; nil for a role this version
-// doesn't know).
+// doesn't know; none: no grant, an empty list).
 func Preset(role string) []AccessGrant {
 	perms, ok := presets[EffectiveRole(role)]
 	if !ok {
 		return nil
+	}
+	if len(perms) == 0 {
+		return []AccessGrant{}
 	}
 	return []AccessGrant{{Allow: slices.Clone(perms), Machines: AllMachines}}
 }
@@ -429,8 +435,40 @@ const SecretDeliveryPermission = PermCmdSecrets
 
 // CapabilityAccess is the agentInstall capability of agents that enforce
 // access (apps show "agent too old for per-feature access" without it:
-// such agents apply the role, the key's floor).
+// such agents apply the role, the key's floor). Agents that report it also
+// know the role none.
 const CapabilityAccess = "access"
+
+// EnforcesAccess: an agent reporting these agentInstall capabilities
+// enforces per-feature access and knows the role none. An agent that never
+// reported them (nil: no inventory yet, or older than agentInstall) doesn't,
+// so a check that needs it fails closed.
+func EnforcesAccess(capabilities []string) bool {
+	return slices.Contains(capabilities, CapabilityAccess)
+}
+
+// GivesNone: the keys (ids, in next's order) that next gives the role none
+// and current doesn't: added with it, or changed to it. Agents too old for
+// access refuse a set with a role they don't know, so the hub and the apps
+// refuse such a set while any enrolled agent doesn't enforce access (SPEC
+// §34.4); a set that keeps a key's none as it was, or takes it away, gives
+// nothing new and is never refused for it.
+func GivesNone(current, next []AdminKey) []string {
+	cur := map[string]string{}
+	for _, k := range current {
+		cur[k.KeyID] = EffectiveRole(k.Role)
+	}
+	out := []string{}
+	for _, k := range next {
+		if EffectiveRole(k.Role) != RoleNone {
+			continue
+		}
+		if r, ok := cur[k.KeyID]; !ok || r != RoleNone {
+			out = append(out, k.KeyID)
+		}
+	}
+	return out
+}
 
 // ---- evaluation ----
 

@@ -29,9 +29,10 @@
         "admin",
         "operator",
         "viewer",
-        "vaultReader"
+        "vaultReader",
+        "none"
       ],
-      "description": "SPEC §34.2. Absent = owner (key sets from before roles keep their meaning). Only a signed key set gives a role power: agents ignore roles in unsigned lists (welcome, enroll, GET /agent/v1/admin-keys) and take them only from a signed key set they verify against the keys they pin. Verifiers treat a role they don't know as no rights; key set verifiers refuse it (fixtures/roles)."
+      "description": "SPEC §34.2. Absent = owner (key sets from before roles keep their meaning). none (SPEC §34.4) grants nothing by itself: the key has exactly its access (none at all without it); verifiers too old to know it refuse the whole set, so hubs and apps refuse a set that gives a key none while an enrolled agent lacks the capability access. Only a signed key set gives a role power: agents ignore roles in unsigned lists (welcome, enroll, GET /agent/v1/admin-keys) and take them only from a signed key set they verify against the keys they pin. Verifiers treat a role they don't know as no rights; key set verifiers refuse it (fixtures/roles)."
     },
     "access": {
       "type": "array",

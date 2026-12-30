@@ -30,7 +30,7 @@ import (
 const usage = `usage:
   paddock hub run                       run the hub (config from PADDOCK_* env vars)
   paddock hub pairing-code [--role R]   print a one-time code to pair an admin device (valid 15 min);
-                                        R (owner, admin, operator, viewer, vaultReader) is a hint for its approver
+                                        R (owner, admin, operator, viewer, vaultReader, none) is a hint for its approver
   paddock hub fingerprint [--raw]       print the hub's TLS key fingerprint (pin it on agents)
   paddock hub healthcheck               exit 0 if the hub on this machine is ready (container HEALTHCHECK)
   paddock hub enroll-token [--uses N] [--hours H]   print an enrollment token and the agent's enroll flags

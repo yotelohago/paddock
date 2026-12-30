@@ -1,11 +1,12 @@
 {
-  "_comment": "SPEC §34.2 and §34.4: the role -> rights table and the command classification (roles), and per-feature access: the permissions, each role as a preset of grants, the command -> permission table and the hub scope each permission gives. Go (internal/protocol/roles.go, access.go) and Swift (PaddockProtocol/Roles.swift, Access.swift) check themselves against this file; AppCore and the Kotlin core should too. An absent role means owner; an unknown role has no rights; an unknown kind or action is shell (cmd.shell). `rights` is derived from `presets` (the tests check they agree). A preset grant has no logins or folders: not limited.",
+  "_comment": "SPEC §34.2 and §34.4: the role -> rights table and the command classification (roles), and per-feature access: the permissions, each role as a preset of grants, the command -> permission table and the hub scope each permission gives. Go (internal/protocol/roles.go, access.go) and Swift (PaddockProtocol/Roles.swift, Access.swift) check themselves against this file; AppCore and the Kotlin core should too. An absent role means owner; the role none grants nothing by itself (no rights, an empty preset: exactly its key's access); an unknown role has no rights; an unknown kind or action is shell (cmd.shell). `rights` is derived from `presets` (the tests check they agree). A preset grant has no logins or folders: not limited.",
   "roles": [
     "owner",
     "admin",
     "operator",
     "viewer",
-    "vaultReader"
+    "vaultReader",
+    "none"
   ],
   "commandClasses": [
     "read",
@@ -108,6 +109,13 @@
       "hubScopes": [
         "vaultBlob"
       ]
+    },
+    "none": {
+      "manageAccess": false,
+      "commands": [],
+      "vaultRead": false,
+      "vaultWrite": false,
+      "hubScopes": []
     }
   },
   "unknownRoleRights": {
@@ -823,7 +831,8 @@
         ],
         "machines": "all"
       }
-    ]
+    ],
+    "none": []
   },
   "kindPermission": {
     "kinds": {

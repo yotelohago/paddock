@@ -14,9 +14,14 @@ public enum AdminRole {
     public static let `operator` = "operator"
     public static let viewer = "viewer"
     public static let vaultReader = "vaultReader"
+    /// SPEC §34.4: grants nothing by itself, the floor of a device limited to
+    /// what its access grants. Verifiers too old to know it refuse the whole
+    /// set, so a set that gives a key none waits until every agent on the hub
+    /// enforces access (`KeySetRules.givesNone`, `AgentCapability.enforcesAccess`).
+    public static let none = "none"
 
     /// Every built-in role, most powerful first.
-    public static let all = [owner, admin, `operator`, viewer, vaultReader]
+    public static let all = [owner, admin, `operator`, viewer, vaultReader, none]
 
     /// nil (absent) is owner.
     public static func effective(_ role: String?) -> String { (role ?? "").isEmpty ? owner : role! }
@@ -107,6 +112,7 @@ public struct RoleRights: Codable, Sendable, Hashable {
                                        hubScopes: readScopes + [HubScope.vaultBlob, HubScope.operate]),
         AdminRole.viewer: RoleRights(manageAccess: false, commands: [CommandClass.read], vaultRead: false, vaultWrite: false, hubScopes: readScopes),
         AdminRole.vaultReader: RoleRights(manageAccess: false, commands: [], vaultRead: true, vaultWrite: false, hubScopes: [HubScope.vaultBlob]),
+        AdminRole.none: RoleRights(manageAccess: false, commands: [], vaultRead: false, vaultWrite: false, hubScopes: []),
     ]
 
     /// nil is owner; an unknown role has no rights.

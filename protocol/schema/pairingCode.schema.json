@@ -23,7 +23,8 @@
         "admin",
         "operator",
         "viewer",
-        "vaultReader"
+        "vaultReader",
+        "none"
       ],
       "description": "the role hint, if one was asked for"
     }

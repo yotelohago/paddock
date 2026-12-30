@@ -139,12 +139,15 @@ public enum AccessPermission {
             AdminRole.operator: ordered(viewer + ops + ssh + [vaultRead]),
             AdminRole.viewer: ordered(viewer),
             AdminRole.vaultReader: ordered(ssh + [vaultRead]),
+            // None: no grant at all, contained in every access.
+            AdminRole.none: [],
         ]
     }()
 
-    /// A role's grants (nil is owner; nil for a role this version doesn't know).
+    /// A role's grants (nil is owner; nil for a role this version doesn't
+    /// know; none: no grant, an empty list).
     public static func preset(_ role: String?) -> [AccessGrant]? {
-        presetPerms[AdminRole.effective(role)].map { [AccessGrant(allow: $0, machines: .all)] }
+        presetPerms[AdminRole.effective(role)].map { $0.isEmpty ? [] : [AccessGrant(allow: $0, machines: .all)] }
     }
 }
 
@@ -482,8 +485,25 @@ extension AdminKey {
 
 extension AgentCapability {
     /// Agents that enforce per-feature access (SPEC §34.4). Without it an
-    /// agent applies each key's role (its floor).
+    /// agent applies each key's role (its floor), and refuses a key set with
+    /// the role none.
     public static let access = "access"
+
+    /// An agent reporting these capabilities enforces access and knows the
+    /// role none. One that never reported them (nil) doesn't: fail closed.
+    public static func enforcesAccess(_ capabilities: [String]?) -> Bool { capabilities?.contains(access) == true }
+}
+
+extension KeySetRules {
+    /// The keys (ids, in `next`'s order) that `next` gives the role none and
+    /// `current` doesn't: added with it, or changed to it (as Go's
+    /// `GivesNone`). The hub (409) and the apps refuse such a set while any
+    /// enrolled machine's agent doesn't enforce access; keeping a key's none,
+    /// or taking it away, gives nothing new.
+    public static func givesNone(current: [AdminKey], next: [AdminKey]) -> [String] {
+        let cur = Dictionary(current.map { ($0.keyId, AdminRole.effective($0.role)) }, uniquingKeysWith: { a, _ in a })
+        return next.filter { AdminRole.effective($0.role) == AdminRole.none && cur[$0.keyId] != AdminRole.none }.map(\.keyId)
+    }
 }
 
 extension KeySetPayload {

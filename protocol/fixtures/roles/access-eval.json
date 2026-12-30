@@ -1,5 +1,5 @@
 {
-  "_comment": "SPEC §34.4 access evaluation (agents, the hub and apps agree). One verified key set; each case asks whether its signer may run a command (kind, args) on a machine, use a permission (on a machine, for machine-scoped permissions), or deliver a machine secret (cmd.secrets there plus vault.read). reason: role (a key without access, checked by its role's command classes as before access existed), access, unknownKey. `keys`: what each key gets from the hub (scopes, the machines per scope and per permission: \"all\" or the sorted ids) and, for customised keys, the access the hub stores (`resolved`: groups replaced by their members, ids sorted).",
+  "_comment": "SPEC §34.4 access evaluation (agents, the hub and apps agree). One verified key set; each case asks whether its signer may run a command (kind, args) on a machine, use a permission (on a machine, for machine-scoped permissions), or deliver a machine secret (cmd.secrets there plus vault.read). reason: role (a key without access, checked by its role's command classes as before access existed), access, unknownKey. The role none grants nothing by itself: with access it has exactly its grants, without access nothing at all. `keys`: what each key gets from the hub (scopes, the machines per scope and per permission: \"all\" or the sorted ids) and, for customised keys, the access the hub stores (`resolved`: groups replaced by their members, ids sorted).",
   "groups": [
     {
       "id": "lab",
@@ -214,6 +214,32 @@
           }
         }
       ]
+    },
+    {
+      "keyId": "11111111111111111111111111111111",
+      "publicKey": "PK-1",
+      "role": "none",
+      "access": [
+        {
+          "allow": [
+            "fleet.view",
+            "history.view",
+            "alarms.view",
+            "cmd.refresh",
+            "cmd.power"
+          ],
+          "machines": {
+            "groups": [
+              "lab"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "keyId": "22222222222222222222222222222222",
+      "publicKey": "PK-2",
+      "role": "none"
     }
   ],
   "cases": [
@@ -562,6 +588,115 @@
       "machine": "01JM00000000000000000WEB01",
       "secretDelivery": true,
       "allowed": true
+    },
+    {
+      "name": "none with a grant on a group runs the granted kind there",
+      "signer": "11111111111111111111111111111111",
+      "machine": "01JM00000000000000000LAB01",
+      "kind": "reboot",
+      "args": {
+        "delaySec": 60
+      },
+      "permission": "cmd.power",
+      "allowed": true
+    },
+    {
+      "name": "none: and on no other machine",
+      "signer": "11111111111111111111111111111111",
+      "machine": "01JM00000000000000000WEB01",
+      "kind": "reboot",
+      "args": {
+        "delaySec": 60
+      },
+      "permission": "cmd.power",
+      "allowed": false,
+      "reason": "access"
+    },
+    {
+      "name": "none: no kind its grants don't name, even on the group (its preset adds nothing)",
+      "signer": "11111111111111111111111111111111",
+      "machine": "01JM00000000000000000LAB01",
+      "kind": "lockScreen",
+      "permission": "cmd.session",
+      "allowed": false,
+      "reason": "access"
+    },
+    {
+      "name": "none: sees the group's machines",
+      "signer": "11111111111111111111111111111111",
+      "machine": "01JM00000000000000000LAB02",
+      "permission": "fleet.view",
+      "allowed": true
+    },
+    {
+      "name": "none: and no other machine",
+      "signer": "11111111111111111111111111111111",
+      "machine": "01JM00000000000000000WEB01",
+      "permission": "fleet.view",
+      "allowed": false,
+      "reason": "access"
+    },
+    {
+      "name": "none: no SSH tools its grants don't name",
+      "signer": "11111111111111111111111111111111",
+      "machine": "01JM00000000000000000LAB01",
+      "permission": "ssh.terminal",
+      "allowed": false,
+      "reason": "access"
+    },
+    {
+      "name": "none: no vault",
+      "signer": "11111111111111111111111111111111",
+      "permission": "vault.read",
+      "allowed": false,
+      "reason": "access"
+    },
+    {
+      "name": "none: no machine secrets",
+      "signer": "11111111111111111111111111111111",
+      "machine": "01JM00000000000000000LAB01",
+      "secretDelivery": true,
+      "allowed": false,
+      "reason": "access"
+    },
+    {
+      "name": "none without access runs nothing, not even a refresh",
+      "signer": "22222222222222222222222222222222",
+      "machine": "01JM00000000000000000LAB01",
+      "kind": "refreshInventory",
+      "permission": "cmd.refresh",
+      "allowed": false,
+      "reason": "role"
+    },
+    {
+      "name": "none without access sees no machine",
+      "signer": "22222222222222222222222222222222",
+      "machine": "01JM00000000000000000LAB01",
+      "permission": "fleet.view",
+      "allowed": false,
+      "reason": "role"
+    },
+    {
+      "name": "none without access: no vault",
+      "signer": "22222222222222222222222222222222",
+      "permission": "vault.read",
+      "allowed": false,
+      "reason": "role"
+    },
+    {
+      "name": "none without access: no hub settings",
+      "signer": "22222222222222222222222222222222",
+      "permission": "hub.settings",
+      "allowed": false,
+      "reason": "role"
+    },
+    {
+      "name": "none without access: no machine secrets",
+      "signer": "22222222222222222222222222222222",
+      "machine": "01JM00000000000000000LAB01",
+      "secretDelivery": true,
+      "allowed": false,
+      "reason": "role"
     }
   ],
   "expect": [
@@ -750,6 +885,90 @@
           }
         }
       ]
+    },
+    {
+      "keyId": "11111111111111111111111111111111",
+      "hubScopes": [
+        "fleet",
+        "alarms",
+        "history"
+      ],
+      "manageAccess": false,
+      "customised": true,
+      "scopeMachines": {
+        "fleet": [
+          "01JM00000000000000000LAB01",
+          "01JM00000000000000000LAB02"
+        ],
+        "alarms": [
+          "01JM00000000000000000LAB01",
+          "01JM00000000000000000LAB02"
+        ],
+        "history": [
+          "01JM00000000000000000LAB01",
+          "01JM00000000000000000LAB02"
+        ],
+        "activity": [],
+        "vaultBlob": [],
+        "vaultWrite": [],
+        "operate": [],
+        "manageHub": [],
+        "manageAccess": []
+      },
+      "machines": {
+        "cmd.power": [
+          "01JM00000000000000000LAB01",
+          "01JM00000000000000000LAB02"
+        ],
+        "cmd.refresh": [
+          "01JM00000000000000000LAB01",
+          "01JM00000000000000000LAB02"
+        ],
+        "cmd.session": [],
+        "vault.read": [],
+        "ssh.terminal": []
+      },
+      "resolved": [
+        {
+          "allow": [
+            "fleet.view",
+            "history.view",
+            "alarms.view",
+            "cmd.refresh",
+            "cmd.power"
+          ],
+          "machines": {
+            "ids": [
+              "01JM00000000000000000LAB01",
+              "01JM00000000000000000LAB02"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "keyId": "22222222222222222222222222222222",
+      "hubScopes": [],
+      "manageAccess": false,
+      "customised": false,
+      "scopeMachines": {
+        "fleet": [],
+        "alarms": [],
+        "history": [],
+        "activity": [],
+        "vaultBlob": [],
+        "vaultWrite": [],
+        "operate": [],
+        "manageHub": [],
+        "manageAccess": []
+      },
+      "machines": {
+        "fleet.view": [],
+        "cmd.refresh": [],
+        "vault.read": [],
+        "hub.settings": [],
+        "ssh.terminal": []
+      }
     }
   ]
 }

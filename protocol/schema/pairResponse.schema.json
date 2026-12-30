@@ -32,7 +32,8 @@
         "admin",
         "operator",
         "viewer",
-        "vaultReader"
+        "vaultReader",
+        "none"
       ],
       "description": "the pairing code's role hint (pending devices): shown while waiting for approval. A hint only; the approver picks the role"
     }

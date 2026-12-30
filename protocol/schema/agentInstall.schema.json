@@ -51,7 +51,7 @@
       "items": {
         "type": "string"
       },
-      "description": "optional command kinds this agent build understands, e.g. updateAgent; \"roles\": the agent enforces roles from the signed admin key set (SPEC §34.2). Without it, every approved key is a full admin on that machine; and \"access\": the agent enforces per-feature access (SPEC §34.4: per-kind permissions and machine scope). Without it, the agent applies each key's role (its floor)"
+      "description": "optional command kinds this agent build understands, e.g. updateAgent; \"roles\": the agent enforces roles from the signed admin key set (SPEC §34.2). Without it, every approved key is a full admin on that machine; and \"access\": the agent enforces per-feature access (SPEC §34.4: per-kind permissions and machine scope). Without it, the agent applies each key's role (its floor) and refuses a key set with the role none, so hubs and apps refuse to give a key none while such an agent is enrolled (an agent that never reported its capabilities counts as without it)"
     },
     "updatable": {
       "type": "boolean"

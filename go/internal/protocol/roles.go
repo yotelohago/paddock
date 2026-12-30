@@ -19,17 +19,22 @@ import (
 // both are checked against protocol/fixtures/roles/rights.json.
 
 // Built-in roles. An absent role means owner, so key sets signed before
-// roles existed keep meaning what they meant.
+// roles existed keep meaning what they meant. RoleNone (SPEC §34.4) grants
+// nothing by itself: it is the floor of a device limited to what its access
+// grants (some machines, no vault). Verifiers too old to know it refuse the
+// whole key set (an unknown role), so the hub and the apps refuse a set that
+// gives a key "none" while an agent without CapabilityAccess is enrolled.
 const (
 	RoleOwner       = "owner"
 	RoleAdmin       = "admin"
 	RoleOperator    = "operator"
 	RoleViewer      = "viewer"
 	RoleVaultReader = "vaultReader"
+	RoleNone        = "none"
 )
 
 // Roles lists the built-in roles, most powerful first.
-var Roles = []string{RoleOwner, RoleAdmin, RoleOperator, RoleViewer, RoleVaultReader}
+var Roles = []string{RoleOwner, RoleAdmin, RoleOperator, RoleViewer, RoleVaultReader, RoleNone}
 
 // Command classes: what a command can do to a machine.
 const (
@@ -84,6 +89,7 @@ var roleRights = map[string]Rights{
 		HubScopes: slices.Clone(readScopes)},
 	RoleVaultReader: {Commands: []string{}, VaultRead: true,
 		HubScopes: []string{ScopeVaultBlob}},
+	RoleNone: {Commands: []string{}, HubScopes: []string{}},
 }
 
 // EffectiveRole: an absent role is owner (key sets from before roles).

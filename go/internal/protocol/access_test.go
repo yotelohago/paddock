@@ -62,6 +62,16 @@ func TestAccessRightsFixture(t *testing.T) {
 	if Preset("superuser") != nil || !reflect.DeepEqual(Preset(""), Preset(RoleOwner)) {
 		t.Error("unknown or absent role preset")
 	}
+	// None (SPEC §34.4): no grant at all, contained in any access (even an
+	// empty one), and a key with it has exactly its access.
+	if p := Preset(RoleNone); p == nil || len(p) != 0 || !KnownRole(RoleNone) {
+		t.Errorf("none's preset: %+v", p)
+	}
+	for _, access := range [][]AccessGrant{{}, Preset(RoleViewer), Preset(RoleVaultReader), {{Allow: []string{PermCmdPower}, Machines: MachineScope{IDs: []string{"m1"}}}}} {
+		if !roleContained(RoleNone, access) {
+			t.Errorf("none isn't contained in %+v", access)
+		}
+	}
 	if !reflect.DeepEqual(f.HubScopeOf, hubScopeOf) {
 		t.Errorf("hubScopeOf: %v", f.HubScopeOf)
 	}
@@ -106,7 +116,8 @@ func TestAccessRightsFixture(t *testing.T) {
 	// do exactly what its role can.
 	for role, want := range f.Rights {
 		k := KeyAccess{Role: role, Access: Preset(role)}
-		if k.ManageAccess() != want.ManageAccess || slices.Contains(Preset(role)[0].Allow, PermAccessManage) != want.ManageAccess {
+		presetManages := slices.ContainsFunc(Preset(role), func(g AccessGrant) bool { return slices.Contains(g.Allow, PermAccessManage) })
+		if k.ManageAccess() != want.ManageAccess || presetManages != want.ManageAccess {
 			t.Errorf("%s: manage access", role)
 		}
 		if ok, _ := k.Allows(PermVaultRead, ""); ok != want.VaultRead {
@@ -275,12 +286,23 @@ func TestAccessKeySetsFixture(t *testing.T) {
 			Drops   *string     `json:"drops"`
 			KeyID   string      `json:"keyId"`
 		} `json:"drops"`
+		GivesNone []struct {
+			Name    string      `json:"name"`
+			Current keySetState `json:"current"`
+			Next    keySetState `json:"next"`
+			Keys    []string    `json:"keys"`
+		} `json:"givesNone"`
 	}
 	if err := json.Unmarshal(readFixture(t, "roles", "access-keysets.json"), &f); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.Cases) < 20 || len(f.Drops) < 5 {
-		t.Fatalf("%d cases, %d drops", len(f.Cases), len(f.Drops))
+	if len(f.Cases) < 20 || len(f.Drops) < 5 || len(f.GivesNone) < 5 {
+		t.Fatalf("%d cases, %d drops, %d givesNone", len(f.Cases), len(f.Drops), len(f.GivesNone))
+	}
+	for _, c := range f.GivesNone {
+		if got := GivesNone(c.Current.Keys, c.Next.Keys); !slices.Equal(got, c.Keys) {
+			t.Errorf("%s: gives none to %v, fixture %v", c.Name, got, c.Keys)
+		}
 	}
 	for _, c := range f.Cases {
 		var next keySetState
@@ -375,5 +397,18 @@ func TestAccessJSON(t *testing.T) {
 	json.Unmarshal(b, &m)
 	if string(m["groups"]) != `[]` {
 		t.Fatalf("an empty group list must stay: %s", b)
+	}
+}
+
+// An agent knows the role none only when it reports the capability access;
+// one that never reported its capabilities doesn't (fail closed).
+func TestEnforcesAccess(t *testing.T) {
+	for _, c := range []struct {
+		caps []string
+		want bool
+	}{{nil, false}, {[]string{}, false}, {[]string{KindUpdateAgent, CapabilityRoles}, false}, {[]string{CapabilityRoles, CapabilityAccess}, true}} {
+		if got := EnforcesAccess(c.caps); got != c.want {
+			t.Errorf("%v: %v", c.caps, got)
+		}
 	}
 }
