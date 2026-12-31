@@ -49,7 +49,14 @@ Their downloads are on this repository's releases, next to the agent and hub.
   [latest release](https://github.com/yotelohago/paddock/releases/latest). The
   betas aren't notarized yet: macOS blocks the first open, so open it once,
   then click **Open Anyway** in System Settings → Privacy & Security.
-- **iPhone, Windows, Linux, Android:** not published yet.
+- **Windows:** `Paddock-X.Y.Z-windows-x64.msi`. It isn't code-signed yet, so
+  SmartScreen warns: click **More info → Run anyway**.
+- **Linux:** `Paddock-X.Y.Z-linux-x64.deb` / `.rpm`, or `-linux-arm64.deb` / `.rpm`.
+- **Android:** `Paddock-X.Y.Z-android-universal.apk`. Allow installs from
+  your browser or file manager when Android asks.
+- **iPhone:** not published yet.
+
+Every installer has a `.sha256` file next to it to check the download.
 
 ## Install
 
