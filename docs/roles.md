@@ -325,7 +325,11 @@ optional for a new key, but the hub refuses (`409`) to pair a key it already
 has without it: every admin device sees the others' public keys, so a
 pairing code plus someone else's key would otherwise get a token for that
 key id, rename it, or bring a removed key back as pending. A proven re-pair
-keeps the key's approval state and revokes its old tokens.
+keeps the key's approval state, and the first request with the new token
+ends the key's older tokens, so a device keeps one working token per hub.
+Until that request the old token keeps working: a pairing the app doesn't
+complete (it refuses the answer, or the person doesn't accept a changed hub
+key) leaves the device as it was.
 
 A pairing code is `SSSS-SSSS-PPPP-PPPP`: `S` is 40 random bits (the hub
 keeps only a salted hash), and `P`, the pin half, names the hub's TLS key so

@@ -12,8 +12,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/yotelohago/paddock/go/internal/hub/public"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
@@ -212,8 +215,14 @@ func (a *StaticAdmin) Authenticate(r *http.Request) (string, bool) {
 type Tokens struct {
 	Store interface {
 		GetAdminToken(ctx context.Context, id string) (store.AdminToken, error)
+		RetireOlderAdminTokens(ctx context.Context, id string, now time.Time) (int64, error)
 	}
 	Static *StaticAdmin // nil when PADDOCK_ADMIN_TOKEN is unset
+	// Now stamps the tokens a newer one retires (nil: time.Now).
+	Now func() time.Time
+	// current: device tokens used since the hub started, whose key's older
+	// tokens are already retired.
+	current sync.Map
 }
 
 func (a *Tokens) Resolve(r *http.Request) (Principal, error) {
@@ -240,8 +249,32 @@ func (a *Tokens) Resolve(r *http.Request) (Principal, error) {
 	case tok.KeyID == "":
 		return Principal{}, errors.New("admin token: no admin key")
 	}
+	a.retireOlder(r.Context(), tok)
 	return Principal{Kind: KindDevice, Actor: fmt.Sprintf("admin key %s", tok.KeyID[:min(8, len(tok.KeyID))]), KeyID: tok.KeyID,
 		TokenID: tok.ID, Scopes: tok.Scopes, Pending: !tok.Approved, Role: tok.Role, Access: tok.Access}, nil
+}
+
+// retireOlder ends the key's tokens issued before tok, the first time tok
+// is used (SPEC §4.1: a device that paired again keeps one working token).
+// Only a token whose secret verified gets here; it runs once per token while
+// the hub runs, and again on the next use if the database refused.
+func (a *Tokens) retireOlder(ctx context.Context, tok store.AdminToken) {
+	if _, done := a.current.Load(tok.ID); done {
+		return
+	}
+	now := time.Now
+	if a.Now != nil {
+		now = a.Now
+	}
+	n, err := a.Store.RetireOlderAdminTokens(ctx, tok.ID, now())
+	if err != nil {
+		slog.Warn("admin token: couldn't end the device's older tokens; trying on its next request", "err", err)
+		return
+	}
+	a.current.Store(tok.ID, struct{}{})
+	if n > 0 {
+		slog.Info("admin device paired again: its older tokens ended", "keyId", tok.KeyID, "tokens", n)
+	}
 }
 
 // crockford excludes I, L, O, U so codes are easy to read aloud and type.

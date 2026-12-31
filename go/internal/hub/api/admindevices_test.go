@@ -417,6 +417,53 @@ func TestPairExistingKeyNeedsProof(t *testing.T) {
 	}
 }
 
+// A device that pairs again keeps one working token (SPEC §4.1): its new
+// token's first use ends the key's older ones. Until then the old token
+// keeps working (an app that refuses the pairing, or a key change the person
+// never accepts, never uses the new one), an old token never ends a newer
+// one, and other devices' tokens are left alone.
+func TestPairAgainRetiresOlderTokensOnFirstUse(t *testing.T) {
+	h := newHarness(t)
+	a, b := newSigner(t), newSigner(t)
+	first := h.pair(t, a, "Air").AdminToken
+	other := h.pair(t, b, "Mini").AdminToken
+	hub := func(tok string) int { return h.do("GET", "/api/v1/hub", tok, nil, nil) }
+	if hub(first) != 200 || hub(other) != 200 {
+		t.Fatal("tokens before pairing again")
+	}
+
+	h.clock.Advance(time.Minute)
+	unused := h.pair(t, a, "Air").AdminToken // never used: the app didn't save it
+	if hub(first) != 200 {
+		t.Fatal("pairing again alone ended the old token")
+	}
+	h.clock.Advance(time.Minute)
+	second := h.pair(t, a, "Air").AdminToken
+	if hub(first) != 200 {
+		t.Fatal("old token before the new one is used")
+	}
+	if hub(second) != 200 {
+		t.Fatal("new token")
+	}
+	if hub(first) != 401 || hub(unused) != 401 {
+		t.Fatalf("older tokens after the new one's first use: %d %d", hub(first), hub(unused))
+	}
+	if hub(second) != 200 || hub(other) != 200 {
+		t.Fatal("the new token, or another device's, stopped working")
+	}
+
+	// A newer token survives the use of an older one that is still valid.
+	h.clock.Advance(time.Minute)
+	third := h.pair(t, a, "Air").AdminToken
+	if hub(second) != 200 || hub(third) != 200 || hub(second) != 401 {
+		t.Fatal("the newest token wins, whatever the order of use")
+	}
+	var d protocol.AdminDevices
+	if c := h.do("GET", "/api/v1/admin-devices", third, nil, &d); c != 200 || len(d.Devices) != 2 || d.Devices[0].Status != "approved" {
+		t.Fatalf("pairing again kept the device approved: %d %+v", c, d.Devices)
+	}
+}
+
 // Clients build key sets only from a chain they verify: the hub keeps every
 // accepted set, GET /api/v1/admin-devices returns the latest one exactly as
 // signed, and /keysets?after=N the chain after N (from version 1 for 0).

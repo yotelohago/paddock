@@ -278,6 +278,9 @@ type Store interface {
 	Pair(ctx context.Context, p PairParams) (approved bool, roleHint string, err error)
 	ListAdminKeys(ctx context.Context) ([]AdminKey, error)
 	GetAdminToken(ctx context.Context, id string) (AdminToken, error)
+	// RetireOlderAdminTokens ends the other tokens of id's key issued before it
+	// (the device paired again and uses its new token now).
+	RetireOlderAdminTokens(ctx context.Context, id string, now time.Time) (int64, error)
 
 	// Signed command batches (M3).
 	CreateBatch(ctx context.Context, b Batch, cmds []Command) error

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/yotelohago/paddock/go/internal/hub/auth"
 	"github.com/yotelohago/paddock/go/internal/hub/store"
@@ -19,6 +20,10 @@ type failingTokens struct{}
 
 func (failingTokens) GetAdminToken(context.Context, string) (store.AdminToken, error) {
 	return store.AdminToken{}, errors.New("database is locked")
+}
+
+func (failingTokens) RetireOlderAdminTokens(context.Context, string, time.Time) (int64, error) {
+	return 0, errors.New("database is locked")
 }
 
 // A caller the hub can't look up is no one: never the static token. A

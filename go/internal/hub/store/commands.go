@@ -217,6 +217,25 @@ func (s *SQLite) ListAdminKeys(ctx context.Context) ([]AdminKey, error) {
 	return out, rows.Err()
 }
 
+// RetireOlderAdminTokens ends every other admin token of token id's key that
+// was issued before it, and returns how many it ended. A device that pairs
+// again keeps one working token (SPEC §4.1), but only from the moment it
+// uses the new one: until then the old one keeps working, so a pairing the
+// app refuses or the person never confirms (Pair Again's key change) leaves
+// the device as it was. "Before" must hold by issue time and by insertion
+// order alike, so a hub clock that went back can't let an old token end a
+// newer one.
+func (s *SQLite) RetireOlderAdminTokens(ctx context.Context, id string, now time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE admin_tokens SET revoked_at = ? WHERE revoked_at IS NULL AND id <> ?
+		AND key_id = (SELECT key_id FROM admin_tokens WHERE id = ?)
+		AND created_at <= (SELECT created_at FROM admin_tokens WHERE id = ?)
+		AND rowid < (SELECT rowid FROM admin_tokens WHERE id = ?)`, ms(now), id, id, id, id)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 func (s *SQLite) GetAdminToken(ctx context.Context, id string) (AdminToken, error) {
 	var t AdminToken
 	var created int64

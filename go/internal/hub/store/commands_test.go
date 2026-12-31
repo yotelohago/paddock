@@ -57,6 +57,49 @@ func TestPairing(t *testing.T) {
 	}
 }
 
+// A token's use retires its key's tokens issued before it, by issue time
+// and insertion order both: a hub clock that went back can't let an older
+// token end a newer one. Other keys and revoked tokens are untouched.
+func TestRetireOlderAdminTokens(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	pair := func(code, key, tok string, now time.Time) {
+		t.Helper()
+		s.CreatePairingCode(ctx, TokenRecord{ID: code, Salt: []byte{}, Hash: []byte{}, CreatedAt: now}, now.Add(time.Minute), "")
+		if _, _, err := s.Pair(ctx, PairParams{Proven: true, Now: now, VerifyCode: func(r TokenRecord) bool { return r.ID == code },
+			Key: AdminKey{KeyID: key, PublicKey: "pk-" + key, DeviceName: key}, Token: TokenRecord{ID: tok, Salt: []byte{}, Hash: []byte{}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	revoked := func(tok string) bool {
+		t.Helper()
+		got, err := s.GetAdminToken(ctx, tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.RevokedAt != nil
+	}
+	pair("p1", "k1", "t1", t0)
+	pair("p2", "k2", "u1", t0)
+	pair("p3", "k1", "t2", t0.Add(time.Hour))
+	pair("p4", "k1", "t3", t0.Add(-time.Hour)) // the hub's clock went back
+	if n, err := s.RetireOlderAdminTokens(ctx, "t1", t0); err != nil || n != 0 {
+		t.Fatalf("the oldest token retires nothing: %d %v", n, err)
+	}
+	if n, err := s.RetireOlderAdminTokens(ctx, "t3", t0); err != nil || n != 0 || revoked("t1") || revoked("t2") {
+		t.Fatalf("inserted last but stamped earlier: %d %v", n, err)
+	}
+	if n, err := s.RetireOlderAdminTokens(ctx, "t2", t0.Add(2*time.Hour)); err != nil || n != 1 || !revoked("t1") || revoked("t3") || revoked("u1") {
+		t.Fatalf("t2 ends t1 only: %d %v", n, err)
+	}
+	if n, err := s.RetireOlderAdminTokens(ctx, "t2", t0.Add(3*time.Hour)); err != nil || n != 0 {
+		t.Fatalf("again: %d %v", n, err)
+	}
+	if n, err := s.RetireOlderAdminTokens(ctx, "nope", t0); err != nil || n != 0 {
+		t.Fatalf("unknown token: %d %v", n, err)
+	}
+}
+
 func TestCommandLifecycle(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)
