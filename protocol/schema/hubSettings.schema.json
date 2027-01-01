@@ -72,6 +72,12 @@
       "title": "Notifications may reach the local network",
       "default": false,
       "description": "Let notification channels (ntfy, webhooks, email) connect to this machine, the local network and the tailnet (loopback, private and carrier-grade NAT addresses), for a self-hosted ntfy server or mail relay. Off: they connect only to public addresses. Link-local and cloud metadata addresses are refused either way. Only an owner can change it."
+    },
+    "name": {
+      "type": "string",
+      "title": "Name",
+      "maxLength": 64,
+      "description": "The hub's own name: every app shows it instead of its own name for the hub. The hub turns line breaks and other control characters into spaces and trims the ends; empty means no name. In a PUT, absent keeps the saved name (apps that predate it send none) and \"\" clears it. GET always sends it (\"\" without a name) from hubs that keep one; older hubs never do. Changing it needs hub.settings and sends hub.changed."
     }
   }
 }

@@ -55,7 +55,8 @@
         "containerRequest",
         "containerResponse",
         "liveHeartbeat",
-        "notification.posted"
+        "notification.posted",
+        "hub.changed"
       ]
     },
     "id": {

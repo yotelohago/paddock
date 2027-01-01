@@ -38,6 +38,7 @@ public enum MessageType {
     public static let adminDevicesChanged = "adminDevices.changed"
     public static let vaultChanged = "vault.changed"
     public static let notificationPosted = "notification.posted"
+    public static let hubChanged = "hub.changed"
     // live traffic (SPEC §22)
     public static let trafficWatch = "trafficWatch"
     public static let liveHeartbeat = "liveHeartbeat"
@@ -82,6 +83,7 @@ public enum Message: Sendable, Hashable {
     case adminDevicesChanged(AdminDevices)
     case vaultChanged(VaultChanged)
     case notificationPosted(PostedNotification)
+    case hubChanged(HubChanged)
     case trafficWatch(TrafficWatch)
     case liveHeartbeat(LiveHeartbeat)
     case trafficSample(TrafficSample)
@@ -141,6 +143,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .adminDevicesChanged: MessageType.adminDevicesChanged
         case .vaultChanged: MessageType.vaultChanged
         case .notificationPosted: MessageType.notificationPosted
+        case .hubChanged: MessageType.hubChanged
         case .trafficWatch: MessageType.trafficWatch
         case .liveHeartbeat: MessageType.liveHeartbeat
         case .trafficSample: MessageType.trafficSample
@@ -191,6 +194,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case MessageType.adminDevicesChanged: message = .adminDevicesChanged(try p(AdminDevices.self))
         case MessageType.vaultChanged: message = .vaultChanged(try p(VaultChanged.self))
         case MessageType.notificationPosted: message = .notificationPosted(try p(PostedNotification.self))
+        case MessageType.hubChanged: message = .hubChanged(try p(HubChanged.self))
         case MessageType.trafficWatch: message = .trafficWatch(try p(TrafficWatch.self))
         case MessageType.liveHeartbeat: message = .liveHeartbeat(try p(LiveHeartbeat.self))
         case MessageType.trafficSample: message = .trafficSample(try p(TrafficSample.self))
@@ -239,6 +243,7 @@ public struct Envelope: Codable, Sendable, Hashable {
         case .adminDevicesChanged(let x): try c.encode(x, forKey: .payload)
         case .vaultChanged(let x): try c.encode(x, forKey: .payload)
         case .notificationPosted(let x): try c.encode(x, forKey: .payload)
+        case .hubChanged(let x): try c.encode(x, forKey: .payload)
         case .trafficWatch(let x): try c.encode(x, forKey: .payload)
         case .liveHeartbeat(let x): try c.encode(x, forKey: .payload)
         case .trafficSample(let x): try c.encode(x, forKey: .payload)

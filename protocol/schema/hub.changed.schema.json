@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hub.changed.schema.json",
+  "title": "Event (hub → admin): the hub's own name changed (hub settings). Every approved device gets it, whatever its role; devices waiting for approval don't",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "the hub's name now; \"\" when it has none (each device shows its own name for the hub again)"
+    }
+  }
+}

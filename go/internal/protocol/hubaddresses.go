@@ -62,4 +62,8 @@ type HubInfo struct {
 	Status            string       `json:"status,omitempty"`
 	RoleHint          string       `json:"roleHint,omitempty"`
 	Addresses         []HubAddress `json:"addresses,omitempty"`
+	// Name: the hub's own name (hub settings), "" without one. Sent to
+	// approved devices by hubs that keep a name; absent from older hubs and
+	// for devices waiting for approval.
+	Name *string `json:"name,omitempty"`
 }

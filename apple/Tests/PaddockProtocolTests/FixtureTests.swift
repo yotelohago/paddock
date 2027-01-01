@@ -200,6 +200,27 @@ final class FixtureTests: XCTestCase {
         XCTAssertEqual(try decode(HubInfo.self, Data(contentsOf: url), url).addresses?.first?.kind, .publicURL)
         url = Self.fixtures.appendingPathComponent("http/hubInfo.older-hub.json")
         XCTAssertNil(try decode(HubInfo.self, Data(contentsOf: url), url).addresses)
+    }
+
+    /// The hub's name (SPEC §9): in hub settings, GET /api/v1/hub and hub.changed; absent from older hubs.
+    func testHubName() throws {
+        func http<T: Decodable>(_ name: String, _: T.Type) throws -> T {
+            let url = Self.fixtures.appendingPathComponent("http/\(name).json")
+            return try decode(T.self, Data(contentsOf: url), url)
+        }
+        XCTAssertEqual(try http("hubInfo", HubInfo.self).name, "Home Lab")
+        XCTAssertNil(try http("hubInfo.older-hub", HubInfo.self).name)
+        XCTAssertNil(try http("hubInfo.pending", HubInfo.self).name)
+        XCTAssertEqual(try http("hubSettings.named", HubSettings.self).name, "Home Lab")
+        XCTAssertNil(try http("hubSettings", HubSettings.self).name)
+        // A save without a name leaves it out, so the hub keeps the one it has.
+        let body = try JSONSerialization.jsonObject(with: PaddockJSON.makeEncoder().encode(HubSettings(unresponsiveAfterSec: 45, offlineAfterSec: 120, disconnectGraceSec: 3))) as? [String: Any]
+        XCTAssertNil(body?["name"])
+        for (file, want) in [("hub.changed", "Home Lab"), ("hub.changed.cleared", "")] {
+            let url = Self.fixtures.appendingPathComponent("ws/\(file).json")
+            guard case .hubChanged(let e) = try decode(Envelope.self, Data(contentsOf: url), url).message else { return XCTFail(file) }
+            XCTAssertEqual(e.name, want)
+        }
         let unknown = try PaddockJSON.makeDecoder().decode(HubAddress.self, from: Data(#"{"url":"https://hub.example","kind":"satellite"}"#.utf8))
         XCTAssertEqual(unknown.kind, .unknown)
     }

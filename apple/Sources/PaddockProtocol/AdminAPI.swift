@@ -268,6 +268,18 @@ public struct HubInfo: Codable, Sendable, Hashable {
     /// portable first (public, tailnet, lan; SPEC §4.3). nil on older hubs
     /// and while waiting for approval.
     public var addresses: [HubAddress]?
+    /// The hub's own name (SPEC §9), "" without one. nil from older hubs
+    /// and while waiting for approval.
+    public var name: String?
+}
+
+/// hub.changed (hub → every approved device): the hub's own name changed.
+public struct HubChanged: Codable, Sendable, Hashable {
+    /// The hub's name now; "" when it has none.
+    public var name: String
+    public init(name: String) { self.name = name }
+    /// The longest name a hub keeps, in Unicode scalars (the schema's maxLength).
+    public static let maxNameLength = 64
 }
 
 /// The hub's node on the user's tailnet (GET /api/v1/tailscale).

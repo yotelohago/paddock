@@ -653,6 +653,11 @@ type HubSettings struct {
 	// private and CGNAT addresses (a self-hosted ntfy or mail relay). Off by
 	// default; only an owner changes it. Link-local never.
 	NotifyLocalNetwork bool `json:"notifyLocalNetwork,omitempty"`
+	// Name is the hub's own name (SPEC §9; see CleanHubName). In a PUT, nil
+	// keeps the saved name (apps that predate it send none) and "" clears
+	// it. GET always sends it ("" without one), so an app can tell a hub that
+	// keeps a name from an older one.
+	Name *string `json:"name,omitempty"`
 }
 
 // NotifiesVaultRequests: the setting with its default (on).
@@ -937,6 +942,8 @@ func PayloadFor(typ string) any {
 		return &Proposal{}
 	case TypeNotificationPosted:
 		return &Notification{}
+	case TypeHubChanged:
+		return &HubChanged{}
 	}
 	return nil
 }

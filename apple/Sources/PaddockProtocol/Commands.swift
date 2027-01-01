@@ -304,6 +304,11 @@ public struct HubSettings: Codable, Sendable, Hashable {
     /// (nil: off). Only an owner can change it.
     public var notifyLocalNetwork: Bool?
     public var notifiesLocalNetwork: Bool { notifyLocalNetwork ?? false }
+    /// The hub's own name (SPEC §9; "" without one). Hubs that keep a name
+    /// always send it; nil from older hubs. In a PUT, nil keeps the saved
+    /// name and "" clears it (the hub cleans it and allows at most
+    /// `HubChanged.maxNameLength` characters).
+    public var name: String?
     public init(unresponsiveAfterSec: Int, offlineAfterSec: Int, disconnectGraceSec: Int, commandRetentionDays: Int = 0, auditRetentionDays: Int = 0) {
         self.unresponsiveAfterSec = unresponsiveAfterSec; self.offlineAfterSec = offlineAfterSec; self.disconnectGraceSec = disconnectGraceSec
         self.commandRetentionDays = commandRetentionDays; self.auditRetentionDays = auditRetentionDays
@@ -319,6 +324,7 @@ public struct HubSettings: Codable, Sendable, Hashable {
         vaultRequestNotifications = try c.decodeIfPresent(Bool.self, forKey: .vaultRequestNotifications)
         publicIPLookup = try c.decodeIfPresent(Bool.self, forKey: .publicIPLookup)
         notifyLocalNetwork = try c.decodeIfPresent(Bool.self, forKey: .notifyLocalNetwork)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
     }
 }
 

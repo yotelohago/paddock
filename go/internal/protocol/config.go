@@ -84,5 +84,5 @@ func (h HubSettings) Validate() error {
 	if h.OfflineAfterSec <= h.UnresponsiveAfterSec {
 		return fmt.Errorf("offlineAfterSec must be greater than unresponsiveAfterSec")
 	}
-	return nil
+	return validHubName(h.HubName())
 }
