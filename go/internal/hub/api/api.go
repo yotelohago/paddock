@@ -714,7 +714,7 @@ func (s *Server) recheckSockets() {
 // admin device). An event type this table doesn't know needs manageHub.
 func EventScope(typ string) string {
 	switch typ {
-	case protocol.TypeAdminDevicesChanged:
+	case protocol.TypeAdminDevicesChanged, protocol.TypeHubChanged:
 		return ""
 	case protocol.TypeMachineStatus, protocol.TypeMachineHeartbeat, protocol.TypeMachineInventory, protocol.TypeMachineRemoved,
 		protocol.TypeMachineTraffic:
@@ -1084,8 +1084,16 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request) {
 
 // ---- settings ----
 
+// withName: the settings as GET and PUT answer them, the name always
+// present ("" without one), so apps can tell this hub keeps one.
+func withName(h protocol.HubSettings) protocol.HubSettings {
+	name := h.HubName()
+	h.Name = &name
+	return h
+}
+
 func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.Settings.Get())
+	writeJSON(w, http.StatusOK, withName(s.Settings.Get()))
 }
 
 func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
@@ -1098,6 +1106,15 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "only an owner can change whether notifications may reach the local network")
 		return
 	}
+	// The hub's name (SPEC §9): absent keeps it (apps that predate it send
+	// none), "" clears it; kept cleaned, and not at all when empty.
+	if h.Name == nil {
+		h.Name = before.Name
+	} else if n := protocol.CleanHubName(*h.Name); n == "" {
+		h.Name = nil
+	} else {
+		h.Name = &n
+	}
 	if err := s.Settings.Put(h); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -1107,8 +1124,27 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	actor := principal(r).Actor
 	b, _ := json.Marshal(h)
-	s.Store.AddAudit(r.Context(), store.Audit{At: s.Clock.Now(), Actor: actor, Action: "settings.update", Targets: []string{}, Args: b})
-	writeJSON(w, http.StatusOK, h)
+	audit := store.Audit{At: s.Clock.Now(), Actor: actor, Action: "settings.update", Targets: []string{}, Args: b}
+	if old, now := before.HubName(), h.HubName(); old != now {
+		summary := hubNameSummary(old, now)
+		audit.Summary = &summary
+	}
+	s.Store.AddAudit(r.Context(), audit)
+	if before.HubName() != h.HubName() {
+		s.Bus.Publish(protocol.TypeHubChanged, protocol.HubChanged{Name: h.HubName()})
+	}
+	writeJSON(w, http.StatusOK, withName(h))
+}
+
+// hubNameSummary: the audit log's line for a name change.
+func hubNameSummary(old, now string) string {
+	switch {
+	case old == "":
+		return fmt.Sprintf("named the hub “%s”", now)
+	case now == "":
+		return fmt.Sprintf("removed the hub's name “%s”", old)
+	}
+	return fmt.Sprintf("renamed the hub “%s” to “%s”", old, now)
 }
 
 // hubInfo describes the hub for the Add Machine flow.
@@ -1234,6 +1270,9 @@ func (s *Server) hubInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Addresses != nil {
 		info["addresses"] = s.Addresses()
+	}
+	if s.Settings != nil { // the hub's own name, "" without one (SPEC §9)
+		info["name"] = s.Settings.Get().HubName()
 	}
 	if s.Vault != nil { // the data directory
 		if copies, _ := filepath.Glob(filepath.Join(s.Vault.Dir, "*.before-schema-*")); len(copies) > 0 {

@@ -250,7 +250,10 @@ func TestSettingsAPI(t *testing.T) {
 	h := newHarness(t)
 	var hs protocol.HubSettings
 	h.do("GET", "/api/v1/settings", adminToken, nil, &hs)
-	if hs != protocol.DefaultHubSettings() {
+	// The name is always sent ("" without one), so apps can tell this hub keeps one.
+	unnamed := hs
+	unnamed.Name = nil
+	if hs.Name == nil || *hs.Name != "" || unnamed != protocol.DefaultHubSettings() {
 		t.Fatalf("defaults %+v", hs)
 	}
 	hs.OfflineAfterSec = 300

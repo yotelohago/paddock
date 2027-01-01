@@ -79,10 +79,12 @@ refuses it earlier with `403`.
 | `manageAccess` | decline another device, the vault's history and rollback, hub backups (with a request signed by the owner's own key, below) |
 
 Every approved device's token may read its own hub info (`role`,
-`scopes`), the admin devices and the signed key sets, and send signed
-requests (commands, cancels, key sets, machine secrets), which are checked
-against the signer's role. Events on `/api/v1/events` go only to tokens with
-their scope (`adminDevices.changed` to every approved device).
+`scopes`, the hub's `name`), the admin devices and the signed key sets, and
+send signed requests (commands, cancels, key sets, machine secrets), which
+are checked against the signer's role. Events on `/api/v1/events` go only to
+tokens with their scope (`adminDevices.changed` and `hub.changed`, the hub's
+name, to every approved device). Naming the hub is a hub setting
+(`PUT /api/v1/settings` with `name`), so it needs `hub.settings`.
 
 A **pending** device's token (paired, not approved) gets `403` everywhere
 except what its waiting screen needs:

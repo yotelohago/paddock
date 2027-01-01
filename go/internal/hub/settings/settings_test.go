@@ -21,3 +21,25 @@ func TestOldSettingsFileKeepsItsValues(t *testing.T) {
 		t.Fatalf("%+v", g)
 	}
 }
+
+// The hub's name is saved with the other settings and read back on start.
+func TestNameIsSaved(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir, protocol.DefaultHubSettings(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Get()
+	name := "Home Lab"
+	h.Name = &name
+	if err := s.Put(h); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(dir, protocol.DefaultHubSettings(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Get().HubName(); got != "Home Lab" {
+		t.Fatalf("name after restart: %q", got)
+	}
+}
