@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "update-signature.schema.json",
+  "title": "paddock-update.json.sig: the detached signature of a release's update manifest",
+  "description": "Ed25519 over the ASCII bytes \"paddock-update-manifest-v1\\n\" followed by the exact bytes of paddock-update.json. Apps trust a list of keys: an unknown keyId, another algorithm or format, bad base64, a length other than 64 bytes or a failed verification rejects the update, with no fallback.",
+  "type": "object",
+  "required": [
+    "format",
+    "keyId",
+    "algorithm",
+    "signature"
+  ],
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "keyId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$",
+      "description": "Lower-case hex of the first 8 bytes of SHA-256 of the raw 32-byte Ed25519 public key."
+    },
+    "algorithm": {
+      "const": "ed25519"
+    },
+    "signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{85}[AQgw]==$",
+      "description": "The 64-byte signature, standard base64 with padding."
+    }
+  }
+}

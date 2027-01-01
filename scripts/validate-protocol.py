@@ -53,4 +53,54 @@ for p in signing:
         if schema is None:
             print(f"FAIL {label}: no schema for the payload domain {payload.get('t') if isinstance(payload, dict) else payload!r}"); ok = False; continue
         ok &= check(schema, payload, f"{label} (decoded payload)")
+# App update manifests (update/): the conformance table, its files, and the schemas
+# of every manifest and signature a case expects to get past its own check. The
+# signatures themselves are verified by the Go test (internal/appupdate) and the apps.
+import hashlib, re
+upd = root/"fixtures/update"
+results = {"ok", "badSignature", "unknownKey", "malformed", "newerFormat", "tagMismatch", "badAssetName",
+           "duplicateAsset", "notNewer", "noAsset"}
+def valid(schema_name, doc):
+    return not list(Draft202012Validator(schemas[schema_name], registry=reg, format_checker=Draft202012Validator.FORMAT_CHECKER).iter_errors(doc))
+def load(name):
+    try: return json.loads((upd/name).read_bytes())
+    except ValueError: return None
+try:
+    table = json.loads((upd/"cases.json").read_text())
+except (OSError, ValueError) as e:
+    print(f"FAIL update/cases.json: {e}"); ok = False; table = {"trustedKeys": [], "cases": []}
+used = {"README.md", "cases.json"}
+for name in table.get("trustedKeys") or []:
+    used.add(name); k = load(name) or {}
+    try: pub = base64.b64decode(k.get("publicKey", ""), validate=True)
+    except binascii.Error: pub = b""
+    if set(k) != {"keyId", "publicKey"} or len(pub) != 32 or k["keyId"] != hashlib.sha256(pub).hexdigest()[:16]:
+        print(f"FAIL update/{name}: not {{keyId, publicKey}} with keyId = hex of SHA-256(key)[:8]"); ok = False
+if not table.get("trustedKeys"): print("FAIL update/cases.json: no trustedKeys"); ok = False
+seen, names = set(), set()
+for c in table.get("cases") or []:
+    label = f"update/cases.json {c.get('name')}"
+    if c.get("name") in names: print(f"FAIL {label}: the name appears twice"); ok = False
+    names.add(c.get("name"))
+    if set(c) - {"asset"} != {"name", "manifest", "signature", "currentVersion", "platform", "arch", "kind", "expect", "note"} or c["expect"] not in results:
+        print(f"FAIL {label}: fields or expect"); ok = False; continue
+    if (c["expect"] == "ok") != bool(c.get("asset")):
+        print(f"FAIL {label}: ok cases, and only they, name the asset"); ok = False
+    seen.add(c["expect"])
+    for f in (c["manifest"], c["signature"]):
+        used.add(f)
+        if "/" in f or "\\" in f or not (upd/f).is_file(): print(f"FAIL {label}: no file {f}"); ok = False
+    if not ((upd/c["manifest"]).is_file() and (upd/c["signature"]).is_file()): continue
+    m, s = load(c["manifest"]), load(c["signature"])
+    if c["expect"] not in ("badSignature", "unknownKey") and not valid("update-signature.schema.json", s):
+        print(f"FAIL {label}: {c['signature']} doesn't match update-signature.schema.json"); ok = False
+    if c["expect"] in ("ok", "notNewer", "noAsset"):
+        ok &= check("update-manifest.schema.json", m, f"{label} ({c['manifest']})")
+        if c["expect"] == "ok" and c["asset"] not in [a["name"] for a in m["assets"] if (a["platform"], a["arch"], a["kind"]) == (c["platform"], c["arch"], c["kind"])]:
+            print(f"FAIL {label}: {c['asset']} isn't this device's asset in {c['manifest']}"); ok = False
+    elif c["expect"] in ("malformed", "newerFormat") and m is not None and valid("update-manifest.schema.json", m):
+        print(f"FAIL {label}: the schema accepts {c['manifest']}, which the apps reject as {c['expect']}"); ok = False
+if results - seen: print(f"FAIL update/cases.json: no case expects {sorted(results - seen)}"); ok = False
+for p in sorted(upd.iterdir()) if upd.is_dir() else []:
+    if p.name not in used: print(f"FAIL update/{p.name}: no case uses it"); ok = False
 print("all fixtures valid" if ok else "INVALID"); sys.exit(0 if ok else 1)

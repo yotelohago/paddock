@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "product": "paddock",
+  "version": "1.2.3",
+  "tag": "v1.2.3",
+  "released": "2027-01-02T10:00:00Z",
+  "assets": [
+    {
+      "name": "Paddock-1.2.3.dmg",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "size": 57022983,
+      "sha256": "b8cd69513a21aff6ad75cc0927bd7218bda4c73045536442285b2c5d09775b9c"
+    },
+    {
+      "name": "Paddock-1.2.3-windows-x64.msi",
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "msi",
+      "size": 38797312,
+      "sha256": "aa9145a127cbe9540246aff380b7718b1789d853257b3b9f88501d7c8a904a24"
+    },
+    {
+      "name": "Paddock-1.2.3-linux-x64.deb",
+      "platform": "linux",
+      "arch": "x64",
+      "kind": "deb",
+      "size": 30412288,
+      "sha256": "1a687a42fa131d7ce518641b3fa5f7443625763ad8d45f836eb3c3329560a291"
+    },
+    {
+      "name": "Paddock-1.2.3-linux-x64.rpm",
+      "platform": "linux",
+      "arch": "x64",
+      "kind": "rpm",
+      "size": 30523392,
+      "sha256": "65ea7d726f2c02ccd5bc942e4c4efba733d42176c793fbb06f6a3321b1f2af9b"
+    },
+    {
+      "name": "Paddock-1.2.3-linux-arm64.deb",
+      "platform": "linux",
+      "arch": "arm64",
+      "kind": "deb",
+      "size": 28966912,
+      "sha256": "462e0b0a0cf301e759277cd14f3179467e62cea306f1fbfcebbaedf5bd8c06cb"
+    },
+    {
+      "name": "Paddock-1.2.3-linux-arm64.rpm",
+      "platform": "linux",
+      "arch": "arm64",
+      "kind": "rpm",
+      "size": 29075456,
+      "sha256": "d77a73d586ec7b7fd99a39ef72759248a30703a474572763b28b05db91d76a29"
+    },
+    {
+      "name": "Paddock-1.2.3-android-universal.apk",
+      "platform": "android",
+      "arch": "universal",
+      "kind": "apk",
+      "size": 24117248,
+      "sha256": "b1dad67efe852eea23f18011be1dcf2e2f23ff58a8bb1b4b8f02cf6eafc3c4ab"
+    }
+  ]
+}

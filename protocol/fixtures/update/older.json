@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "product": "paddock",
+  "version": "0.8.0-beta.3",
+  "tag": "v0.8.0-beta.3",
+  "released": "2027-01-02T10:00:00Z",
+  "assets": [
+    {
+      "name": "Paddock-0.8.0-beta.3.dmg",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "size": 57022983,
+      "sha256": "bc5ba9ebb5b062920833dbe8bf91b1c53c150b06dbeb17645c6373a67977c6d5"
+    },
+    {
+      "name": "Paddock-0.8.0-beta.3-windows-x64.msi",
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "msi",
+      "size": 38797312,
+      "sha256": "1d852356967c3e345b77d025edcca4b9ec50035cdca0496b8626585042c6874f"
+    },
+    {
+      "name": "Paddock-0.8.0-beta.3-linux-x64.deb",
+      "platform": "linux",
+      "arch": "x64",
+      "kind": "deb",
+      "size": 30412288,
+      "sha256": "0943bb3093c7a33fe526d8f522d79637393b8eab3aa1534bd456a079d43b0784"
+    },
+    {
+      "name": "Paddock-0.8.0-beta.3-linux-x64.rpm",
+      "platform": "linux",
+      "arch": "x64",
+      "kind": "rpm",
+      "size": 30523392,
+      "sha256": "54fbff9ca788441555a43ac54d3b06e597761c71d9979f1004f572f8f0f82910"
+    },
+    {
+      "name": "Paddock-0.8.0-beta.3-linux-arm64.deb",
+      "platform": "linux",
+      "arch": "arm64",
+      "kind": "deb",
+      "size": 28966912,
+      "sha256": "78b5068420ca707b502b83c372c1feb7e23099074439f1f20a6d760899e43948"
+    },
+    {
+      "name": "Paddock-0.8.0-beta.3-linux-arm64.rpm",
+      "platform": "linux",
+      "arch": "arm64",
+      "kind": "rpm",
+      "size": 29075456,
+      "sha256": "98bb7cf762b407c89b92bc07b1e2fd62e370b57076fa430edfce3ab9ae4ba407"
+    },
+    {
+      "name": "Paddock-0.8.0-beta.3-android-universal.apk",
+      "platform": "android",
+      "arch": "universal",
+      "kind": "apk",
+      "size": 24117248,
+      "sha256": "1b047c0592813acbbb710dd8763126f1d0b46a8e2cd1ce6a6d0bfef50f7ee236"
+    }
+  ]
+}

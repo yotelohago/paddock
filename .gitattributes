@@ -1,0 +1,2 @@
+# Signed test vectors: a signature covers the exact bytes, so never convert line endings.
+protocol/fixtures/update/** -text
