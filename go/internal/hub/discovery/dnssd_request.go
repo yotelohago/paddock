@@ -55,7 +55,7 @@ func newDNSSDRegistration(s Service, hostname string) (dnssdRegistration, error)
 		return dnssdRegistration{}, errors.New("no instance name")
 	}
 	r := dnssdRegistration{
-		Instance: truncateUTF8(s.Name, maxLabel) + "." + ServiceType + ".local",
+		Instance: truncateUTF8(windowsLabel(s.Name), maxLabel) + "." + ServiceType + ".local",
 		Host:     host + ".local",
 		Port:     uint16(s.Port),
 	}
@@ -65,6 +65,15 @@ func newDNSSDRegistration(s Service, hostname string) (dnssdRegistration, error)
 		r.Values = append(r.Values, v)
 	}
 	return r, nil
+}
+
+// windowsLabel keeps a hub's own name (which may hold a "." or "\") one
+// label of the full service name Windows is given: DnsServiceConstructInstance
+// takes "<instance>._paddock._tcp.local" and separates labels at dots, so
+// they become look-alikes (U+2024 one dot leader, U+2216 set minus). macOS
+// and Avahi take the instance name on its own and announce it as it is.
+func windowsLabel(s string) string {
+	return strings.NewReplacer(".", "\u2024", "\\", "\u2216").Replace(s)
 }
 
 // mdnsHostName reduces a host name ("MINI-01", "mini-01.local",

@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/yotelohago/paddock/go/internal/clock"
@@ -83,7 +84,14 @@ func Run(ctx context.Context, cfg config.Config) error {
 	defaults := protocol.DefaultHubSettings()
 	defaults.UnresponsiveAfterSec, defaults.OfflineAfterSec = int(cfg.UnresponsiveAfter.Seconds()), int(cfg.OfflineAfter.Seconds())
 	var engine *status.Engine
-	hubSettings, err := settings.Open(dataDir, defaults, func(h protocol.HubSettings) { engine.SetConfig(ctx, statusConfig(h)) })
+	// Set below; the tailnet listener may serve a settings change before that.
+	var bonjour atomic.Pointer[discovery.Announcer]
+	hubSettings, err := settings.Open(dataDir, defaults, func(h protocol.HubSettings) {
+		engine.SetConfig(ctx, statusConfig(h))
+		if a := bonjour.Load(); a != nil {
+			a.SetHubName(h.HubName()) // announced under the new name (SPEC §9)
+		}
+	})
 	if err != nil {
 		return err
 	}
@@ -331,15 +339,16 @@ func Run(ctx context.Context, cfg config.Config) error {
 		srv.PublicURL = cfg.PublicURL // e.g. behind the user's own reverse proxy
 	}
 
-	// Bonjour/mDNS announcement (hint only; trust comes from the pinned key).
+	// Bonjour/mDNS announcement (hint only; trust comes from the pinned key),
+	// under the hub's name when it has one, again when it's renamed.
 	if config.BonjourEnabled() {
 		host, _ := os.Hostname()
 		if svc, ok := discovery.FromListen(cfg.Listen, hubID, fingerprint, host); ok {
-			go func() {
-				if err := discovery.Announce(ctx, svc); err != nil {
-					slog.Info("not announcing the hub via Bonjour/mDNS", "reason", err)
-				}
-			}()
+			a := discovery.NewAnnouncer(svc, host, hubSettings.Get().HubName())
+			bonjour.Store(a)
+			// A rename between reading the name and Store is picked up here.
+			a.SetHubName(hubSettings.Get().HubName())
+			go a.Run(ctx)
 		}
 	}
 	go addrs.Run(ctx, time.Minute)

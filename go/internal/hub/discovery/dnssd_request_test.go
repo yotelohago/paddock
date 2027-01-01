@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 	"unsafe"
 )
 
@@ -60,6 +61,23 @@ func TestDNSSDInstanceLabelLimit(t *testing.T) {
 	}
 	label := strings.TrimSuffix(r.Instance, "."+ServiceType+".local")
 	if len(label) > maxLabel || !strings.HasPrefix(long, label) || len(label) != 63 { // 15 + 24 two-byte runes
+		t.Fatalf("%d bytes: %q", len(label), label)
+	}
+}
+
+// A hub's own name may hold a dot or a backslash: it stays one label of the
+// full name Windows parses (look-alikes), and within 63 bytes after that.
+func TestDNSSDInstanceFromAHubName(t *testing.T) {
+	r, err := newDNSSDRegistration(Service{Name: InstanceName(`Lab 2.0 \ rack`, "pc"), Port: 80, HubID: "h"}, "pc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Lab 2\u20240 \u2216 rack._paddock._tcp.local"; r.Instance != want {
+		t.Fatalf("%q, want %q", r.Instance, want)
+	}
+	r, _ = newDNSSDRegistration(Service{Name: InstanceName(strings.Repeat("a.", 31), "pc"), Port: 80, HubID: "h"}, "pc")
+	label := strings.TrimSuffix(r.Instance, "."+ServiceType+".local")
+	if len(label) > maxLabel || strings.Contains(label, ".") || !utf8.ValidString(label) {
 		t.Fatalf("%d bytes: %q", len(label), label)
 	}
 }

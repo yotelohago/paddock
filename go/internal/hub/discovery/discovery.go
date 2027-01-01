@@ -10,6 +10,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 const ServiceType = "_paddock._tcp"
@@ -63,13 +64,115 @@ func FromListen(listen, hubID, fingerprint, hostname string) (Service, bool) {
 	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
 		local = true
 	}
-	name := "Paddock hub on " + strings.TrimSuffix(hostname, ".local")
-	return Service{Name: name, Port: port, HubID: hubID, Fingerprint: fingerprint, LocalOnly: local}, true
+	return Service{Name: InstanceName("", hostname), Port: port, HubID: hubID, Fingerprint: fingerprint, LocalOnly: local}, true
+}
+
+// InstanceName is the name the hub is announced under: its own name (hub
+// settings, SPEC §9) when it has one, else "Paddock hub on <host>". At most
+// 63 bytes, a DNS label, cut between characters.
+func InstanceName(hubName, hostname string) string {
+	name := strings.TrimSpace(hubName)
+	if name == "" {
+		name = "Paddock hub on " + strings.TrimSuffix(hostname, ".local")
+	}
+	return strings.TrimSpace(truncateUTF8(name, maxLabel))
 }
 
 // Announce publishes the service until ctx is done. It returns an error if the
 // platform mDNS service is unavailable (the hub keeps running without it).
 func Announce(ctx context.Context, s Service) error { return announce(ctx, s) }
+
+// Announcer keeps the hub announced under its current name: after
+// SetHubName it withdraws the announcement and publishes it again under the
+// new name, with no restart. Clients browsing see the old name go and the
+// new one come.
+type Announcer struct {
+	service  Service
+	hostname string
+	// announce publishes s until ctx is done (Announce; tests pass a fake).
+	announce func(ctx context.Context, s Service) error
+
+	mu      sync.Mutex
+	hubName string
+	wake    chan struct{}
+}
+
+// NewAnnouncer announces s (its Name replaced by InstanceName) through the
+// OS's mDNS service.
+func NewAnnouncer(s Service, hostname, hubName string) *Announcer {
+	return newAnnouncer(s, hostname, hubName, Announce)
+}
+
+func newAnnouncer(s Service, hostname, hubName string, announce func(context.Context, Service) error) *Announcer {
+	return &Announcer{service: s, hostname: hostname, announce: announce, hubName: hubName, wake: make(chan struct{}, 1)}
+}
+
+// SetHubName is called when the hub's name changes ("" without one).
+func (a *Announcer) SetHubName(name string) {
+	a.mu.Lock()
+	a.hubName = name
+	a.mu.Unlock()
+	select {
+	case a.wake <- struct{}{}:
+	default:
+	}
+}
+
+// current is the service as it should be announced now.
+func (a *Announcer) current() Service {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.service
+	s.Name = InstanceName(a.hubName, a.hostname)
+	return s
+}
+
+// Run announces until ctx is done. A rename that changes the instance name
+// withdraws the old announcement (announce returns) before the new one is
+// made. When the platform can't announce, it says so once and tries again
+// only after a rename.
+func (a *Announcer) Run(ctx context.Context) {
+	for {
+		s := a.current()
+		actx, cancel := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() { done <- a.announce(actx, s) }()
+		renamed := false
+		var err error
+	wait:
+		for {
+			select {
+			case <-ctx.Done():
+				cancel()
+				<-done
+				return
+			case err = <-done:
+				break wait
+			case <-a.wake:
+				if a.current().Name == s.Name {
+					continue
+				}
+				cancel()
+				<-done
+				renamed = true
+				break wait
+			}
+		}
+		cancel()
+		if renamed {
+			continue
+		}
+		if err != nil {
+			slog.Info("not announcing the hub via Bonjour/mDNS", "reason", err)
+		}
+		// The announcement ended by itself: wait for a rename to try again.
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.wake:
+		}
+	}
+}
 
 func announced(s Service) {
 	slog.Info("announcing hub via Bonjour/mDNS", "service", ServiceType, "name", s.Name, "localOnly", s.LocalOnly)
