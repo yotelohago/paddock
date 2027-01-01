@@ -58,6 +58,16 @@ Their downloads are on this repository's releases, next to the agent and hub.
 
 Every installer has a `.sha256` file next to it to check the download.
 
+Releases also carry `paddock-update.json` and `paddock-update.json.sig`: every
+installer's name, size and SHA-256, signed with the Paddock release key
+(Ed25519, key id `1abac081d6ed2fab`, public key
+`gjRlHfx0/fVBqTf2IT+6QH8dNyHc75G+AO1CwXdtf+A=`). The apps update themselves
+only from a release whose manifest that key signed, and only to the exact
+file it lists; a release without one is just announced. The format, the
+checks in order and the conformance cases every app runs are in
+[protocol/fixtures/update](protocol/fixtures/update/README.md), with a
+reference implementation in `go/internal/appupdate`.
+
 ## Install
 
 Security review (data inventory, threat model, network, hardening):
