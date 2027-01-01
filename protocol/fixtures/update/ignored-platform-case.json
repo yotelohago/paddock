@@ -6,12 +6,12 @@
   "released": "2027-01-02T10:00:00Z",
   "assets": [
     {
-      "name": "Paddock-0.8.0-beta.5-linux-riscv64.deb",
-      "platform": "linux",
-      "arch": "riscv64",
-      "kind": "deb",
+      "name": "Paddock-0.8.0-beta.5.dmg",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
       "size": 57022983,
-      "sha256": "ce792acbf9f0681c22b2ba0bb4a02d66e715a3defeb78d199b10c1b4a00faa48"
+      "sha256": "594de0c2df5e2138160181fccd8ce8240e06b0e5dee657185d25179149dd5763"
     },
     {
       "name": "Paddock-0.8.0-beta.5-windows-x64.msi",
@@ -60,6 +60,14 @@
       "kind": "apk",
       "size": 24117248,
       "sha256": "e3bdef87c34843322154dd191fe6e223248dfc77fe2079c160af1cae9a9017f6"
+    },
+    {
+      "name": "Paddock-0.8.0-beta.5.dmg",
+      "platform": "MacOS",
+      "arch": "universal",
+      "kind": "dmg",
+      "size": 1,
+      "sha256": "06b717cbef2dc3dd3d128040745ed86e4aa6006b6b941d54df38cd0ae6a92826"
     }
   ]
 }

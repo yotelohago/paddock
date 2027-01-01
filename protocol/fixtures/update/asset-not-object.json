@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "product": "paddock",
+  "version": "0.8.0-beta.5",
+  "tag": "v0.8.0-beta.5",
+  "released": "2027-01-02T10:00:00Z",
+  "assets": [
+    {
+      "name": "Paddock-0.8.0-beta.5.dmg",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "size": 57022983,
+      "sha256": "594de0c2df5e2138160181fccd8ce8240e06b0e5dee657185d25179149dd5763"
+    },
+    "Paddock-0.8.0-beta.5-windows-arm64.msi"
+  ]
+}

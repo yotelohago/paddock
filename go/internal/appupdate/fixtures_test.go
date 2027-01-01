@@ -307,7 +307,9 @@ func buildFixtures() *fixtureSet {
 	f.c("tagMismatch-before-names", f.signed("tag-and-name", base.set("tag", "v0.8.0-beta.6").set("assets", replaced(allAssets(v), 0, asset("Paddock-0.8.0-beta.6.dmg", "macos", "universal", "dmg", 57022983)))),
 		"tag-and-name.json.sig", cur, "macos", "universal", "dmg", TagMismatch, "", "the tag is checked before the asset names")
 
-	// Step 6: assets. Shapes first (malformed), then names (badAssetName), then duplicates.
+	// Step 6: assets. Entries outside the seven known platform+arch+kind
+	// combinations are ignored; for the known ones sizes and hashes first
+	// (malformed), then names (badAssetName), then duplicates.
 	mac := func(a obj) obj { return base.set("assets", replaced(allAssets(v), 0, a)) }
 	p := "Paddock-" + v
 	for _, bad := range []struct {
@@ -322,11 +324,8 @@ func buildFixtures() *fixtureSet {
 		{"name-path", asset("../"+p+".dmg", "macos", "universal", "dmg", 57022983), BadAssetName, "a path separator in the name"},
 		{"name-folder", asset("Updates/"+p+".dmg", "macos", "universal", "dmg", 57022983), BadAssetName, "a folder in the name"},
 		{"name-backslash", asset("..\\"+p+".dmg", "macos", "universal", "dmg", 57022983), BadAssetName, "a Windows path separator in the name"},
-		{"name-unknown-combination", asset(p+"-macos-arm64.dmg", "macos", "arm64", "dmg", 57022983), BadAssetName,
-			"known platform, arch and kind, but a combination no release ships: there is no allowed name for it"},
-		{"platform-unknown", asset(p+"-ios-universal.dmg", "ios", "universal", "dmg", 57022983), Malformed, "platform outside macos, windows, linux, android"},
-		{"arch-unknown", asset(p+"-linux-riscv64.deb", "linux", "riscv64", "deb", 57022983), Malformed, "arch outside universal, x64, arm64"},
-		{"kind-unknown", asset(p+".pkg", "macos", "universal", "pkg", 57022983), Malformed, "kind outside dmg, msi, deb, rpm, apk"},
+		{"name-missing", asset(p+".dmg", "macos", "universal", "dmg", 57022983).del("name"), BadAssetName, "a known installer without a name"},
+		{"name-number", asset(p+".dmg", "macos", "universal", "dmg", 57022983).set("name", 7), BadAssetName, "a known installer whose name isn't a string"},
 		{"size-zero", asset(p+".dmg", "macos", "universal", "dmg", 0), Malformed, "size 0"},
 		{"size-negative", asset(p+".dmg", "macos", "universal", "dmg", -1), Malformed, "a negative size"},
 		{"size-over", asset(p+".dmg", "macos", "universal", "dmg", MaxAssetSize+1), Malformed, "one byte over 2 GiB"},
@@ -336,7 +335,6 @@ func buildFixtures() *fixtureSet {
 		{"sha256-uppercase", asset(p+".dmg", "macos", "universal", "dmg", 57022983).set("sha256", "A"+fakeSHA(p)[1:]), Malformed, "sha256 is lower-case hex"},
 		{"sha256-short", asset(p+".dmg", "macos", "universal", "dmg", 57022983).set("sha256", fakeSHA(p)[1:]), Malformed, "63 hex digits"},
 		{"sha256-missing", asset(p+".dmg", "macos", "universal", "dmg", 57022983).del("sha256"), Malformed, "no sha256"},
-		{"name-missing", asset(p+".dmg", "macos", "universal", "dmg", 57022983).del("name"), Malformed, "no name"},
 	} {
 		f.c(string(bad.expect)+"-"+bad.file, f.signed(bad.file, mac(bad.a)), bad.file+".json.sig", cur, "macos", "universal", "dmg", bad.expect, "", bad.note)
 	}
@@ -348,6 +346,42 @@ func buildFixtures() *fixtureSet {
 		"the x64 and arm64 .deb names swapped: a name belongs to its platform, arch and kind")
 	f.c("badAssetName-before-notNewer", "name-path.json", "name-path.json.sig", v, "macos", "universal", "dmg", BadAssetName, "",
 		"asset checks come before the version comparison")
+	// Installers this format doesn't know (a later release's) are ignored
+	// entirely, so adding one never breaks older apps.
+	plus := func(extra ...obj) []obj { return append(allAssets(v), extra...) }
+	for _, ig := range []struct {
+		file  string
+		extra []obj
+		note  string
+	}{
+		{"ignored-windows-arm64", plus(asset(p+"-windows-arm64.msi", "windows", "arm64", "msi", 39845888)),
+			"a Windows arm64 installer, which this format doesn't know: ignored"},
+		{"ignored-unknown-kind", plus(asset(p+".pkg", "macos", "universal", "pkg", 57022983)), "a Mac .pkg (a kind this format doesn't know): ignored"},
+		{"ignored-unknown-platform", plus(asset(p+"-ios-universal.ipa", "ios", "universal", "ipa", 41943040)), "a platform this format doesn't know: ignored"},
+		{"ignored-unknown-arch", plus(asset(p+"-linux-riscv64.deb", "linux", "riscv64", "deb", 27262976)), "an arch this format doesn't know: ignored"},
+		{"ignored-unshipped-combination", plus(asset(p+"-macos-arm64.dmg", "macos", "arm64", "dmg", 41943040)),
+			"known platform, arch and kind values, but not one of the seven combinations: ignored"},
+		{"ignored-not-validated", plus(o("name", "../"+p+"-windows-arm64.msi", "platform", "windows", "arch", "arm64", "kind", "msi", "size", "big"),
+			o("name", "../"+p+"-windows-arm64.msi", "platform", "windows", "arch", "arm64", "kind", "msi", "size", -1)),
+			"an ignored entry isn't validated at all: a path in its name, a bad size, no sha256, listed twice"},
+		{"ignored-incomplete", plus(o("name", p+"-notes.txt", "size", 1200), asset(p+"-x.dmg", "macos", "universal", "dmg", 1).set("platform", 1)),
+			"entries without a platform, arch and kind as strings aren't a known combination: ignored"},
+		{"ignored-platform-case", plus(asset(p+".dmg", "MacOS", "universal", "dmg", 1).set("sha256", fakeSHA("another dmg"))),
+			"values are case-sensitive: \"MacOS\" isn't macos, so this entry is ignored, not a duplicate"},
+	} {
+		f.c("ok-"+ig.file, f.signed(ig.file, base.set("assets", ig.extra)), ig.file+".json.sig", cur, "macos", "universal", "dmg", OK, p+".dmg", ig.note)
+	}
+	f.c("ok-ignored-windows-arm64-linux", "ignored-windows-arm64.json", "ignored-windows-arm64.json.sig", cur, "linux", "arm64", "rpm", OK, p+"-linux-arm64.rpm",
+		"another device still gets its own installer")
+	f.c("noAsset-ignored-windows-arm64", "ignored-windows-arm64.json", "ignored-windows-arm64.json.sig", cur, "windows", "arm64", "msi", NoAsset, "",
+		"an ignored entry is never picked, even by a device that asks for that combination")
+	f.c("badAssetName-beside-ignored", f.signed("ignored-and-bad-name", base.set("assets", append(replaced(allAssets(v), 1, asset(p+"-win-x64.msi", "windows", "x64", "msi", 38797312)),
+		asset(p+"-windows-arm64.msi", "windows", "arm64", "msi", 39845888)))), "ignored-and-bad-name.json.sig", cur, "macos", "universal", "dmg", BadAssetName, "",
+		"an ignored installer beside a wrongly named known one: the known one still rejects the manifest")
+	f.c("malformed-asset-not-object", f.signed("asset-not-object", base.set("assets", []any{allAssets(v)[0], p + "-windows-arm64.msi"})), "asset-not-object.json.sig",
+		cur, "macos", "universal", "dmg", Malformed, "", "every entry of assets is an object")
+	f.c("malformed-asset-null", f.signed("asset-null", base.set("assets", []any{allAssets(v)[0], nil})), "asset-null.json.sig",
+		cur, "macos", "universal", "dmg", Malformed, "", "a null entry in assets")
 	f.c("malformed-assets-missing", f.signed("assets-missing", base.del("assets")), "assets-missing.json.sig", cur, "macos", "universal", "dmg", Malformed, "", "no assets")
 	f.c("malformed-assets-object", f.signed("assets-object", base.set("assets", o("macos", allAssets(v)[0]))), "assets-object.json.sig", cur, "macos", "universal", "dmg", Malformed, "",
 		"assets is a list")

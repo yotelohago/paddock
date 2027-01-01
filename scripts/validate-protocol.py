@@ -96,7 +96,8 @@ for c in table.get("cases") or []:
         print(f"FAIL {label}: {c['signature']} doesn't match update-signature.schema.json"); ok = False
     if c["expect"] in ("ok", "notNewer", "noAsset"):
         ok &= check("update-manifest.schema.json", m, f"{label} ({c['manifest']})")
-        if c["expect"] == "ok" and c["asset"] not in [a["name"] for a in m["assets"] if (a["platform"], a["arch"], a["kind"]) == (c["platform"], c["arch"], c["kind"])]:
+        mine = [a.get("name") for a in m["assets"] if isinstance(a, dict) and (a.get("platform"), a.get("arch"), a.get("kind")) == (c["platform"], c["arch"], c["kind"])]
+        if c["expect"] == "ok" and mine != [c["asset"]]:
             print(f"FAIL {label}: {c['asset']} isn't this device's asset in {c['manifest']}"); ok = False
     elif c["expect"] in ("malformed", "newerFormat") and m is not None and valid("update-manifest.schema.json", m):
         print(f"FAIL {label}: the schema accepts {c['manifest']}, which the apps reject as {c['expect']}"); ok = False

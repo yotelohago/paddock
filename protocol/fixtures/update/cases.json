@@ -574,48 +574,26 @@
       "note": "a Windows path separator in the name"
     },
     {
-      "name": "badAssetName-name-unknown-combination",
-      "manifest": "name-unknown-combination.json",
-      "signature": "name-unknown-combination.json.sig",
+      "name": "badAssetName-name-missing",
+      "manifest": "name-missing.json",
+      "signature": "name-missing.json.sig",
       "currentVersion": "0.8.0-beta.4",
       "platform": "macos",
       "arch": "universal",
       "kind": "dmg",
       "expect": "badAssetName",
-      "note": "known platform, arch and kind, but a combination no release ships: there is no allowed name for it"
+      "note": "a known installer without a name"
     },
     {
-      "name": "malformed-platform-unknown",
-      "manifest": "platform-unknown.json",
-      "signature": "platform-unknown.json.sig",
+      "name": "badAssetName-name-number",
+      "manifest": "name-number.json",
+      "signature": "name-number.json.sig",
       "currentVersion": "0.8.0-beta.4",
       "platform": "macos",
       "arch": "universal",
       "kind": "dmg",
-      "expect": "malformed",
-      "note": "platform outside macos, windows, linux, android"
-    },
-    {
-      "name": "malformed-arch-unknown",
-      "manifest": "arch-unknown.json",
-      "signature": "arch-unknown.json.sig",
-      "currentVersion": "0.8.0-beta.4",
-      "platform": "macos",
-      "arch": "universal",
-      "kind": "dmg",
-      "expect": "malformed",
-      "note": "arch outside universal, x64, arm64"
-    },
-    {
-      "name": "malformed-kind-unknown",
-      "manifest": "kind-unknown.json",
-      "signature": "kind-unknown.json.sig",
-      "currentVersion": "0.8.0-beta.4",
-      "platform": "macos",
-      "arch": "universal",
-      "kind": "dmg",
-      "expect": "malformed",
-      "note": "kind outside dmg, msi, deb, rpm, apk"
+      "expect": "badAssetName",
+      "note": "a known installer whose name isn't a string"
     },
     {
       "name": "malformed-size-zero",
@@ -717,17 +695,6 @@
       "note": "no sha256"
     },
     {
-      "name": "malformed-name-missing",
-      "manifest": "name-missing.json",
-      "signature": "name-missing.json.sig",
-      "currentVersion": "0.8.0-beta.4",
-      "platform": "macos",
-      "arch": "universal",
-      "kind": "dmg",
-      "expect": "malformed",
-      "note": "no name"
-    },
-    {
       "name": "badAssetName-other-asset",
       "manifest": "name-suffix.json",
       "signature": "name-suffix.json.sig",
@@ -759,6 +726,158 @@
       "kind": "dmg",
       "expect": "badAssetName",
       "note": "asset checks come before the version comparison"
+    },
+    {
+      "name": "ok-ignored-windows-arm64",
+      "manifest": "ignored-windows-arm64.json",
+      "signature": "ignored-windows-arm64.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "expect": "ok",
+      "asset": "Paddock-0.8.0-beta.5.dmg",
+      "note": "a Windows arm64 installer, which this format doesn't know: ignored"
+    },
+    {
+      "name": "ok-ignored-unknown-kind",
+      "manifest": "ignored-unknown-kind.json",
+      "signature": "ignored-unknown-kind.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "expect": "ok",
+      "asset": "Paddock-0.8.0-beta.5.dmg",
+      "note": "a Mac .pkg (a kind this format doesn't know): ignored"
+    },
+    {
+      "name": "ok-ignored-unknown-platform",
+      "manifest": "ignored-unknown-platform.json",
+      "signature": "ignored-unknown-platform.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "expect": "ok",
+      "asset": "Paddock-0.8.0-beta.5.dmg",
+      "note": "a platform this format doesn't know: ignored"
+    },
+    {
+      "name": "ok-ignored-unknown-arch",
+      "manifest": "ignored-unknown-arch.json",
+      "signature": "ignored-unknown-arch.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "expect": "ok",
+      "asset": "Paddock-0.8.0-beta.5.dmg",
+      "note": "an arch this format doesn't know: ignored"
+    },
+    {
+      "name": "ok-ignored-unshipped-combination",
+      "manifest": "ignored-unshipped-combination.json",
+      "signature": "ignored-unshipped-combination.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "expect": "ok",
+      "asset": "Paddock-0.8.0-beta.5.dmg",
+      "note": "known platform, arch and kind values, but not one of the seven combinations: ignored"
+    },
+    {
+      "name": "ok-ignored-not-validated",
+      "manifest": "ignored-not-validated.json",
+      "signature": "ignored-not-validated.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "expect": "ok",
+      "asset": "Paddock-0.8.0-beta.5.dmg",
+      "note": "an ignored entry isn't validated at all: a path in its name, a bad size, no sha256, listed twice"
+    },
+    {
+      "name": "ok-ignored-incomplete",
+      "manifest": "ignored-incomplete.json",
+      "signature": "ignored-incomplete.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "expect": "ok",
+      "asset": "Paddock-0.8.0-beta.5.dmg",
+      "note": "entries without a platform, arch and kind as strings aren't a known combination: ignored"
+    },
+    {
+      "name": "ok-ignored-platform-case",
+      "manifest": "ignored-platform-case.json",
+      "signature": "ignored-platform-case.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "expect": "ok",
+      "asset": "Paddock-0.8.0-beta.5.dmg",
+      "note": "values are case-sensitive: \"MacOS\" isn't macos, so this entry is ignored, not a duplicate"
+    },
+    {
+      "name": "ok-ignored-windows-arm64-linux",
+      "manifest": "ignored-windows-arm64.json",
+      "signature": "ignored-windows-arm64.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "linux",
+      "arch": "arm64",
+      "kind": "rpm",
+      "expect": "ok",
+      "asset": "Paddock-0.8.0-beta.5-linux-arm64.rpm",
+      "note": "another device still gets its own installer"
+    },
+    {
+      "name": "noAsset-ignored-windows-arm64",
+      "manifest": "ignored-windows-arm64.json",
+      "signature": "ignored-windows-arm64.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "windows",
+      "arch": "arm64",
+      "kind": "msi",
+      "expect": "noAsset",
+      "note": "an ignored entry is never picked, even by a device that asks for that combination"
+    },
+    {
+      "name": "badAssetName-beside-ignored",
+      "manifest": "ignored-and-bad-name.json",
+      "signature": "ignored-and-bad-name.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "expect": "badAssetName",
+      "note": "an ignored installer beside a wrongly named known one: the known one still rejects the manifest"
+    },
+    {
+      "name": "malformed-asset-not-object",
+      "manifest": "asset-not-object.json",
+      "signature": "asset-not-object.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "expect": "malformed",
+      "note": "every entry of assets is an object"
+    },
+    {
+      "name": "malformed-asset-null",
+      "manifest": "asset-null.json",
+      "signature": "asset-null.json.sig",
+      "currentVersion": "0.8.0-beta.4",
+      "platform": "macos",
+      "arch": "universal",
+      "kind": "dmg",
+      "expect": "malformed",
+      "note": "a null entry in assets"
     },
     {
       "name": "malformed-assets-missing",

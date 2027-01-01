@@ -39,20 +39,24 @@ The first failure is the result.
    matching `^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$` (ASCII digits, no build
    metadata), else `malformed`.
 5. **Tag.** `tag` is exactly `"v" + version`, else `tagMismatch`.
-6. **Assets**, in three passes over the whole list:
-   1. shape: `assets` is a list of objects; each has string `name`, `platform`
-      (macos, windows, linux, android), `arch` (universal, x64, arm64) and `kind`
-      (dmg, msi, deb, rpm, apk), an integer `size` from 1 to 2147483648 (2 GiB)
-      written without a fraction, and `sha256` of 64 lower-case hex digits; else
+6. **Assets.** `assets` is a list of JSON objects, else `malformed`. An entry
+   whose `platform`, `arch` and `kind` aren't strings forming one of the seven
+   known combinations below is **ignored entirely**: not validated, never a
+   duplicate, never picked. That is what lets a later release add an installer
+   (say windows/arm64/msi) without older apps rejecting its manifest. Values
+   are exact and case-sensitive (`MacOS` isn't `macos`). The known entries then
+   go through three passes over the whole list:
+   1. sizes and hashes: an integer `size` from 1 to 2147483648 (2 GiB) written
+      without a fraction, and `sha256` of 64 lower-case hex digits, else
       `malformed`;
-   2. names: each name is exactly the one expected for its platform, arch and
-      kind, else `badAssetName` (also for a combination no release ships, such as
-      macos/arm64/dmg, which has no allowed name). For version V:
-      `Paddock-V.dmg` (macos/universal/dmg), `Paddock-V-windows-x64.msi`
-      (windows/x64/msi), `Paddock-V-linux-<x64|arm64>.<deb|rpm>`, and
-      `Paddock-V-android-universal.apk` (android/universal/apk). So a name is
-      never a path;
-   3. no two assets share a platform, arch and kind, else `duplicateAsset`.
+   2. names: `name` is a string and exactly the one expected for its platform,
+      arch and kind, else `badAssetName`. For version V: `Paddock-V.dmg`
+      (macos/universal/dmg), `Paddock-V-windows-x64.msi` (windows/x64/msi),
+      `Paddock-V-linux-<x64|arm64>.<deb|rpm>` (linux/x64 or arm64/deb or rpm),
+      and `Paddock-V-android-universal.apk` (android/universal/apk). So a name
+      is never a path;
+   3. no two known entries share a platform, arch and kind, else
+      `duplicateAsset`.
 7. **Newer.** `version` sorts after `currentVersion`, else `notNewer` (this is
    what stops an old, genuinely signed manifest from being replayed). X.Y.Z
    compare as numbers; a pre-release sorts before its release; two pre-releases
@@ -61,8 +65,8 @@ The first failure is the result.
    equal the shorter list sorts first (`1.2.3-beta.2` < `1.2.3-beta.10` <
    `1.2.3-rc.1` < `1.2.3`). The running version is read leniently: a missing or
    non-numeric X, Y or Z counts as 0.
-8. **This device's asset**: the one with its platform, arch and kind, else
-   `noAsset`.
+8. **This device's asset**: the known entry with its platform, arch and kind,
+   else `noAsset`.
 
 Unknown fields are ignored, in the manifest and in its assets; `released` is
 informational and isn't checked. An asset never carries a URL the app uses:

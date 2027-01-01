@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "update-manifest.schema.json",
   "title": "paddock-update.json: a release's installers, signed for the apps' automatic updates",
-  "description": "Attached to every release next to paddock-update.json.sig (update-signature.schema.json). Apps check, in this order: the signature; a JSON object; format (above 1: a newer format, anything else not 1: malformed); product and version; tag == \"v\" + version; every asset (types and value sets, then the exact name, then no two assets with the same platform, arch and kind); version newer than the running one; then pick this device's asset. Unknown fields are ignored. The conformance cases are protocol/fixtures/update/cases.json.",
+  "description": "Attached to every release next to paddock-update.json.sig (update-signature.schema.json). Apps check, in this order: the signature; a JSON object; format (above 1: a newer format, anything else not 1: malformed); product and version; tag == \"v\" + version; the assets (an entry outside the seven known platform+arch+kind combinations is ignored entirely, so later releases can add installers; for the known ones: size and sha256, then the exact name, then no two with the same platform, arch and kind); version newer than the running one; then pick this device's asset. Unknown fields are ignored. The conformance cases are protocol/fixtures/update/cases.json.",
   "type": "object",
   "required": [
     "format",
@@ -38,142 +38,110 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/asset"
-      }
+      },
+      "description": "Every installer of the release. Entries an app's format doesn't know are ignored by it, not rejected."
     }
   },
   "$defs": {
     "asset": {
       "type": "object",
+      "description": "One installer. Only the seven known combinations (knownCombination) are checked and used; any other entry is ignored entirely.",
+      "if": {
+        "$ref": "#/$defs/knownCombination"
+      },
+      "then": {
+        "required": [
+          "name",
+          "platform",
+          "arch",
+          "kind",
+          "size",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^Paddock-[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?(-(windows|linux)-(x64|arm64)|-android-universal)?\\.(dmg|msi|deb|rpm|apk)$",
+            "description": "The release file's name, and exactly the one expected for the version, platform, arch and kind: Paddock-V.dmg (macos/universal/dmg), Paddock-V-windows-x64.msi, Paddock-V-linux-<x64|arm64>.<deb|rpm>, Paddock-V-android-universal.apk. Never a path."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483648,
+            "description": "Bytes. Downloads stop as soon as more arrive, and must match exactly."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Lower-case hex SHA-256 of the file."
+          }
+        }
+      }
+    },
+    "knownCombination": {
+      "description": "The installers format 1 knows: macos/universal/dmg, windows/x64/msi, linux/{x64,arm64}/{deb,rpm}, android/universal/apk. Values are exact and case-sensitive.",
+      "type": "object",
       "required": [
-        "name",
         "platform",
         "arch",
-        "kind",
-        "size",
-        "sha256"
+        "kind"
       ],
-      "properties": {
-        "name": {
-          "type": "string",
-          "pattern": "^Paddock-[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?(-(windows|linux)-(x64|arm64)|-android-universal)?\\.(dmg|msi|deb|rpm|apk)$",
-          "description": "The release file's name, and exactly the one expected for the version, platform, arch and kind: Paddock-V.dmg (macos/universal/dmg), Paddock-V-windows-x64.msi, Paddock-V-linux-<x64|arm64>.<deb|rpm>, Paddock-V-android-universal.apk. Never a path."
-        },
-        "platform": {
-          "enum": [
-            "macos",
-            "windows",
-            "linux",
-            "android"
-          ]
-        },
-        "arch": {
-          "enum": [
-            "universal",
-            "x64",
-            "arm64"
-          ]
-        },
-        "kind": {
-          "enum": [
-            "dmg",
-            "msi",
-            "deb",
-            "rpm",
-            "apk"
-          ]
-        },
-        "size": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 2147483648,
-          "description": "Bytes. Downloads stop as soon as more arrive, and must match exactly."
-        },
-        "sha256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$",
-          "description": "Lower-case hex SHA-256 of the file."
-        }
-      },
-      "allOf": [
+      "anyOf": [
         {
-          "if": {
-            "properties": {
-              "platform": {
-                "const": "macos"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "arch": {
-                "const": "universal"
-              },
-              "kind": {
-                "const": "dmg"
-              }
+          "properties": {
+            "platform": {
+              "const": "macos"
+            },
+            "arch": {
+              "const": "universal"
+            },
+            "kind": {
+              "const": "dmg"
             }
           }
         },
         {
-          "if": {
-            "properties": {
-              "platform": {
-                "const": "windows"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "arch": {
-                "const": "x64"
-              },
-              "kind": {
-                "const": "msi"
-              }
+          "properties": {
+            "platform": {
+              "const": "windows"
+            },
+            "arch": {
+              "const": "x64"
+            },
+            "kind": {
+              "const": "msi"
             }
           }
         },
         {
-          "if": {
-            "properties": {
-              "platform": {
-                "const": "linux"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "arch": {
-                "enum": [
-                  "x64",
-                  "arm64"
-                ]
-              },
-              "kind": {
-                "enum": [
-                  "deb",
-                  "rpm"
-                ]
-              }
+          "properties": {
+            "platform": {
+              "const": "linux"
+            },
+            "arch": {
+              "enum": [
+                "x64",
+                "arm64"
+              ]
+            },
+            "kind": {
+              "enum": [
+                "deb",
+                "rpm"
+              ]
             }
           }
         },
         {
-          "if": {
-            "properties": {
-              "platform": {
-                "const": "android"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "arch": {
-                "const": "universal"
-              },
-              "kind": {
-                "const": "apk"
-              }
+          "properties": {
+            "platform": {
+              "const": "android"
+            },
+            "arch": {
+              "const": "universal"
+            },
+            "kind": {
+              "const": "apk"
             }
           }
         }

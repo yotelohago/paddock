@@ -84,13 +84,11 @@ func SignedMessage(manifest []byte) []byte {
 var (
 	versionRE = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
 	sha256RE  = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	platforms = map[string]bool{"macos": true, "windows": true, "linux": true, "android": true}
-	arches    = map[string]bool{"universal": true, "x64": true, "arm64": true}
-	kinds     = map[string]bool{"dmg": true, "msi": true, "deb": true, "rpm": true, "apk": true}
 )
 
 // ExpectedName is the only name an asset of this platform, arch and kind may
-// have in a release of version v; false for a combination no release ships.
+// have in a release of version v; false for any other combination, which a
+// manifest may list (a later installer) and this format ignores.
 func ExpectedName(v, platform, arch, kind string) (string, bool) {
 	switch {
 	case platform == "macos" && arch == "universal" && kind == "dmg":
@@ -171,10 +169,13 @@ func verifySignature(manifest, signature []byte, keys []Key) Result {
 	return OK
 }
 
-// parse runs checks 2 to 6. Field types and value sets come before names:
-// every asset's shape (malformed), then every name (badAssetName), then
-// duplicates. The format is read before anything else, so a newer format
-// may change every other field.
+// parse runs checks 2 to 6. The format is read before anything else, so a
+// newer format may change every other field. Assets: an entry whose
+// platform, arch and kind aren't one of the seven known combinations is
+// ignored entirely (a later release may add installers without breaking
+// older apps); each entry must still be a JSON object. For the known ones,
+// every size and sha256 comes first (malformed), then every name
+// (badAssetName), then duplicates.
 func parse(data []byte) (*Manifest, Result) {
 	var top map[string]json.RawMessage
 	if json.Unmarshal(data, &top) != nil || top == nil {
@@ -205,23 +206,30 @@ func parse(data []byte) (*Manifest, Result) {
 	if json.Unmarshal(top["assets"], &assets) != nil || assets == nil {
 		return nil, Malformed
 	}
+	var named []bool
 	for _, f := range assets {
-		var a Asset
-		var ok [5]bool
-		a.Name, ok[0] = str(f["name"])
-		a.Platform, ok[1] = str(f["platform"])
-		a.Arch, ok[2] = str(f["arch"])
-		a.Kind, ok[3] = str(f["kind"])
-		a.Size, ok[4] = integer(f["size"])
-		a.SHA256, _ = str(f["sha256"])
-		if f == nil || ok != [5]bool{true, true, true, true, true} || !platforms[a.Platform] || !arches[a.Arch] || !kinds[a.Kind] ||
-			a.Size < 1 || a.Size > MaxAssetSize || !sha256RE.MatchString(a.SHA256) {
+		if f == nil {
 			return nil, Malformed
 		}
+		var a Asset
+		var okP, okA, okK, okS, okN bool
+		a.Platform, okP = str(f["platform"])
+		a.Arch, okA = str(f["arch"])
+		a.Kind, okK = str(f["kind"])
+		if _, known := ExpectedName(m.Version, a.Platform, a.Arch, a.Kind); !okP || !okA || !okK || !known {
+			continue // not an installer this format knows: ignored, not validated
+		}
+		a.Size, okS = integer(f["size"])
+		a.SHA256, _ = str(f["sha256"])
+		if !okS || a.Size < 1 || a.Size > MaxAssetSize || !sha256RE.MatchString(a.SHA256) {
+			return nil, Malformed
+		}
+		a.Name, okN = str(f["name"])
 		m.Assets = append(m.Assets, a)
+		named = append(named, okN)
 	}
-	for _, a := range m.Assets {
-		if want, known := ExpectedName(m.Version, a.Platform, a.Arch, a.Kind); !known || a.Name != want {
+	for i, a := range m.Assets {
+		if want, _ := ExpectedName(m.Version, a.Platform, a.Arch, a.Kind); !named[i] || a.Name != want {
 			return nil, BadAssetName
 		}
 	}
