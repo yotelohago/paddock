@@ -364,21 +364,32 @@ func applyHubTrust(cfg *agent.Config, paths agent.Paths, hub, fp, ca string) err
 	return nil
 }
 
+// enrollArgs are `paddock agent enroll`'s flags. The MSI's EnrollAgent
+// action passes every one of them, empty when its property isn't set
+// (packaging/windows/paddock.wxs; msi_test.go checks the two agree).
+type enrollArgs struct {
+	hub, token, tokenFile, keys, hubFP, hubCA, proxy string
+}
+
+func (e *enrollArgs) flags(fs *flag.FlagSet) {
+	fs.StringVar(&e.proxy, "proxy", "", "reach the hub and releases through this proxy (http://host:port or socks5://host:port), e.g. Tailscale's userspace proxy in a container; saved in agent.json")
+	fs.StringVar(&e.hub, "hub", "", "hub URL, e.g. https://mini-01.local:8080 (http:// only for a hub on this machine)")
+	tokenFlags(fs, &e.token, &e.tokenFile)
+	fs.StringVar(&e.keys, "admin-keys", "", "comma-separated admin key ids to trust (from the admin app); empty = trust the hub's current keys")
+	fs.StringVar(&e.hubFP, "hub-fingerprint", "", "hub TLS key fingerprint to pin (from the admin app or `paddock hub fingerprint`)")
+	fs.StringVar(&e.hubCA, "hub-ca", "", "trust the hub by certificate authority instead: system (the OS store) or a PEM file (corporate certificate, or TLS ended at a load balancer)")
+}
+
 func agentEnroll(ctx context.Context, args []string) error {
-	var hub, token, tokenFile, keys, hubFP, hubCA, proxy string
-	paths, err := agentFlags("enroll", args, func(fs *flag.FlagSet) {
-		fs.StringVar(&proxy, "proxy", "", "reach the hub and releases through this proxy (http://host:port or socks5://host:port), e.g. Tailscale's userspace proxy in a container; saved in agent.json")
-		fs.StringVar(&hub, "hub", "", "hub URL, e.g. https://mini-01.local:8080 (http:// only for a hub on this machine)")
-		tokenFlags(fs, &token, &tokenFile)
-		fs.StringVar(&keys, "admin-keys", "", "comma-separated admin key ids to trust (from the admin app); empty = trust the hub's current keys")
-		fs.StringVar(&hubFP, "hub-fingerprint", "", "hub TLS key fingerprint to pin (from the admin app or `paddock hub fingerprint`)")
-		fs.StringVar(&hubCA, "hub-ca", "", "trust the hub by certificate authority instead: system (the OS store) or a PEM file (corporate certificate, or TLS ended at a load balancer)")
-	})
+	var e enrollArgs
+	paths, err := agentFlags("enroll", args, e.flags)
 	if err != nil {
 		return err
 	}
+	hub, keys, hubFP, hubCA, proxy := e.hub, e.keys, e.hubFP, e.hubCA, e.proxy
 	setupLog(false, "info")
-	if token, err = enrollToken(token, tokenFile); err != nil {
+	token, err := enrollToken(e.token, e.tokenFile)
+	if err != nil {
 		return err
 	}
 	if hub == "" || token == "" {

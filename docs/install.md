@@ -265,16 +265,27 @@ msiexec /i paddock_X.Y.Z_windows_amd64.msi /qn HUB_URL=https://hub.example:8080 
 ```
 
 To keep the token out of msiexec's and paddock's command lines, give it in
-a file instead, readable only by SYSTEM and Administrators (paddock refuses
-one others can read), and delete it afterwards:
+a file instead (`ENROLL_TOKEN_FILE`, MSIs from v0.8.0-beta.1 on; an older
+MSI ignores the property and installs without enrolling). Lock the folder
+first, so the token is never in a file others can read, then write it:
 
 ```powershell
-Set-Content -NoNewline -Path C:\deploy\paddock-token.txt -Value 'et_…'
-icacls C:\deploy\paddock-token.txt /inheritance:r /grant:r SYSTEM:R Administrators:R
-icacls C:\deploy\paddock-token.txt /setowner Administrators
-msiexec /i paddock_X.Y.Z_windows_amd64.msi /qn HUB_URL=https://hub.example:8080 ENROLL_TOKEN_FILE=C:\deploy\paddock-token.txt HUB_FINGERPRINT=… ADMIN_KEYS=…
-Remove-Item C:\deploy\paddock-token.txt
+New-Item -ItemType Directory C:\deploy\paddock-enroll | Out-Null
+icacls C:\deploy\paddock-enroll /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"
+Set-Content -NoNewline -Path C:\deploy\paddock-enroll\token.txt -Value 'et_…'
+msiexec /i paddock_X.Y.Z_windows_amd64.msi /qn HUB_URL=https://hub.example:8080 ENROLL_TOKEN_FILE=C:\deploy\paddock-enroll\token.txt HUB_FINGERPRINT=… ADMIN_KEYS=…
+Remove-Item -Recurse C:\deploy\paddock-enroll
 ```
+
+paddock reads the file as `--token-file` does (above): a regular file, not
+a link or junction, holding only the token (a trailing newline is fine),
+owned by SYSTEM, Administrators or an administrator, and readable by no one
+else: an entry that lets another account read it, change its permissions or
+take it over is refused, with the `icacls` command that fixes it. Give
+`ENROLL_TOKEN_FILE` or `ENROLL_TOKEN`, not both (that fails the install).
+The MSI doesn't delete the file, since a long-lived token can enroll more
+machines: whatever wrote it removes it when msiexec exits, whatever the
+outcome.
 
 It installs the **Paddock** service (LocalSystem, starts with Windows,
 restarts on failure) and enrolls; the token is not written to MSI logs. A
