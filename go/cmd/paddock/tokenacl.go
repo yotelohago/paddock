@@ -20,13 +20,15 @@ type tokenFileACE struct {
 // MAXIMUM_ALLOWED.
 const tokenReadMask = 0x1 | 0x80000000 | 0x10000000 | 0x40000 | 0x80000 | 0x02000000
 
-const tokenFileACLHint = `icacls "%s" /inheritance:r /grant:r SYSTEM:R Administrators:R`
+// tokenFileACLHint names SYSTEM and Administrators by SID: the group's name
+// is translated on other Windows languages, where "Administrators" fails.
+const tokenFileACLHint = `icacls "%s" /inheritance:r /grant:r *S-1-5-18:R *S-1-5-32-544:R (SYSTEM and Administrators)`
 
 // checkTokenFileACL: the owner is trusted, and only trusted accounts can
 // read the file.
 func checkTokenFileACL(path string, ownerTrusted bool, ownerName string, nullDACL bool, aces []tokenFileACE) error {
 	if !ownerTrusted {
-		return fmt.Errorf("--token-file: %s must be owned by SYSTEM, Administrators or a local administrator, not %s: icacls \"%s\" /setowner Administrators", path, ownerName, path)
+		return fmt.Errorf("--token-file: %s must be owned by SYSTEM, Administrators or a local administrator, not %s: icacls \"%s\" /setowner *S-1-5-32-544 (Administrators)", path, ownerName, path)
 	}
 	if nullDACL {
 		return fmt.Errorf("--token-file: everyone can read %s; limit it: "+tokenFileACLHint, path, path)

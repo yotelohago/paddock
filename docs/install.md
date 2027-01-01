@@ -267,13 +267,17 @@ msiexec /i paddock_X.Y.Z_windows_amd64.msi /qn HUB_URL=https://hub.example:8080 
 To keep the token out of msiexec's and paddock's command lines, give it in
 a file instead (`ENROLL_TOKEN_FILE`, MSIs from v0.8.0-beta.1 on; an older
 MSI ignores the property and installs without enrolling). Lock the folder
-first, so the token is never in a file others can read, then write it:
+first, so the token is never in a file others can read, then write it. The
+`icacls` grants name SYSTEM and Administrators by SID, which works whatever
+the Windows language; `Start-Process -Wait` waits for msiexec, which
+PowerShell otherwise doesn't, so the folder isn't removed before the
+install reads it:
 
 ```powershell
 New-Item -ItemType Directory C:\deploy\paddock-enroll | Out-Null
-icacls C:\deploy\paddock-enroll /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"
+icacls C:\deploy\paddock-enroll /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
 Set-Content -NoNewline -Path C:\deploy\paddock-enroll\token.txt -Value 'et_…'
-msiexec /i paddock_X.Y.Z_windows_amd64.msi /qn HUB_URL=https://hub.example:8080 ENROLL_TOKEN_FILE=C:\deploy\paddock-enroll\token.txt HUB_FINGERPRINT=… ADMIN_KEYS=…
+Start-Process msiexec.exe -Wait -ArgumentList '/i', 'paddock_X.Y.Z_windows_amd64.msi', '/qn', 'HUB_URL=https://hub.example:8080', 'ENROLL_TOKEN_FILE=C:\deploy\paddock-enroll\token.txt', 'HUB_FINGERPRINT=…', 'ADMIN_KEYS=…'
 Remove-Item -Recurse C:\deploy\paddock-enroll
 ```
 
